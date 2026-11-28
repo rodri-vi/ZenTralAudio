@@ -41,26 +41,34 @@ def find_bundled_worker(model_dir: Path) -> Path | None:
 SHARED_RUNTIME_DIRNAME = "ai-python"
 
 
-def shared_runtime_python(data_root: Path) -> Path:
-    """Intérprete del runtime IA compartido (clearvoice + voicefixer) de la raíz de datos."""
-    base = data_root / "runtimes" / SHARED_RUNTIME_DIRNAME
+ENHANCE_RUNTIME_DIRNAME = "enhance-python"
+
+
+def shared_runtime_python(data_root: Path, runtime: str = SHARED_RUNTIME_DIRNAME) -> Path:
+    """Intérprete de un runtime IA compartido de la raíz de datos.
+
+    ``ai-python``: clearvoice + voicefixer. ``enhance-python``: resemble-enhance,
+    que fija sus propias versiones de dependencias y se aísla aparte.
+    """
+    base = data_root / "runtimes" / runtime
     return base / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
-def find_isolated_python(model_dir: Path) -> Path | None:
+def find_isolated_python(model_dir: Path, runtime: str = SHARED_RUNTIME_DIRNAME) -> Path | None:
     """Busca el worker incluido, un .venv por modelo o el runtime IA compartido.
 
     El runtime compartido (``<datos>/runtimes/ai-python``) evita instalar
     clearvoice/voicefixer en el entorno principal: sus dependencias (streamlit,
     opencv, soundfile 0.12...) chocan con las de la aplicación.
     """
-    bundled = find_bundled_worker(model_dir)
-    if bundled is not None:
-        return bundled
+    if runtime == SHARED_RUNTIME_DIRNAME:
+        bundled = find_bundled_worker(model_dir)
+        if bundled is not None:
+            return bundled
     candidates = (
         model_dir / ".venv" / "Scripts" / "python.exe",
         model_dir / ".venv" / "bin" / "python",
-        shared_runtime_python(model_dir.resolve().parent.parent),
+        shared_runtime_python(model_dir.resolve().parent.parent, runtime),
     )
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
@@ -408,11 +416,18 @@ def _disable_persistent_worker(command: list[str]) -> None:
         worker.close()
 
 
-def shutdown_isolated_workers() -> None:
-    """Cierra todos los workers IA persistentes (al salir de la app)."""
+def shutdown_isolated_workers(python_exe: Path | None = None) -> None:
+    """Cierra los workers IA persistentes (todos, o solo los de ``python_exe``).
+
+    Se usa al salir de la app y entre pasos de cadenas que encadenan modelos
+    grandes, para no tener dos modelos en memoria a la vez.
+    """
     with _WORKERS_LOCK:
-        workers = list(_WORKERS.values())
-        _WORKERS.clear()
+        if python_exe is None:
+            keys = list(_WORKERS)
+        else:
+            keys = [key for key in _WORKERS if key and key[0] == str(python_exe)]
+        workers = [_WORKERS.pop(key) for key in keys]
     for worker in workers:
         worker.close()
 

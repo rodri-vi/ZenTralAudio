@@ -14,6 +14,7 @@ from models.gtcrn_adapter import GTCRNAdapter
 from models.model_manager import ModelManager
 from models.mossformer2_adapter import MossFormer2Adapter
 from models.mossformergan_adapter import MossFormerGANAdapter
+from models.studio_enhance_adapter import StudioEnhanceAdapter
 from models.isolated_runners.voicefixer_adapter import VoiceFixerAdapter
 
 
@@ -30,6 +31,7 @@ class ModelRegistry:
             MossFormerGANAdapter(paths, self.manager),
             FRCRNAdapter(paths, self.manager),
             VoiceFixerAdapter(paths, self.manager),
+            StudioEnhanceAdapter(paths, self.manager),
             GTCRNAdapter(paths, self.manager),
         ):
             self._adapters[adapter.get_capabilities().model_id] = adapter

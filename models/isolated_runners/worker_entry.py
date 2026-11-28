@@ -125,7 +125,15 @@ def _unload_current() -> None:
     import gc
 
     workdir = _LOADED.get("workdir")
+    was_resemble = str(_LOADED.get("key") or "").startswith("resemble:")
     _LOADED.update({"key": None, "model": None, "workdir": None})
+    if was_resemble:
+        try:
+            from resemble_enhance.enhancer.inference import load_enhancer
+
+            load_enhancer.cache_clear()  # functools.cache retiene el modelo
+        except Exception:
+            pass
     gc.collect()
     try:
         import torch
@@ -237,10 +245,89 @@ def _run_voicefixer(req: dict[str, Any]) -> None:
     model.restore(input=req["input_wav"], output=req["output_wav"], cuda=use_cuda, mode=mode)
 
 
+# --------------------------------------------------------------------------------------
+# Resemble Enhance (mejora generativa a 44,1 kHz, licencia MIT)
+# --------------------------------------------------------------------------------------
+
+_RESEMBLE_WEIGHTS = "mp_rank_00_model_states.pt"
+
+
+def _ensure_deepspeed_stub() -> None:
+    """resemble-enhance importa DeepSpeed (solo para entrenar); en macOS no existe."""
+    try:
+        import deepspeed  # noqa: F401
+    except ImportError:
+        stubs = Path(__file__).resolve().parent / "stubs"
+        if str(stubs) not in sys.path:
+            sys.path.insert(0, str(stubs))
+
+
+def _load_resemble(weights_dir: Path) -> Any:
+    key = f"resemble:{weights_dir}"
+    if _LOADED["key"] == key:
+        return _LOADED["model"]
+    _unload_current()
+    _ensure_deepspeed_stub()
+    import tempfile
+
+    hparams = weights_dir / "hparams.yaml"
+    weights = weights_dir / _RESEMBLE_WEIGHTS
+    if not hparams.is_file() or not weights.is_file():
+        raise FileNotFoundError(f"Pesos de Resemble Enhance no encontrados en {weights_dir}")
+    # Estructura que espera la librería: <run_dir>/ds/G/default/<pesos>.
+    workdir = Path(tempfile.mkdtemp(prefix="zentral_resemble_"))
+    run_dir = workdir / "enhancer_stage2"
+    (run_dir / "ds" / "G" / "default").mkdir(parents=True)
+    _link_or_copy(hparams, run_dir / "hparams.yaml")
+    _link_or_copy(weights, run_dir / "ds" / "G" / "default" / _RESEMBLE_WEIGHTS)
+    (run_dir / "ds" / "G" / "latest").write_text("default", encoding="utf-8")
+
+    from resemble_enhance.enhancer.inference import load_enhancer  # type: ignore[import-not-found]
+
+    # La GPU de Apple (MPS) no admite una de sus convoluciones: se usa la CPU.
+    model = load_enhancer(run_dir, "cpu")
+    _LOADED.update({"key": key, "model": model, "workdir": str(workdir)})
+    return model
+
+
+def _run_resemble(req: dict[str, Any]) -> None:
+    import numpy as np
+    import soundfile as sf
+    import torch
+    from resemble_enhance.inference import inference  # type: ignore[import-not-found]
+
+    params = req.get("params") or {}
+    model = _load_resemble(Path(req["weights_dir"]))
+    data, sr = sf.read(req["input_wav"], dtype="float32", always_2d=True)
+    wav = torch.from_numpy(np.ascontiguousarray(data.mean(axis=1)))
+    # Semilla fija: el muestreo generativo es aleatorio y la previsualización debe
+    # coincidir con la exportación.
+    torch.manual_seed(int(params.get("model_enhance_seed", 0)))
+    with torch.inference_mode():
+        if str(params.get("model_enhance_mode", "enhance")) == "denoise":
+            out, out_sr = inference(model=model.denoiser, dwav=wav, sr=sr, device="cpu", chunk_seconds=30.0)
+        else:
+            model.configurate_(
+                nfe=int(params.get("model_enhance_nfe", 32)),
+                solver="midpoint",
+                lambd=float(params.get("model_enhance_lambd", 0.5)),
+                tau=float(params.get("model_enhance_tau", 0.5)),
+            )
+            out, out_sr = inference(model=model, dwav=wav, sr=sr, device="cpu", chunk_seconds=30.0)
+    sf.write(
+        req["output_wav"],
+        out.detach().cpu().numpy().astype(np.float32).reshape(-1),
+        int(out_sr),
+        subtype="FLOAT",
+    )
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
     if model_id == "voicefixer":
         _run_voicefixer(req)
+    elif model_id == "resemble_enhance":
+        _run_resemble(req)
     elif model_id in _CLEARVOICE_NAMES:
         _run_clearvoice(req)
     else:

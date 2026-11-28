@@ -3,6 +3,7 @@
 #
 #   scripts/setup_macos.sh                     # entorno de la app (.venv)
 #   scripts/setup_macos.sh --with-ai           # + runtime IA aislado (4 modelos extra)
+#   scripts/setup_macos.sh --with-enhance      # + Studio Enhance (estilo Adobe Podcast, ~1,5 GB)
 #   scripts/setup_macos.sh --import-models DIR # copia pesos ya descargados (models_data)
 #
 # - Usa uv (instalado desde PyPI en el usuario si falta) para obtener Python 3.11
@@ -12,12 +13,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
 DATA="${ZENTRALAUDIO_DATA_DIR:-$HOME/Library/Application Support/ZenTralAudio}"
 WITH_AI=0
+WITH_ENHANCE=0
 IMPORT_FROM=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-ai) WITH_AI=1 ;;
+    --with-enhance) WITH_AI=1; WITH_ENHANCE=1 ;;
     --import-models) IMPORT_FROM="${2:?Falta la carpeta models_data}"; shift ;;
     -h|--help) sed -n 2,12p "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
@@ -70,6 +74,16 @@ if [[ $WITH_AI -eq 1 ]]; then
   "$RT/bin/python" "$ROOT/models/isolated_runners/worker_entry.py" --check-runtime
 fi
 
+if [[ $WITH_ENHANCE -eq 1 ]]; then
+  ERT="$DATA/runtimes/enhance-python"
+  if [[ ! -x "$ERT/bin/python" ]]; then
+    echo "▶ Creando runtime de Studio Enhance en $ERT"
+    "$UV" venv --python 3.11 "$ERT"
+  fi
+  "$UV" pip install --python "$ERT/bin/python" -r "$ROOT/requirements-enhance-runtime.txt"
+  "$UV" pip install --python "$ERT/bin/python" --no-deps "resemble-enhance==0.0.1"
+fi
+
 if [[ -n "$IMPORT_FROM" ]]; then
   mkdir -p "$DATA/models_data"
   for model in deepfilternet3 mossformer2_se_48k mossformergan_se_16k frcrn_se_16k voicefixer; do
@@ -78,6 +92,23 @@ if [[ -n "$IMPORT_FROM" ]]; then
       cp -cR "$IMPORT_FROM/$model" "$DATA/models_data/$model" 2>/dev/null || cp -R "$IMPORT_FROM/$model" "$DATA/models_data/$model"
     fi
   done
+fi
+
+if [[ $WITH_ENHANCE -eq 1 ]]; then
+  echo "▶ Descargando pesos verificados (MossFormerGAN y Resemble Enhance) si faltan"
+  ZENTRALAUDIO_MACOS_USER_DIRS=1 "$ROOT/.venv/bin/python" - <<'PY'
+import sys
+sys.path.insert(0, ".")
+from core.paths import AppPaths
+from models.model_manager import ModelManager
+manager = ModelManager(AppPaths.detect())
+for model_id in ("mossformergan_se_16k", "studio_enhance"):
+    if manager.is_weights_present(model_id):
+        print(f"  {model_id}: ya instalado")
+    else:
+        print(f"  {model_id}: descargando...")
+        manager.download_model(model_id, user_consented=True)
+PY
 fi
 
 echo "▶ Comprobación de arranque"

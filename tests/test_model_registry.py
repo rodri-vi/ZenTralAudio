@@ -15,7 +15,7 @@ from models.model_registry import ModelRegistry
 
 
 @pytest.mark.unit
-def test_registry_lists_six_models_and_honest_uninstalled_status(portable_paths: AppPaths) -> None:
+def test_registry_lists_all_models_and_honest_uninstalled_status(portable_paths: AppPaths) -> None:
     registry = ModelRegistry(portable_paths)
     summaries = registry.list_ui_summaries()
     ids = {item["model_id"] for item in summaries}
@@ -25,6 +25,7 @@ def test_registry_lists_six_models_and_honest_uninstalled_status(portable_paths:
         "mossformergan_se_16k",
         "frcrn_se_16k",
         "voicefixer",
+        "studio_enhance",
         "gtcrn",
     }
 
