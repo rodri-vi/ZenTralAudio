@@ -82,6 +82,9 @@ excludes = [
     # No se usan en la app: FFmpeg ya va en bin/ (imageio_ffmpeg lo duplicaría) y
     # librosa/scikit-learn solo los necesita el runtime IA aislado.
     "imageio_ffmpeg",
+    # Herramientas de evaluación de calidad (DNSMOS), no se usan en la app.
+    "onnxruntime",
+    "pyloudnorm",
     "librosa",
     "sklearn",
     "joblib",

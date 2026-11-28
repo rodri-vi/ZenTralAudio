@@ -164,6 +164,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "mossformergan_se_16k",
             "frcrn_se_16k",
             "voicefixer",
+            "studio_enhance",
         ),
         help="Ejecuta una inferencia corta real con un modelo IA instalado.",
     )
@@ -276,13 +277,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "model_compensate_delay": True,
                     },
                 )
-                if result.sample_rate != sample_rate:
+                # Algunos modelos (Studio Enhance) entregan a otra frecuencia por diseño:
+                # se comprueba que la duración y los canales se conservan.
+                if abs(result.duration_seconds - source.duration_seconds) > 0.02 * source.duration_seconds:
                     raise RuntimeError(
-                        f"Frecuencia de salida inesperada: {result.sample_rate} Hz."
+                        f"Duración de salida inesperada: {result.duration_seconds:.2f} s."
                     )
-                if result.samples.shape != source.samples.shape:
+                if result.channels != source.channels:
                     raise RuntimeError(
-                        f"Forma de salida inesperada: {result.samples.shape}."
+                        f"Canales de salida inesperados: {result.channels}."
                     )
                 if not np.isfinite(result.samples).all():
                     raise RuntimeError("El modelo generó muestras NaN o infinitas.")
