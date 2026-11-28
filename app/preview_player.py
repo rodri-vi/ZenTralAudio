@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -118,12 +119,14 @@ class PreviewPlayer(QFrame):
             "ON: escucha la cadena activa (IA + DSP + Ambiente). OFF: escucha el audio original intacto."
         )
         self._bypass_btn.toggled.connect(self._on_bypass_toggled)
+        # Ancho suficiente para "PROCESADO: ON" / "ORIGINAL: OFF" con la fuente de macOS.
+        self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance("PROCESADO: OFF") + 40)
         controls_row.addWidget(self._bypass_btn)
 
         self._btn_a = QPushButton("A")
         self._btn_a.setObjectName("TogglePill")
         self._btn_a.setCheckable(True)
-        self._btn_a.setFixedWidth(34)
+        self._btn_a.setFixedWidth(46)
         self._btn_a.setToolTip("Escuchar el estado guardado en memoria A.")
         self._btn_a.clicked.connect(lambda: self._select_ab("A"))
 
@@ -131,7 +134,7 @@ class PreviewPlayer(QFrame):
         self._btn_b.setObjectName("TogglePill")
         self._btn_b.setCheckable(True)
         self._btn_b.setChecked(True)
-        self._btn_b.setFixedWidth(34)
+        self._btn_b.setFixedWidth(46)
         self._btn_b.setToolTip("Escuchar el procesamiento actual (estado B).")
         self._btn_b.clicked.connect(lambda: self._select_ab("B"))
 
@@ -143,11 +146,13 @@ class PreviewPlayer(QFrame):
         self._loudness_chk.setChecked(True)
         self._loudness_chk.setToolTip("Iguala el volumen percibido al comparar Original y Procesado.")
         self._loudness_chk.toggled.connect(self.loudness_match_toggled.emit)
+        self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 16)
 
         controls_row.addWidget(self._btn_a)
         controls_row.addWidget(self._btn_b)
         controls_row.addWidget(self._save_a_btn)
         controls_row.addWidget(self._loudness_chk)
+        controls_row.addSpacing(12)
         controls_row.addStretch(1)
 
         vol_lbl = QLabel("Monitor:")
@@ -162,6 +167,9 @@ class PreviewPlayer(QFrame):
         self.level_meter = LevelMeterWidget()
 
         self._status_lbl = QLabel("Sin audio cargado")
+        # El estado puede ser largo; se recorta él en vez de comprimir los botones.
+        self._status_lbl.setMinimumWidth(60)
+        self._status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._status_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 12px;")
         self._progress = QProgressBar()
         self._progress.setFixedWidth(120)
@@ -175,7 +183,7 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(self._vol_slider)
         controls_row.addWidget(self.level_meter)
         controls_row.addSpacing(8)
-        controls_row.addWidget(self._status_lbl)
+        controls_row.addWidget(self._status_lbl, stretch=2)
         controls_row.addWidget(self._progress)
         controls_row.addWidget(self._cancel_btn)
         main_layout.addLayout(controls_row)
@@ -230,6 +238,7 @@ class PreviewPlayer(QFrame):
 
     def set_processing_state(self, busy: bool, message: str, progress: float = 0.0) -> None:
         self._status_lbl.setText(message)
+        self._status_lbl.setToolTip(message)
         color = Palette.WARNING if busy else Palette.ACCENT_PRIMARY
         self._status_lbl.setStyleSheet(f"color: {color}; font-size: 12px; font-weight: 600;")
         self._progress.setVisible(busy)
@@ -243,6 +252,7 @@ class PreviewPlayer(QFrame):
 
     def set_error_state(self, message: str) -> None:
         self._status_lbl.setText(message)
+        self._status_lbl.setToolTip(message)
         self._status_lbl.setStyleSheet(f"color: {Palette.ERROR}; font-size: 12px; font-weight: 600;")
         self._progress.setVisible(False)
         self._cancel_btn.setVisible(False)

@@ -745,6 +745,18 @@ class AppController(QObject):
             return
         raise last_error if last_error is not None else RuntimeError("Sin salida de audio")
 
+    def toggle_play_pause(self) -> None:
+        """Barra espaciadora: pausa si está sonando y reproduce si no."""
+        with self._pb_lock:
+            playing = self._playback.playing
+            loaded = self._playback.samples_original is not None
+        if not loaded:
+            return
+        if playing:
+            self.pause()
+        else:
+            self.play()
+
     def pause(self) -> None:
         with self._pb_lock:
             self._playback.playing = False
