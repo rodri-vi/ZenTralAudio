@@ -122,3 +122,31 @@ def test_space_bar_toggles_play_pause(monkeypatch: pytest.MonkeyPatch, portable_
     ctrl._playback.playing = False
     win.close()
     jm.shutdown(wait=False)
+
+
+@pytest.mark.unit
+def test_clicking_the_timeline_jumps_to_that_position(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from app.preview_player import PreviewPlayer
+
+    app = QApplication.instance() or QApplication([])
+    player = PreviewPlayer()
+    player.resize(1000, 120)
+    player.show()
+    player.set_audio_loaded(100.0)
+    app.processEvents()
+    seeks: list[float] = []
+    player.seek_requested.connect(seeks.append)
+
+    slider = player._seek_slider
+    for fraction in (0.75, 0.2):
+        point = QPoint(int(slider.width() * fraction), slider.height() // 2)
+        QTest.mouseClick(slider, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        app.processEvents()
+        assert seeks, "Un clic en la barra debe pedir un salto"
+        assert abs(seeks[-1] - fraction * 100.0) < 4.0
+    player.close()

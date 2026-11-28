@@ -12,12 +12,39 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSlider,
+    QStyle,
+    QStyleOptionSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from app.theme import Palette
 from app.widgets.level_meter_widget import LevelMeterWidget
+
+
+class ClickToSeekSlider(QSlider):
+    """Barra de tiempo: un clic salta directamente a esa posición (no a pasos).
+
+    Por defecto un QSlider avanza una "página" hacia el clic. Aquí el clic coloca
+    el tirador bajo el cursor y empieza el arrastre, como en cualquier reproductor.
+    """
+
+    def mousePressEvent(self, event) -> None:  # noqa: ANN001
+        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            option = QStyleOptionSlider()
+            self.initStyleOption(option)
+            handle = self.style().subControlRect(
+                QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderHandle, self
+            )
+            if not handle.contains(event.position().toPoint()):
+                groove = self.style().subControlRect(
+                    QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderGroove, self
+                )
+                span = max(1, groove.width() - handle.width())
+                x = int(event.position().x()) - groove.x() - handle.width() // 2
+                value = QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), x, span)
+                self.setValue(value)
+        super().mousePressEvent(event)
 
 
 def format_timecode(seconds: float) -> str:
@@ -58,7 +85,7 @@ class PreviewPlayer(QFrame):
         self._current_lbl = QLabel("00:00.0")
         self._current_lbl.setFixedWidth(56)
 
-        self._seek_slider = QSlider(Qt.Orientation.Horizontal)
+        self._seek_slider = ClickToSeekSlider(Qt.Orientation.Horizontal)
         self._seek_slider.setRange(0, 1000)
         self._seek_slider.setEnabled(False)
         self._seek_slider.sliderPressed.connect(self._on_scrub_start)
