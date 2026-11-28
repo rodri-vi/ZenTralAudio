@@ -180,6 +180,9 @@ def main() -> int:
 
     dist_dir = ROOT / "dist"
     app_bundle = dist_dir / "ZenTralAudio.app"
+    # Evita que Spotlight muestre la copia de compilación junto a la instalada.
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    (dist_dir / ".metadata_never_index").touch()
     if app_bundle.exists():
         shutil.rmtree(app_bundle)
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
