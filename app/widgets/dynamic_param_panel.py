@@ -192,8 +192,8 @@ class DynamicParamPanel(QWidget):
                         lambda iv, s=spin, sc=scale: self._sync_spin(s, iv / sc)
                     )
                     spin.valueChanged.connect(
-                        lambda fv, sl=slider, sc=scale, k=param.key: self._sync_slider_emit(
-                            sl, k, round(float(fv), param.decimals), int(round(float(fv) * sc))
+                        lambda fv, sl=slider, sc=scale, k=param.key, d=param.decimals: self._sync_slider_emit(
+                            sl, k, round(float(fv), d), int(round(float(fv) * sc))
                         )
                     )
 

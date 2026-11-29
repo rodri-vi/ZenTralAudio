@@ -55,6 +55,7 @@ ENHANCE_PRESET_ID = "podcast_enhance"
 # Previsualización progresiva: solo en audios largos, con ventanas de 20 s.
 PROGRESSIVE_MIN_SECONDS = 60
 PROGRESSIVE_WINDOW_SECONDS = 20
+MAX_MONITOR_VOLUME = 1.25
 _FADE_CACHE: dict[int, np.ndarray] = {}
 
 
@@ -208,6 +209,11 @@ class AppController(QObject):
         self._preview_render_timer.setInterval(300)
         self._preview_render_timer.timeout.connect(self._schedule_preview_render)
 
+        self._settings_save_timer = QTimer(self)
+        self._settings_save_timer.setSingleShot(True)
+        self._settings_save_timer.setInterval(600)
+        self._settings_save_timer.timeout.connect(self.config_manager.save)
+
         self._connect_signals()
         self._initialize_ui_data()
 
@@ -298,7 +304,14 @@ class AppController(QObject):
             return
         self._intensity = res.intensity
         self.restoration_tab.set_intensity(self._intensity)
-        self._advanced_values.update(res.params)
+        # Un preset fija todos los parámetros: lo que no indica vuelve a su valor por
+        # defecto (si no, el resultado dependería del preset elegido antes). La voz de
+        # referencia («Igualar voces») es del usuario, no del preset, y se conserva.
+        schema = self.model_registry.get_ui_schema_for_model(self._selected_model_id) + build_dsp_parameter_schema()
+        values: dict[str, Any] = {p.key: p.default for p in schema}
+        values.update({k: v for k, v in self._advanced_values.items() if str(k).startswith("match_")})
+        values.update({k: v for k, v in res.params.items() if not str(k).startswith("match_")})
+        self._advanced_values = values
         self.restoration_tab.advanced_panel.set_values(self._advanced_values)
         self.restoration_tab.set_preset_notes(res.notes)
         if trigger_render:
@@ -1347,11 +1360,13 @@ class AppController(QObject):
         self.config_manager.save()
 
     def _on_monitor_volume_changed(self, volume: float) -> None:
-        safe_volume = max(0.0, min(1.0, float(volume)))
+        # El control llega a 125 %: el callback recorta a ±0,999 como red de seguridad.
+        safe_volume = max(0.0, min(MAX_MONITOR_VOLUME, float(volume)))
         with self._pb_lock:
             self._playback.monitor_volume = safe_volume
         self.config_manager.settings.preview_monitor_volume = safe_volume
-        self.config_manager.save()
+        # Guardar al soltar el control, no en cada paso del arrastre.
+        self._settings_save_timer.start()
 
     def _on_env_enabled_toggled(self, checked: bool) -> None:
         self._env_enabled = bool(checked)
@@ -1442,7 +1457,8 @@ class AppController(QObject):
 
     def _on_master_ambience_vol(self, volume: float) -> None:
         self._master_ambience_vol = max(0.0, min(1.0, float(volume)))
-        self._schedule_preview_render()
+        # Como el resto de controles continuos: renderizar al dejar de moverlo.
+        self._request_debounced_preview_render()
 
     def open_settings(self) -> None:
         dlg = SettingsDialog(self.paths, self.config_manager, parent=self.restoration_tab.window())
@@ -1629,6 +1645,9 @@ class AppController(QObject):
         self._sig_job_progress.emit(False, f"Exportado: {Path(output_path).name}", 1.0)
 
     def shutdown(self) -> None:
+        if self._settings_save_timer.isActive():
+            self._settings_save_timer.stop()
+            self.config_manager.save()
         self.stop()
         self.job_manager.cancel_all()
         self.model_registry.unload_all()

@@ -196,8 +196,14 @@ class ProcessingPipeline:
         if progress_cb:
             progress_cb(0.05, "Preparando señal...")
 
-        # Atajo técnico: si intensidad=0 y ambiente desactivado, devolver señal original segura
-        if config.intensity == 0 and not config.environment_enabled and not config.strip_enabled:
+        # Atajo técnico: con intensidad 0 y nada más activo, devolver la señal original segura.
+        # «Igualar voces» y la sonoridad de salida no dependen de la intensidad: si están
+        # activos hay que pasar por sus etapas aunque la restauración esté a 0.
+        adv = config.advanced_params
+        match_active = bool(adv.get("match_enabled", False)) and isinstance(adv.get("match_profile"), dict)
+        loudness_active = bool(adv.get("loudnorm_enabled", False))
+        if (config.intensity == 0 and not config.environment_enabled and not config.strip_enabled
+                and not match_active and not loudness_active):
             out = apply_safety_limiter(source, ceiling_db=config.true_peak_ceiling_db)
             self._full_cache.put(full_key, out)
             return out

@@ -18,9 +18,8 @@ import numpy as np
 from scipy.signal import butter
 
 from engine.audio_types import AudioBuffer
-from engine.dsp.dynamics import apply_compressor
+from engine.dsp.dynamics import apply_compressor, downward_expander
 from engine.dsp.equalizer import _highshelf_sos, _peaking_sos, apply_sos_safe
-from engine.dsp.kernels import attack_release_smoothing
 
 DEFAULTS: dict[str, Any] = {
     "enabled": False,
@@ -149,47 +148,6 @@ def eq_response(p: dict[str, Any], sample_rate: int, freqs: np.ndarray) -> np.nd
         return np.zeros_like(freqs)
     _w, h = sosfreqz(np.vstack(sections), worN=freqs, fs=sample_rate)
     return 20.0 * np.log10(np.maximum(np.abs(h), 1e-9))
-
-
-def _envelope_db(x: np.ndarray, sr: int, hop: int) -> np.ndarray:
-    env = np.max(np.abs(x), axis=0)
-    n = math.ceil(env.shape[0] / hop)
-    env = np.pad(env, (0, n * hop - env.shape[0]), mode="edge")
-    return 20.0 * np.log10(np.maximum(env.reshape(n, hop).max(axis=1), 1e-6))
-
-
-def _apply_gain_db(x: np.ndarray, gain_db_blocks: np.ndarray, hop: int) -> np.ndarray:
-    n = x.shape[1]
-    centers = (np.arange(gain_db_blocks.shape[0]) + 0.5) * hop
-    g = np.interp(np.arange(n, dtype=np.float64), centers, gain_db_blocks)
-    return (x * (10.0 ** (g / 20.0)).astype(np.float32)[None, :]).astype(np.float32)
-
-
-def downward_expander(x: np.ndarray, sr: int, *, threshold_db: float, ratio: float, range_db: float,
-                      attack_ms: float, release_ms: float, hold_ms: float = 0.0) -> np.ndarray:
-    """Expansor descendente (con ``ratio`` alto y ``range_db`` actúa como puerta).
-
-    Por debajo del umbral, cada dB que baja la señal se convierte en ``ratio`` dB
-    (atenuación máxima ``range_db``). ``hold_ms`` mantiene la puerta abierta tras
-    la última señal fuerte para no cortar colas de palabras.
-    """
-    if x.shape[1] < 64:
-        return x
-    hop = max(1, int(sr * 0.001))
-    env = _envelope_db(x, sr, hop)
-    if hold_ms > 0:
-        from scipy.ndimage import maximum_filter1d
-
-        k = max(1, int(hold_ms))
-        env = maximum_filter1d(env, size=2 * k + 1, origin=-k if k > 0 else 0, mode="nearest")
-    below = np.minimum(0.0, env - threshold_db)
-    gr = np.maximum(below * (max(1.0, ratio) - 1.0), -abs(range_db))
-    block_sr = 1000.0
-    att = math.exp(-1.0 / max(1e-4, attack_ms / 1000.0 * block_sr))
-    rel = math.exp(-1.0 / max(1e-4, release_ms / 1000.0 * block_sr))
-    # «attack» = abrir (la ganancia sube), «release» = cerrar (la ganancia baja).
-    smooth = attack_release_smoothing(gr, rel, att)
-    return _apply_gain_db(x, smooth, hop)
 
 
 def apply_channel_strip(buffer: AudioBuffer, params: dict[str, Any] | None) -> AudioBuffer:
