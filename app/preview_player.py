@@ -197,6 +197,12 @@ class PreviewPlayer(QFrame):
         self._vol_slider.valueChanged.connect(lambda v: self.monitor_volume_changed.emit(v / 100.0))
 
         self.level_meter = LevelMeterWidget()
+        self._loudness_lbl = QLabel("")
+        self._loudness_lbl.setObjectName("SecondaryText")
+        self._loudness_lbl.setToolTip(
+            "Sonoridad integrada (ITU-R BS.1770) y pico real del resultado procesado: lo que se exportará.\n"
+            "Referencias: podcast −16 LUFS, streaming −14 LUFS, broadcast EBU R128 −23 LUFS; pico ≤ −1 dBTP."
+        )
 
         self._status_lbl = QLabel("Sin audio cargado")
         # El estado puede ser largo; se recorta él en vez de comprimir los botones.
@@ -214,11 +220,16 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(vol_lbl)
         controls_row.addWidget(self._vol_slider)
         controls_row.addWidget(self.level_meter)
+        controls_row.addWidget(self._loudness_lbl)
         controls_row.addSpacing(8)
         controls_row.addWidget(self._status_lbl, stretch=2)
         controls_row.addWidget(self._progress)
         controls_row.addWidget(self._cancel_btn)
         main_layout.addLayout(controls_row)
+
+    def set_loudness_summary(self, text: str) -> None:
+        """Muestra «−16,0 LUFS · −1,0 dBTP» del resultado procesado (vacío = sin medida)."""
+        self._loudness_lbl.setText(text)
 
     def set_bypass_processed(self, enabled: bool) -> None:
         """Cambia programáticamente el estado ON (procesado) / OFF (original)."""
@@ -233,6 +244,7 @@ class PreviewPlayer(QFrame):
         self._play_btn.setEnabled(enabled and self._duration > 0)
         self._pause_btn.setEnabled(enabled and self._duration > 0)
         self._stop_btn.setEnabled(enabled and self._duration > 0)
+        self._loudness_lbl.setText("")
 
     def clear_audio(self) -> None:
         """Limpia el transporte y el estado visual cuando no queda audio cargado."""
@@ -250,6 +262,7 @@ class PreviewPlayer(QFrame):
             button.setEnabled(False)
         self.set_processing_state(False, "Sin audio cargado", 0.0)
         self.level_meter.reset()
+        self._loudness_lbl.setText("")
 
     def set_position(self, seconds: float) -> None:
         if self._user_scrubbing or self._duration <= 0:

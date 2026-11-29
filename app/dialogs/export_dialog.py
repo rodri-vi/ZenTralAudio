@@ -85,7 +85,7 @@ class ExportDialog(QDialog):
         self._format_combo = QComboBox()
         self._format_combo.addItem("WAV (sin compresión PCM)", "wav")
         self._format_combo.addItem("FLAC (sin pérdida comprimido)", "flac")
-        mp3_label = "MP3 (LAME vía FFmpeg)" if ffmpeg_available else "MP3 (requiere FFmpeg detectado)"
+        mp3_label = "MP3 (LAME)" if ffmpeg_available else "MP3 (requiere FFmpeg)"
         self._format_combo.addItem(mp3_label, "mp3")
         self._format_combo.currentIndexChanged.connect(self._on_format_changed)
         form.addRow("Formato:", self._format_combo)
@@ -100,8 +100,9 @@ class ExportDialog(QDialog):
         form.addRow("Frecuencia de muestreo:", self._sr_combo)
 
         self._bits_combo = QComboBox()
+        bit_labels = {16: "16 bits (CD, con dither)", 24: "24 bits", 32: "32 bits (coma flotante)"}
         for bits in VALID_BIT_DEPTHS:
-            self._bits_combo.addItem(f"{bits} bits", bits)
+            self._bits_combo.addItem(bit_labels.get(bits, f"{bits} bits"), bits)
         self._bits_combo.setCurrentIndex(1)
         form.addRow("Profundidad de bits:", self._bits_combo)
 
@@ -162,7 +163,7 @@ class ExportDialog(QDialog):
             QMessageBox.warning(
                 self,
                 "FFmpeg requerido para MP3",
-                "No se detectó ffmpeg.exe. Configúralo en Ajustes o exporta en WAV/FLAC.",
+                "No hay ningún codificador MP3 disponible (FFmpeg). Indica su ruta en Ajustes o exporta en WAV/FLAC.",
             )
             return
 

@@ -29,8 +29,13 @@ def export_with_pipeline(
     ctx: JobContext | None = None,
     *,
     source_path: Path | None = None,
+    report: dict[str, Any] | None = None,
 ) -> Path:
-    """Procesa y exporta el audio final garantizando paridad con la previsualización."""
+    """Procesa y exporta el audio final garantizando paridad con la previsualización.
+
+    Si se pasa ``report``, se rellena ``report["summary"]`` con la sonoridad y el pico
+    real de lo exportado («−16,0 LUFS · −1,0 dBTP»), medidos aquí, en segundo plano.
+    """
     output_path = Path(req.output_path)
     validate_export_target(
         output_path,
@@ -85,6 +90,14 @@ def export_with_pipeline(
                 f"obtenido {verified_meta.sample_rate} Hz / {verified_meta.channels} ch."
             ),
         )
+
+    if report is not None:
+        try:
+            from engine.dsp.loudness_report import describe
+
+            report["summary"] = describe(out_buf.samples, out_buf.sample_rate)
+        except Exception:  # la medición es informativa: nunca debe hacer fallar la exportación
+            report["summary"] = ""
 
     if progress_cb:
         progress_cb(1.0, f"Exportación verificada: {output_path.name}")
