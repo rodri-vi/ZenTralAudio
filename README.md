@@ -79,7 +79,7 @@ scripts/setup_macos.sh --with-ai
 
 ### Abrir la aplicación
 
-- **Aplicación empaquetada:** `ZenTralAudio.app` (en `~/Applications` o `dist/`), doble clic.
+- **Aplicación empaquetada:** `ZenTralAudio.app` (en `~/Applications` o `dist.noindex/`), doble clic.
 - **Desde el código fuente:** doble clic en `ZenTralAudio.command` o `scripts/run_macos.sh`.
 
 Ambas comparten datos en las carpetas estándar de macOS:
@@ -100,7 +100,7 @@ portable. `ZENTRALAUDIO_DATA_DIR=/ruta` fuerza una carpeta de datos personalizad
 .venv/bin/python scripts/build_macos.py --smoke-test --install
 ```
 
-Genera `dist/ZenTralAudio.app` autónoma (Python, dependencias, DeepFilterNet y FFmpeg incluidos,
+Genera `dist.noindex/ZenTralAudio.app` autónoma (Python, dependencias, DeepFilterNet y FFmpeg incluidos,
 firma ad-hoc), la prueba fuera del entorno de desarrollo y la copia a `~/Applications`.
 `--portable` crea además la carpeta portable de la edición Offline AI.
 
@@ -146,7 +146,7 @@ ZENTRALAUDIO_MACOS_USER_DIRS=1 .venv/bin/python scripts/benchmark_ai.py 30
 Tiempo de cada modelo IA a través del pipeline real (estéreo y "dual mono").
 
 ```bash
-.venv/bin/python scripts/listening_test.py 20 --app dist/ZenTralAudio.app/Contents/MacOS/ZenTralAudio
+.venv/bin/python scripts/listening_test.py 20 --app dist.noindex/ZenTralAudio.app/Contents/MacOS/ZenTralAudio
 ```
 
 Validación auditiva: reproduce por BlackHole, graba la salida y busca cortes (requiere

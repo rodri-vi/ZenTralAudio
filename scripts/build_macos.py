@@ -1,7 +1,7 @@
 """Construye ZenTralAudio.app para macOS (Apple Silicon arm64 o Intel x86_64).
 
 Uso:
-    .venv/bin/python scripts/build_macos.py                 # dist/ZenTralAudio.app
+    .venv/bin/python scripts/build_macos.py                 # dist.noindex/ZenTralAudio.app
     .venv/bin/python scripts/build_macos.py --smoke-test    # + pruebas del ejecutable
     .venv/bin/python scripts/build_macos.py --install       # + copia a ~/Applications
     .venv/bin/python scripts/build_macos.py --portable      # carpeta portable Offline AI
@@ -179,10 +179,13 @@ def main() -> int:
     print(f"Compilando para macOS {platform.mac_ver()[0]} ({arch})", flush=True)
 
     dist_dir = ROOT / "dist"
-    app_bundle = dist_dir / "ZenTralAudio.app"
-    # Evita que Spotlight muestre la copia de compilación junto a la instalada.
+    # Spotlight ignora las carpetas terminadas en ".noindex": así la copia de
+    # compilación no aparece duplicada junto a la app instalada en ~/Applications.
+    # (El marcador .metadata_never_index solo funciona en la raíz de un volumen.)
+    app_dist_dir = ROOT / "dist.noindex"
+    app_bundle = app_dist_dir / "ZenTralAudio.app"
+    app_dist_dir.mkdir(parents=True, exist_ok=True)
     dist_dir.mkdir(parents=True, exist_ok=True)
-    (dist_dir / ".metadata_never_index").touch()
     if app_bundle.exists():
         shutil.rmtree(app_bundle)
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
@@ -206,7 +209,7 @@ def main() -> int:
             "--workpath",
             str(BUILD_DIR / "work"),
             "--distpath",
-            str(dist_dir),
+            str(app_dist_dir),
             str(ROOT / "packaging" / "ZenTralAudio-macos.spec"),
         ],
         env=env,
@@ -219,7 +222,7 @@ def main() -> int:
     # Firma ad-hoc de todo el bundle (obligatoria en Apple Silicon) y verificación.
     _run(["codesign", "--force", "--deep", "--sign", "-", str(app_bundle)])
     _run(["codesign", "--verify", "--deep", "--strict", str(app_bundle)])
-    shutil.rmtree(dist_dir / "ZenTralAudio", ignore_errors=True)  # carpeta intermedia COLLECT
+    shutil.rmtree(app_dist_dir / "ZenTralAudio", ignore_errors=True)  # carpeta intermedia COLLECT
 
     if args.smoke_test:
         smoke_test(app_bundle)
