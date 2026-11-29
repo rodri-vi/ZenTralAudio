@@ -150,3 +150,22 @@ def test_clicking_the_timeline_jumps_to_that_position(monkeypatch: pytest.Monkey
         assert seeks, "Un clic en la barra debe pedir un salto"
         assert abs(seeks[-1] - fraction * 100.0) < 4.0
     player.close()
+
+
+@pytest.mark.unit
+def test_bypass_button_reads_processed_on_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from app.preview_player import PreviewPlayer
+
+    app = QApplication.instance() or QApplication([])
+    player = PreviewPlayer()
+    assert player._bypass_btn.text() == "PROCESADO: ON"
+    player.set_bypass_processed(False)
+    assert player._bypass_btn.text() == "PROCESADO: OFF"
+    assert not player._bypass_btn.isChecked()  # estilo naranja del tema (estado no marcado)
+    player.set_bypass_processed(True)
+    assert player._bypass_btn.text() == "PROCESADO: ON"
+    player.close()
+    app.processEvents()

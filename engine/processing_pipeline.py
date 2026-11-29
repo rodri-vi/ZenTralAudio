@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import threading
@@ -147,6 +148,8 @@ class ProcessingPipeline:
         self._ai_cache = PipelineCache(max_entries=2, max_bytes=int(budget * 0.25))
         self._voice_cache = PipelineCache(max_entries=1, max_bytes=int(budget * 0.20))
         self._full_cache = PipelineCache(max_entries=2, max_bytes=int(budget * 0.05))
+        self._match_cache_key: str | None = None
+        self._match_cache: AudioBuffer | None = None
         try:
             from environments.acoustic_simulator import configure_acoustic_cache_budget
 
@@ -156,6 +159,7 @@ class ProcessingPipeline:
             pass
 
     def clear_cache(self) -> None:
+        self._match_cache_key, self._match_cache = None, None
         self._ai_cache.clear()
         self._voice_cache.clear()
         self._full_cache.clear()
@@ -240,6 +244,12 @@ class ProcessingPipeline:
 
         if cancel_token:
             cancel_token.raise_if_cancelled()
+
+        # Etapa 3b: igualar con una voz de referencia (timbre y sala).
+        matched = self._apply_voice_match(restored_voice, config, voice_token)
+        if matched is not restored_voice:
+            restored_voice, voice_token = matched
+            voice_components = [(restored_voice, voice_token, 1.0)]
 
         # Etapa 4: Simulación acústica y mezcla de capas ambientales
         if config.environment_enabled:
@@ -327,6 +337,9 @@ class ProcessingPipeline:
             cancel_token.raise_if_cancelled()
         dsp_segment = self._run_dsp_stage(voice_in, config)
         restored = dry_wet_mix(segment, dsp_segment, config.intensity / 100.0)
+        matched = self._apply_voice_match(restored, config, None, cacheable=False)
+        if matched is not restored:
+            restored = matched[0]
         if cancel_token:
             cancel_token.raise_if_cancelled()
         if config.environment_enabled:
@@ -406,9 +419,60 @@ class ProcessingPipeline:
         self._ai_cache.put(ai_key, processed, copy=False)
         return processed
 
+    def _apply_voice_match(
+        self,
+        voice: AudioBuffer,
+        config: PipelineConfig,
+        voice_token: str | None,
+        *,
+        cacheable: bool = True,
+    ) -> AudioBuffer | tuple[AudioBuffer, str]:
+        """Igualación de timbre (y sala, opcional) con la huella de referencia."""
+        p = config.advanced_params
+        profile = p.get("match_profile")
+        if not bool(p.get("match_enabled", False)) or not isinstance(profile, dict):
+            return voice
+        from environments.acoustic_simulator import simulate_acoustic_space
+        from engine.dsp.voice_match import apply_tonal_match, room_match_mix
+
+        amount = float(p.get("match_amount", 1.0))
+        use_room = bool(p.get("match_room", False))
+        key = hashlib.sha256(
+            json.dumps([voice_token, profile, amount, use_room], sort_keys=True, default=str).encode()
+        ).hexdigest()[:24]
+        if cacheable and voice_token is not None and self._match_cache_key == key and self._match_cache is not None:
+            return self._match_cache, f"match:{key}"
+
+        out = apply_tonal_match(voice, profile, amount=amount) if bool(p.get("match_tone", True)) else voice
+        if use_room:
+            room = room_match_mix(profile, out)
+            if room is not None:
+                decay, mix = room
+                out = simulate_acoustic_space(
+                    out,
+                    ir_buffer=None,
+                    acoustics={"room_size": 50.0, "reverb_mix": mix, "decay_s": decay, "predelay_ms": 8.0,
+                               "damping": 40.0, "direct_level": 100.0, "reflected_level": 70.0,
+                               "stereo_width": 100.0, "apparent_distance": 10.0, "pan": 0.0},
+                    cache_token=f"matchroom:{key}",
+                    cacheable=cacheable,
+                )
+        if cacheable and voice_token is not None:
+            self._match_cache_key, self._match_cache = key, out
+        return out, f"match:{key}"
+
     @staticmethod
     def _apply_output_loudness(buffer: AudioBuffer, config: PipelineConfig) -> AudioBuffer:
         p = config.advanced_params
+        profile = p.get("match_profile")
+        if (
+            bool(p.get("match_enabled", False))
+            and bool(p.get("match_loudness", True))
+            and isinstance(profile, dict)
+            and profile.get("lufs") is not None
+        ):
+            # Igualar también el volumen percibido al de la referencia.
+            return normalize_loudness(buffer, target_lufs=float(profile["lufs"]))
         if not bool(p.get("loudnorm_enabled", False)):
             return buffer
         return normalize_loudness(buffer, target_lufs=float(p.get("loudnorm_target", -16.0)))

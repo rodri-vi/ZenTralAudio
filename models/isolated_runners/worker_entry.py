@@ -322,9 +322,72 @@ def _run_resemble(req: dict[str, Any]) -> None:
     )
 
 
+# --------------------------------------------------------------------------------------
+# Transcripción (faster-whisper, marcas de tiempo por palabra)
+# --------------------------------------------------------------------------------------
+
+# Las muletillas se transcriben mejor si el contexto inicial las contiene: Whisper
+# tiende a "limpiar" las disfluencias si no se le sugiere que son esperables.
+_FILLER_PROMPTS = {
+    "es": "Eh, em, mmm... o sea, este, pues bueno, ¿vale?",
+    "ca": "Eh, em, mmm... o sigui, doncs, bueno, vale?",
+    "en": "Um, uh, er, hmm... like, you know, so, well.",
+}
+
+
+def _load_whisper(weights_dir: Path) -> Any:
+    key = f"whisper:{weights_dir}"
+    if _LOADED["key"] == key:
+        return _LOADED["model"]
+    _unload_current()
+    from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+
+    # En Apple Silicon la CPU (int8) iguala a la GPU experimental y es más estable.
+    model = WhisperModel(str(weights_dir), device="cpu", compute_type="int8", cpu_threads=4)
+    _LOADED.update({"key": key, "model": model, "workdir": None})
+    return model
+
+
+def _run_transcribe(req: dict[str, Any]) -> None:
+    import soundfile as sf
+
+    params = req.get("params") or {}
+    model = _load_whisper(Path(req["weights_dir"]))
+    audio, sr = sf.read(req["input_wav"], dtype="float32", always_2d=True)
+    mono = audio.mean(axis=1)
+    if sr != 16000:
+        import soxr
+
+        mono = soxr.resample(mono, sr, 16000)
+    duration = max(1e-6, mono.shape[0] / 16000.0)
+    language = params.get("language") or None
+    prompt = _FILLER_PROMPTS.get(language or "", _FILLER_PROMPTS["es"])
+    segments, info = model.transcribe(
+        mono.astype("float32"),
+        language=language,
+        word_timestamps=True,
+        initial_prompt=prompt,
+        condition_on_previous_text=False,
+    )
+    words = []
+    for segment in segments:
+        for w in segment.words or []:
+            words.append({"text": w.word, "start": round(w.start, 3), "end": round(w.end, 3),
+                          "probability": round(float(w.probability), 3)})
+        _respond({"event": "progress", "request_id": req.get("request_id"),
+                  "fraction": min(1.0, segment.end / duration)})
+    Path(req["output_wav"]).write_text(
+        json.dumps({"language": info.language, "language_probability": info.language_probability,
+                    "duration": duration, "words": words}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
-    if model_id == "voicefixer":
+    if model_id == "transcribe":
+        _run_transcribe(req)
+    elif model_id == "voicefixer":
         _run_voicefixer(req)
     elif model_id == "resemble_enhance":
         _run_resemble(req)

@@ -36,6 +36,12 @@ class AppSettings:
     consent_external_downloads: bool = False
     debug_logging: bool = False
     recent_files: list[str] = field(default_factory=list)
+    # Carpeta mágica: procesa automáticamente los audios que aparecen en una carpeta.
+    magic_enabled: bool = False
+    magic_input_dir: str | None = None
+    magic_output_dir: str | None = None
+    magic_mode: str = "auto"  # auto (recomendación por archivo) | current (ajustes actuales)
+    magic_format: str = "wav"
 
     def validate(self) -> None:
         """Valida invariantes de configuración antes de usar o persistir."""
@@ -58,6 +64,10 @@ class AppSettings:
             max_value=1.5,
         )
         self.recent_files = [str(p) for p in self.recent_files[:10] if isinstance(p, str)]
+        if self.magic_mode not in ("auto", "current"):
+            self.magic_mode = "auto"
+        if self.magic_format not in ("wav", "flac", "mp3"):
+            self.magic_format = "wav"
 
 
 class ConfigManager:

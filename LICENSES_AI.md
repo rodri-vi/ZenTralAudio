@@ -32,3 +32,14 @@ https://zenodo.org/records/5600188
 
 GTCRN permanece deshabilitado porque el proyecto actual no dispone de una descarga automatizada
 con nombres de checkpoints, pesos y runtime verificados. No se presenta como funcional.
+
+## DNSMOS P.835 (nota de calidad del diagnóstico)
+
+- Modelo: `resources/models/dnsmos/sig_bak_ovr.onnx` de [microsoft/DNS-Challenge](https://github.com/microsoft/DNS-Challenge/tree/master/DNSMOS) (SHA-256 `269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd`).
+- Licencia: Creative Commons Attribution 4.0 International (CC BY 4.0), © Microsoft Corporation.
+- Referencia: C. K. A. Reddy, V. Gopal, R. Cutler, "DNSMOS P.835: A Non-Intrusive Perceptual Objective Speech Quality Metric to Evaluate Noise Suppressors", ICASSP 2022.
+
+## Resemble Enhance (modelo Studio Enhance)
+
+- Pesos: [ResembleAI/resemble-enhance](https://huggingface.co/ResembleAI/resemble-enhance) (commit `4e3510ce`), licencia MIT.
+

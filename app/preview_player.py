@@ -146,7 +146,7 @@ class PreviewPlayer(QFrame):
             "ON: escucha la cadena activa (IA + DSP + Ambiente). OFF: escucha el audio original intacto."
         )
         self._bypass_btn.toggled.connect(self._on_bypass_toggled)
-        # Ancho suficiente para "PROCESADO: ON" / "ORIGINAL: OFF" con la fuente de macOS.
+        # Ancho suficiente para "PROCESADO: ON" / "PROCESADO: OFF" con la fuente de macOS.
         self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance("PROCESADO: OFF") + 40)
         controls_row.addWidget(self._bypass_btn)
 
@@ -173,7 +173,7 @@ class PreviewPlayer(QFrame):
         self._loudness_chk.setChecked(True)
         self._loudness_chk.setToolTip("Iguala el volumen percibido al comparar Original y Procesado.")
         self._loudness_chk.toggled.connect(self.loudness_match_toggled.emit)
-        self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 16)
+        self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 36)
 
         controls_row.addWidget(self._btn_a)
         controls_row.addWidget(self._btn_b)
@@ -290,7 +290,7 @@ class PreviewPlayer(QFrame):
         self._vol_slider.blockSignals(False)
 
     def _on_bypass_toggled(self, checked: bool) -> None:
-        self._bypass_btn.setText("PROCESADO: ON" if checked else "ORIGINAL: OFF")
+        self._bypass_btn.setText("PROCESADO: ON" if checked else "PROCESADO: OFF")
         self.bypass_toggled.emit(checked)
 
     def _select_ab(self, slot: str) -> None:

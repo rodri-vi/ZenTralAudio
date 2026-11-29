@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from app.spectrogram_widget import SpectrogramWidget
 from app.theme import Palette
 from app.waveform_widget import WaveformWidget
+from app.widgets.diagnostics_bar import DiagnosticsBar
 from app.widgets.dynamic_param_panel import DynamicParamPanel, UIParamDefinition
 
 
@@ -43,6 +44,8 @@ class RestorationTab(QWidget):
     intensity_changed = Signal(int)
     advanced_param_changed = Signal(str, object)
     advanced_reset_requested = Signal()
+    match_reference_requested = Signal()
+    match_clear_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -104,6 +107,10 @@ class RestorationTab(QWidget):
             meta_row.addSpacing(14)
         meta_row.addStretch(1)
         file_layout.addLayout(meta_row)
+
+        # Diagnóstico automático: nota de calidad, problemas y recomendación.
+        self.diagnostics = DiagnosticsBar()
+        file_layout.addWidget(self.diagnostics)
 
         self._vis_splitter = QSplitter(Qt.Orientation.Vertical)
         self.waveform = WaveformWidget()
@@ -196,6 +203,26 @@ class RestorationTab(QWidget):
         self._preset_note_lbl.setWordWrap(True)
         self._preset_note_lbl.setVisible(False)
         controls_layout.addWidget(self._preset_note_lbl)
+
+        match_row = QHBoxLayout()
+        match_lbl = QLabel("Igualar con:")
+        match_lbl.setFixedWidth(95)
+        self._match_name_lbl = QLabel("Sin voz de referencia")
+        self._match_name_lbl.setObjectName("SecondaryText")
+        self._match_name_lbl.setToolTip(
+            "Ajusta el timbre, el volumen y (opcionalmente) la sala de esta voz para que suene como "
+            "otra grabación: útil para que todos los invitados de un podcast suenen igual."
+        )
+        self._match_pick_btn = QPushButton("Elegir voz de referencia...")
+        self._match_pick_btn.clicked.connect(self.match_reference_requested.emit)
+        self._match_clear_btn = QPushButton("Quitar")
+        self._match_clear_btn.setEnabled(False)
+        self._match_clear_btn.clicked.connect(self.match_clear_requested.emit)
+        match_row.addWidget(match_lbl)
+        match_row.addWidget(self._match_name_lbl, stretch=1)
+        match_row.addWidget(self._match_pick_btn)
+        match_row.addWidget(self._match_clear_btn)
+        controls_layout.addLayout(match_row)
 
         intensity_row = QHBoxLayout()
         int_lbl = QLabel("Intensidad:")
@@ -313,6 +340,13 @@ class RestorationTab(QWidget):
         self._preset_combo.blockSignals(False)
         self._update_delete_preset_state()
 
+    def set_match_reference(self, name: str | None, detail: str = "") -> None:
+        if name:
+            self._match_name_lbl.setText(f"{name}  ·  {detail}" if detail else name)
+        else:
+            self._match_name_lbl.setText("Sin voz de referencia")
+        self._match_clear_btn.setEnabled(bool(name))
+
     def set_preset_notes(self, notes: list[str]) -> None:
         text = " | ".join(notes).strip()
         self._preset_note_lbl.setText(text)
@@ -339,6 +373,7 @@ class RestorationTab(QWidget):
 
     def set_audio_cleared(self) -> None:
         """Restablece etiquetas y botones cuando se quita el audio de la sesión."""
+        self.diagnostics.clear()
         self._file_name_lbl.setText("Ningún archivo cargado")
         self._meta_duration.setText("Duración: —")
         self._meta_sr.setText("Frecuencia: —")

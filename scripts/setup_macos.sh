@@ -4,6 +4,7 @@
 #   scripts/setup_macos.sh                     # entorno de la app (.venv)
 #   scripts/setup_macos.sh --with-ai           # + runtime IA aislado (4 modelos extra)
 #   scripts/setup_macos.sh --with-enhance      # + Studio Enhance (estilo Adobe Podcast, ~1,5 GB)
+#   scripts/setup_macos.sh --with-transcription # + edición por texto (Whisper small, ~0,5 GB)
 #   scripts/setup_macos.sh --import-models DIR # copia pesos ya descargados (models_data)
 #
 # - Usa uv (instalado desde PyPI en el usuario si falta) para obtener Python 3.11
@@ -17,11 +18,13 @@ cd "$ROOT"
 DATA="${ZENTRALAUDIO_DATA_DIR:-$HOME/Library/Application Support/ZenTralAudio}"
 WITH_AI=0
 WITH_ENHANCE=0
+WITH_TRANSCRIPTION=0
 IMPORT_FROM=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-ai) WITH_AI=1 ;;
     --with-enhance) WITH_AI=1; WITH_ENHANCE=1 ;;
+    --with-transcription) WITH_TRANSCRIPTION=1 ;;
     --import-models) IMPORT_FROM="${2:?Falta la carpeta models_data}"; shift ;;
     -h|--help) sed -n 2,12p "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
@@ -82,6 +85,24 @@ if [[ $WITH_ENHANCE -eq 1 ]]; then
   fi
   "$UV" pip install --python "$ERT/bin/python" -r "$ROOT/requirements-enhance-runtime.txt"
   "$UV" pip install --python "$ERT/bin/python" --no-deps "resemble-enhance==0.0.1"
+fi
+
+if [[ $WITH_TRANSCRIPTION -eq 1 ]]; then
+  TRT="$DATA/runtimes/transcribe-python"
+  if [[ ! -x "$TRT/bin/python" ]]; then
+    echo "▶ Creando runtime de transcripción en $TRT"
+    "$UV" venv --python 3.11 "$TRT"
+  fi
+  "$UV" pip install --python "$TRT/bin/python" -r "$ROOT/requirements-transcribe-runtime.txt"
+  if [[ ! -f "$DATA/models_data/whisper_small/model.bin" ]]; then
+    echo "▶ Descargando Whisper small (MIT, ~460 MB)"
+    "$TRT/bin/python" - "$DATA/models_data/whisper_small" <<'PY'
+import sys
+from huggingface_hub import snapshot_download
+snapshot_download("Systran/faster-whisper-small", revision="536b0662742c02347bc0e980a01041f333bce120",
+                  local_dir=sys.argv[1])
+PY
+  fi
 fi
 
 if [[ -n "$IMPORT_FROM" ]]; then

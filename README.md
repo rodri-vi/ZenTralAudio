@@ -137,6 +137,20 @@ Medido con DNSMOS (Microsoft, 1–5) sobre una grabación real de 34 s:
 Es lento en CPU (≈5× la duración del audio en un M1; la GPU de Apple no admite una de sus
 operaciones) y usa ~3,5 GB de RAM: está pensado para el resultado final.
 
+### Herramientas
+
+- **Diagnóstico automático**: al cargar un audio, una barra muestra la nota de calidad (1–5,
+  DNSMOS de Microsoft) antes y después de procesar, los problemas detectados (calidad
+  telefónica, ruido, saturación, zumbido de 50/60 Hz, reverberación, volumen, estéreo falso,
+  códec con pérdida) y recomienda modelo y preset (*Aplicar recomendación*).
+- **Igualar voces**: *Elegir voz de referencia...* ajusta timbre, volumen y, opcionalmente, sala
+  para que distintas grabaciones suenen igual (p. ej. todos los invitados de un podcast).
+- **Carpeta mágica**: procesa automáticamente los audios que dejes en una carpeta, con la
+  recomendación del diagnóstico de cada archivo o con los ajustes actuales.
+- **Edición por texto** (`scripts/setup_macos.sh --with-transcription`): transcripción local con
+  Whisper, clic en una palabra para ir a ella, eliminación de muletillas y acortado de silencios
+  con fundidos y opción de deshacer, y exportación a .txt / .srt.
+
 ### Pruebas y mediciones
 
 ```bash
