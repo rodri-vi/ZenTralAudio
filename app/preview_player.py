@@ -113,16 +113,19 @@ class PreviewPlayer(QFrame):
         controls_row = QHBoxLayout()
         controls_row.setSpacing(8)
 
+        # Transporte con colores universales: verde reproducir, gris pausa, rojo parar.
         self._play_btn = QPushButton("Play")
-        self._play_btn.setObjectName("PrimaryButton")
+        self._play_btn.setObjectName("PlayButton")
         self._play_btn.setEnabled(False)
         self._play_btn.clicked.connect(self.play_clicked.emit)
 
         self._pause_btn = QPushButton("Pause")
+        self._pause_btn.setObjectName("PauseButton")
         self._pause_btn.setEnabled(False)
         self._pause_btn.clicked.connect(self.pause_clicked.emit)
 
         self._stop_btn = QPushButton("Stop")
+        self._stop_btn.setObjectName("StopButton")
         self._stop_btn.setEnabled(False)
         self._stop_btn.clicked.connect(self.stop_clicked.emit)
 
@@ -183,6 +186,7 @@ class PreviewPlayer(QFrame):
         controls_row.addStretch(1)
 
         vol_lbl = QLabel("Monitor:")
+        vol_lbl.setIndent(16)  # separación respecto a «Compensar sonoridad»
         vol_lbl.setObjectName("SecondaryText")
         self._vol_slider = QSlider(Qt.Orientation.Horizontal)
         self._vol_slider.setRange(0, 125)

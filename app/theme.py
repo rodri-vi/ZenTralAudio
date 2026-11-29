@@ -17,16 +17,16 @@ logger = logging.getLogger("zentralaudio.theme")
 class Palette:
     """Constantes de color oficiales de la identidad visual ZenTralAudio."""
 
-    BG_MAIN = "#111318"
-    PANEL_PRIMARY = "#191D24"
-    PANEL_SECONDARY = "#202630"
-    BORDER = "#303744"
-    TEXT_PRIMARY = "#F2F4F7"
-    TEXT_SECONDARY = "#A0A9B7"
-    ACCENT_PRIMARY = "#32B6A5"
-    ACCENT_SECONDARY = "#5597E8"
-    WARNING = "#E7AE54"
-    ERROR = "#E16A70"
+    BG_MAIN = "#141414"
+    PANEL_PRIMARY = "#1A1A1A"
+    PANEL_SECONDARY = "#222222"
+    BORDER = "#363636"
+    TEXT_PRIMARY = "#F5EFE1"
+    TEXT_SECONDARY = "#A89E8A"
+    ACCENT_PRIMARY = "#D4AF37"
+    ACCENT_SECONDARY = "#C47A3D"
+    WARNING = "#F28C28"
+    ERROR = "#E5533F"
 
     @staticmethod
     def qcolor(hex_code: str, alpha: int = 255) -> QColor:
