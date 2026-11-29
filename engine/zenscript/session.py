@@ -34,12 +34,20 @@ def file_fingerprint(path: Path) -> str:
     return h.hexdigest()
 
 
-def refine_words(raw: list[Any], features: Features, duration: float) -> list[ZWord]:
-    """Convierte las palabras de la transcripción en ``ZWord`` con límites refinados."""
-    raw = [w for w in raw if str(getattr(w, "text", "")).strip()]
+def refine_words(raw: list[Any], features: Features, duration: float,
+                 aligned: list[tuple[float, float, float] | None] | None = None) -> list[ZWord]:
+    """Convierte las palabras de la transcripción en ``ZWord`` con límites refinados.
+
+    ``aligned`` (opcional, mismo orden que ``raw``): tiempos de la alineación fonética.
+    """
+    keep = [i for i, w in enumerate(raw) if str(getattr(w, "text", "")).strip()]
+    raw = [raw[i] for i in keep]
+    al = None
+    if aligned is not None:
+        al = [(a[0], a[1]) if a is not None else None for a in (aligned[i] for i in keep)]
     starts = np.array([float(w.start) for w in raw])
     ends = np.array([float(w.end) for w in raw])
-    bounds = refine_boundaries(starts, ends, features, duration)
+    bounds = refine_boundaries(starts, ends, features, duration, al)
     out = []
     for i, (w, b) in enumerate(zip(raw, bounds, strict=True)):
         out.append(ZWord(
@@ -72,9 +80,11 @@ class ZenScriptSession:
     # ------------------------------------------------------------------ creación
 
     @classmethod
-    def from_transcription(cls, samples: np.ndarray, sample_rate: int, raw_words: list[Any], **kw: Any) -> ZenScriptSession:
+    def from_transcription(cls, samples: np.ndarray, sample_rate: int, raw_words: list[Any], *,
+                           aligned: list[tuple[float, float, float] | None] | None = None,
+                           **kw: Any) -> ZenScriptSession:
         feat = compute_features(samples, sample_rate)
-        words = refine_words(raw_words, feat, samples.shape[1] / sample_rate)
+        words = refine_words(raw_words, feat, samples.shape[1] / sample_rate, aligned)
         return cls(samples, sample_rate, words, features=feat, **kw)
 
     # ------------------------------------------------------------------ estado

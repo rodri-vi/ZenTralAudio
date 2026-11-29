@@ -287,3 +287,35 @@ def test_features_are_memory_bounded_for_long_audio() -> None:
     x = np.random.default_rng(0).standard_normal((1, SR * 120)).astype(np.float32) * 0.01
     feat = compute_features(x, SR)
     assert feat.frames == pytest.approx(120 / 0.005, rel=0.01)
+
+
+@pytest.mark.unit
+def test_aligned_times_drive_continuous_cuts() -> None:
+    from engine.zenscript.analysis import compute_features, refine_boundaries
+
+    x, truth = make_speech(SPEECH)
+    feat = compute_features(x, SR)
+    raw = whisper_like(truth)
+    starts = np.array([r.start for r in raw])
+    ends = np.array([r.end for r in raw])
+    # «sobre el proyecto»: límites continuos. Con alineación (verdad ±10 ms) el corte cae en el límite real.
+    aligned = [(s + 0.01, e - 0.01) for _t, s, e in truth]
+    with_al = refine_boundaries(starts, ends, feat, x.shape[1] / SR, aligned)
+    without = refine_boundaries(starts, ends, feat, x.shape[1] / SR)
+    k = 8  # «el»
+    err_al = abs(with_al[k].start - truth[k][1]) + abs(with_al[k].end - truth[k][2])
+    err_no = abs(without[k].start - truth[k][1]) + abs(without[k].end - truth[k][2])
+    assert err_al < 0.05
+    assert err_al <= err_no
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("text", "lang", "spoken"),
+    [("3", "es", "tres"), ("300", "es", "trescientos"), (".000", "es", "mil"), ("1.500", "es", "mil quinientos"),
+     ("21", "es", "veintiuno"), ("27", "ca", "vint i set"), ("42", "en", "forty two"), ("hola", "es", "hola")],
+)
+def test_numbers_are_spelled_for_alignment(text: str, lang: str, spoken: str) -> None:
+    from engine.zenscript.numbers import spell_for_alignment
+
+    assert spell_for_alignment(text, lang) == spoken

@@ -4,7 +4,8 @@
 #   scripts/setup_macos.sh                     # entorno de la app (.venv)
 #   scripts/setup_macos.sh --with-ai           # + runtime IA aislado (4 modelos extra)
 #   scripts/setup_macos.sh --with-enhance      # + Studio Enhance (estilo Adobe Podcast, ~1,5 GB)
-#   scripts/setup_macos.sh --with-transcription # + edición por texto (Whisper small, ~0,5 GB)
+#   scripts/setup_macos.sh --with-transcription # + Zen Script (transcripción ~0,5 GB y alineación
+#                                                #   fonética es/en/ca ~3,8 GB; requiere --with-ai)
 #   scripts/setup_macos.sh --import-models DIR # copia pesos ya descargados (models_data)
 #
 # - Usa uv (instalado desde PyPI en el usuario si falta) para obtener Python 3.11
@@ -24,7 +25,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-ai) WITH_AI=1 ;;
     --with-enhance) WITH_AI=1; WITH_ENHANCE=1 ;;
-    --with-transcription) WITH_TRANSCRIPTION=1 ;;
+    --with-transcription) WITH_TRANSCRIPTION=1; WITH_AI=1 ;;
     --import-models) IMPORT_FROM="${2:?Falta la carpeta models_data}"; shift ;;
     -h|--help) sed -n 2,12p "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
@@ -103,6 +104,8 @@ snapshot_download("Systran/faster-whisper-small", revision="536b0662742c02347bc0
                   local_dir=sys.argv[1])
 PY
   fi
+  echo "▶ Modelos de alineación fonética (Apache-2.0, verificados con SHA-256)"
+  "$DATA/runtimes/ai-python/bin/python" "$ROOT/scripts/download_aligners.py" "$DATA/models_data"
 fi
 
 if [[ -n "$IMPORT_FROM" ]]; then

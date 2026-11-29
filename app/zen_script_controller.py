@@ -190,14 +190,33 @@ class ZenScriptController(QObject):
             raw, info = transcribe(AudioBuffer(samples=samples, sample_rate=sr), self.ctrl.paths, language=language,
                                    cancel_token=ctx.token,
                                    progress_cb=lambda f: progress.emit(True, f"Transcribiendo... {int(f * 100)} %", f))
+            lang = info.get("language")
+            aligned, note = None, ""
+            from models.aligner import align_words
+            from models.aligner import availability as aligner_availability
+
+            ok, detail = aligner_availability(self.ctrl.paths, lang)
+            if ok:
+                try:
+                    aligned = align_words(
+                        AudioBuffer(samples=samples, sample_rate=sr), raw, self.ctrl.paths, lang,
+                        cancel_token=ctx.token,
+                        progress_cb=lambda f: progress.emit(True, f"Alineando cada palabra... {int(f * 100)} %", f),
+                    )
+                    note = f" Alineación fonética: {sum(a is not None for a in aligned)}/{len(aligned)} palabras."
+                except Exception as exc:  # la edición sigue funcionando con los tiempos refinados por señal
+                    logger.warning("Alineación fonética no disponible: %s", exc)
+                    note = " (sin alineación fonética: se usan los límites ajustados por la señal)"
+            else:
+                note = f" ({detail} Se usan los límites ajustados por la señal.)"
             progress.emit(True, "Ajustando los límites de cada palabra a la señal...", -1.0)
             try:
                 fp = file_fingerprint(Path(source["path"]))
             except OSError:
                 fp = None
-            session = ZenScriptSession.from_transcription(samples, sr, raw, language=info.get("language"),
+            session = ZenScriptSession.from_transcription(samples, sr, raw, aligned=aligned, language=lang,
                                                           source_path=str(source["path"]), fingerprint=fp)
-            return session, f"{len(session.words)} palabras listas para editar."
+            return session, f"{len(session.words)} palabras listas para editar.{note}"
 
         self.ctrl.job_manager.submit(
             "zenscript_transcribe", _job, group_key="zenscript_transcribe",

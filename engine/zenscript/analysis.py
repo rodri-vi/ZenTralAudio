@@ -16,6 +16,7 @@ HOP_S = 0.005
 MIN_PAUSE_S = 0.12  # silencio mínimo que se considera pausa entre palabras
 PAUSE_MATCH_S = 0.5  # distancia máxima entre una pausa y el límite de palabras al que se asigna
 CONTINUOUS_SEARCH_S = 0.08
+ALIGNED_SEARCH_S = 0.025  # con alineación fonética, el valle se busca muy cerca
 
 
 @dataclass(frozen=True)
@@ -145,17 +146,26 @@ def _valley(feat: Features, around: float, radius: float = CONTINUOUS_SEARCH_S) 
     return float((a + int(np.argmin(cost))) * HOP_S)
 
 
-def refine_boundaries(starts: np.ndarray, ends: np.ndarray, feat: Features, duration: float) -> list[Boundary]:
+def refine_boundaries(starts: np.ndarray, ends: np.ndarray, feat: Features, duration: float,
+                      aligned: list[tuple[float, float] | None] | None = None) -> list[Boundary]:
     """Ajusta los tiempos aproximados de la transcripción a la señal.
 
     Cada pausa real se asigna al límite entre palabras más cercano: la palabra
     anterior termina donde baja la energía y la siguiente empieza donde sube.
+    Con ``aligned`` (alineación fonética), los límites dentro de habla continua
+    parten de esos tiempos y solo se ajustan ±25 ms al valle de energía.
     """
     n = len(starts)
     if n == 0:
         return []
     s = np.asarray(starts, dtype=float).copy()
     e = np.asarray(ends, dtype=float).copy()
+    has_al = np.zeros(n, dtype=bool)
+    if aligned is not None:
+        for i, a in enumerate(aligned[:n]):
+            if a is not None and a[1] > a[0]:
+                s[i], e[i] = a
+                has_al[i] = True
     pause_after = np.zeros(n, dtype=bool)
     # Límite k = entre palabra k y k+1 (aproximado: media de fin y siguiente inicio).
     gaps = (e[:-1] + s[1:]) / 2 if n > 1 else np.array([])
@@ -193,7 +203,10 @@ def refine_boundaries(starts: np.ndarray, ends: np.ndarray, feat: Features, dura
     for k in range(n - 1):
         if pause_after[k]:
             continue
-        cut = _valley(feat, (e[k] + s[k + 1]) / 2)
+        if has_al[k] and has_al[k + 1]:
+            cut = _valley(feat, (e[k] + s[k + 1]) / 2, radius=ALIGNED_SEARCH_S)
+        else:
+            cut = _valley(feat, (e[k] + s[k + 1]) / 2)
         e[k] = s[k + 1] = cut
         cont[k] = True
     # Coherencia: cada palabra con duración mínima y dentro del audio.
