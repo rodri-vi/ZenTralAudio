@@ -82,3 +82,20 @@ de cortes (muletillas, frases, párrafos). Para cortes **dentro de habla continu
 uso comercial permitido): `jonatasgrosman/wav2vec2-large-xlsr-53-spanish`,
 `…-english`, `softcatala/wav2vec2-large-xlsr-catala` (~1,2 GB cada uno). MMS-FA se descarta
 por licencia no comercial (CC-BY-NC).
+
+## 4. Voice Profile / Voice Patch — investigación de modelos (29-11-2026)
+
+| Modelo | Licencia (pesos) | Idiomas | Clonación | Tamaño | Veredicto |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Chatterbox Multilingual (ResembleAI) | MIT | 23, incluye es/en (no ca) | ~10 s de referencia; marca de agua PerTh en todo lo generado | ~3,3 GB (t3_mtl + s3gen) | **Candidato principal** para es/en |
+| Qwen3-TTS 0.6B Base | Apache-2.0 | 10, incluye es/en (no ca) | ~3 s | ~2,5 GB; lento en CPU (fp32) | Alternativa |
+| VoxCPM2 | Apache-2.0 | 30 (no ca) | sí | 2B parámetros | Demasiado pesado para 8 GB |
+| OpenVoice V2 | MIT | es/en… | conversión de timbre | ligero | Calidad inferior |
+| XTTS-v2, F5-TTS, Fish Speech | no comercial | — | — | — | Descartados por licencia |
+| OmniVoice | pesos posiblemente CC-BY-NC | 600+ | sí | — | Descartado hasta aclarar licencia |
+| Matxa-TTS (AINA, catalán) | no comercial / licencia de los locutores | ca | no | — | Descartado |
+| kNN-VC | licencia «other», evaluado solo en inglés | — | conversión | — | Descartado |
+
+**Catalán:** no hay ningún modelo de clonación local con licencia comercial verificada. En catalán,
+Voice Patch ofrecerá regrabar con micrófono y reutilizar palabras de la propia grabación, pero no
+generación sintética (no se presentará como disponible).
