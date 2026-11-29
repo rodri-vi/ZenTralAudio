@@ -20,7 +20,7 @@
         "stereo_width": 100.0, "apparent_distance": 18.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "hab_interior", "name": "Ambiente interior discreto", "resource_id": null, "volume": 0.20, "pan": 0.0}
+        {"layer_id": "hab_interior", "name": "Ambiente interior discreto", "resource_id": "amb_habitacion_interior", "volume": 0.20, "pan": 0.0}
       ]
     },
     {
@@ -32,9 +32,9 @@
         "stereo_width": 105.0, "apparent_distance": 22.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "ofi_ventilacion", "name": "Ventilación", "resource_id": null, "volume": 0.20, "pan": 0.0},
-        {"layer_id": "ofi_teclados", "name": "Teclados", "resource_id": "amb_oficina_teclados", "volume": 0.30, "pan": -0.25},
-        {"layer_id": "ofi_voces", "name": "Conversaciones lejanas", "resource_id": null, "volume": 0.20, "pan": 0.25}
+        {"layer_id": "ofi_ventilacion", "name": "Ventilación", "resource_id": "amb_oficina_ventilacion", "volume": 0.20, "pan": 0.0},
+        {"layer_id": "ofi_teclados", "name": "Teclados", "resource_id": "amb_oficina_teclados", "volume": 0.45, "pan": -0.25},
+        {"layer_id": "ofi_voces", "name": "Conversaciones lejanas", "resource_id": "amb_oficina_conversaciones", "volume": 0.8, "pan": 0.25}
       ]
     },
     {
@@ -56,8 +56,8 @@
         "stereo_width": 95.0, "apparent_distance": 25.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "wc_ventilacion", "name": "Ventilación / extractor", "resource_id": null, "volume": 0.25, "pan": 0.0},
-        {"layer_id": "wc_agua", "name": "Agua", "resource_id": null, "volume": 0.30, "pan": 0.2}
+        {"layer_id": "wc_ventilacion", "name": "Ventilación / extractor", "resource_id": "amb_bano_extractor", "volume": 0.25, "pan": 0.0},
+        {"layer_id": "wc_agua", "name": "Agua", "resource_id": "amb_bano_agua", "volume": 0.6, "pan": 0.2}
       ]
     },
     {
@@ -70,7 +70,7 @@
       },
       "default_layers": [
         {"layer_id": "rest_murmullo", "name": "Conversaciones ambientales", "resource_id": "amb_restaurante_murmullo", "volume": 0.40, "pan": 0.0},
-        {"layer_id": "rest_cubiertos", "name": "Cubiertos y platos", "resource_id": null, "volume": 0.25, "pan": -0.3}
+        {"layer_id": "rest_cubiertos", "name": "Cubiertos y platos", "resource_id": "amb_restaurante_cubiertos", "volume": 0.25, "pan": -0.3}
       ]
     },
     {
@@ -82,8 +82,8 @@
         "stereo_width": 110.0, "apparent_distance": 20.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "cafe_murmullo", "name": "Murmullo cafetería", "resource_id": null, "volume": 0.35, "pan": 0.0},
-        {"layer_id": "cafe_maquina", "name": "Cafetera / ambiente", "resource_id": null, "volume": 0.25, "pan": 0.3}
+        {"layer_id": "cafe_murmullo", "name": "Murmullo cafetería", "resource_id": "amb_cafeteria_murmullo", "volume": 0.35, "pan": 0.0},
+        {"layer_id": "cafe_maquina", "name": "Cafetera / ambiente", "resource_id": "amb_cafeteria_cafetera", "volume": 0.35, "pan": 0.3}
       ]
     },
     {
@@ -95,7 +95,7 @@
         "stereo_width": 130.0, "apparent_distance": 45.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "igl_espacio", "name": "Ambiente silencioso amplio", "resource_id": null, "volume": 0.15, "pan": 0.0}
+        {"layer_id": "igl_espacio", "name": "Ambiente silencioso amplio", "resource_id": "amb_iglesia_ambiente", "volume": 0.15, "pan": 0.0}
       ]
     },
     {
@@ -107,8 +107,8 @@
         "stereo_width": 125.0, "apparent_distance": 40.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "est_gente", "name": "Tránsito y murmullo", "resource_id": null, "volume": 0.40, "pan": 0.0},
-        {"layer_id": "est_trenes", "name": "Actividad ferroviaria", "resource_id": null, "volume": 0.25, "pan": -0.2}
+        {"layer_id": "est_gente", "name": "Tránsito y murmullo", "resource_id": "amb_estacion_transito", "volume": 0.40, "pan": 0.0},
+        {"layer_id": "est_trenes", "name": "Actividad ferroviaria", "resource_id": "amb_estacion_trenes", "volume": 0.25, "pan": -0.2}
       ]
     },
     {
@@ -121,7 +121,7 @@
       },
       "default_layers": [
         {"layer_id": "calle_trafico", "name": "Tráfico", "resource_id": "amb_calle_trafico", "volume": 0.35, "pan": 0.0},
-        {"layer_id": "calle_peatones", "name": "Peatones y ciudad", "resource_id": null, "volume": 0.25, "pan": 0.2}
+        {"layer_id": "calle_peatones", "name": "Peatones y ciudad", "resource_id": "amb_calle_peatones", "volume": 0.25, "pan": 0.2}
       ]
     },
     {
@@ -133,7 +133,7 @@
         "stereo_width": 125.0, "apparent_distance": 25.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "ext_ciudad", "name": "Fondo urbano lejano", "resource_id": null, "volume": 0.30, "pan": 0.0}
+        {"layer_id": "ext_ciudad", "name": "Fondo urbano lejano", "resource_id": "amb_exterior_urbano_lejano", "volume": 0.30, "pan": 0.0}
       ]
     },
     {
@@ -147,7 +147,7 @@
       "default_layers": [
         {"layer_id": "bosq_pajaros", "name": "Pájaros", "resource_id": "amb_bosque_pajaros", "volume": 0.35, "pan": -0.2},
         {"layer_id": "bosq_viento", "name": "Viento", "resource_id": "amb_bosque_viento", "volume": 0.15, "pan": 0.0},
-        {"layer_id": "bosq_hojas", "name": "Hojas y ambiente natural", "resource_id": null, "volume": 0.20, "pan": 0.25}
+        {"layer_id": "bosq_hojas", "name": "Hojas y ambiente natural", "resource_id": "amb_bosque_hojas", "volume": 0.20, "pan": 0.25}
       ]
     },
     {
@@ -160,8 +160,8 @@
       },
       "default_layers": [
         {"layer_id": "playa_olas", "name": "Olas", "resource_id": "amb_playa_olas", "volume": 0.40, "pan": 0.0},
-        {"layer_id": "playa_brisa", "name": "Brisa marina", "resource_id": null, "volume": 0.20, "pan": -0.15},
-        {"layer_id": "playa_gaviotas", "name": "Gaviotas", "resource_id": null, "volume": 0.20, "pan": 0.35}
+        {"layer_id": "playa_brisa", "name": "Brisa marina", "resource_id": "amb_playa_brisa", "volume": 0.20, "pan": -0.15},
+        {"layer_id": "playa_gaviotas", "name": "Gaviotas", "resource_id": "amb_playa_gaviotas", "volume": 0.20, "pan": 0.35}
       ]
     },
     {
@@ -173,7 +173,7 @@
         "stereo_width": 135.0, "apparent_distance": 30.0, "pan": 0.0
       },
       "default_layers": [
-        {"layer_id": "mont_viento", "name": "Viento de altura", "resource_id": null, "volume": 0.30, "pan": 0.0}
+        {"layer_id": "mont_viento", "name": "Viento de altura", "resource_id": "amb_montana_viento", "volume": 0.30, "pan": 0.0}
       ]
     }
   ]

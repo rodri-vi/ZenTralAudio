@@ -108,6 +108,89 @@ def build_algorithmic_room_ir(
     return AudioBuffer(samples=cached.copy(), sample_rate=int(sample_rate))
 
 
+HYBRID_CROSSOVER_S = 0.08
+HYBRID_FADE_S = 0.04
+
+
+def _smoothed_band_gain(real: np.ndarray, reference: np.ndarray, n_fft: int, sample_rate: int) -> np.ndarray:
+    """Ganancia (lineal, por bin) que lleva el espectro medio de ``real`` al de ``reference`` en tercios de octava."""
+    r = np.mean(np.abs(np.fft.rfft(real, n=n_fft, axis=1)) ** 2, axis=0)
+    a = np.mean(np.abs(np.fft.rfft(reference, n=n_fft, axis=1)) ** 2, axis=0)
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / sample_rate)
+    centers = 31.25 * 2 ** (np.arange(0, 30) / 3)
+    centers = centers[centers < sample_rate / 2]
+    gains_db = []
+    for c in centers:
+        band = (freqs >= c / 2 ** (1 / 6)) & (freqs < c * 2 ** (1 / 6))
+        if not band.any():
+            gains_db.append(0.0)
+            continue
+        gains_db.append(10 * np.log10((a[band].mean() + 1e-20) / (r[band].mean() + 1e-20)))
+    gains_db = np.clip(np.array(gains_db), -24.0, 24.0)
+    curve = np.interp(np.log2(np.maximum(freqs, 20.0)), np.log2(centers), gains_db)
+    return (10 ** (curve / 20)).astype(np.float32)
+
+
+def hybrid_room_ir(real: np.ndarray, algorithmic: np.ndarray, sample_rate: int) -> np.ndarray:
+    """Primeras reflexiones de la IR real + cola algorítmica (tamaño, decaimiento, absorción).
+
+    Una IR real aporta el carácter de la sala (baño, pasillo, catedral) en sus
+    primeros ~80 ms; la cola la genera el motor para que los controles de
+    decaimiento y tamaño sigan funcionando. Para que el nivel y el timbre no
+    cambien respecto a la simulación algorítmica:
+    - se quita el sonido directo de la IR real (ya lo aporta la señal seca);
+    - se ecualiza su espectro medio al de la IR algorítmica (las IR medidas
+      llevan la coloración del altavoz o la palmada con que se grabaron);
+    - el resultado conserva la energía de la IR algorítmica.
+    """
+    real = np.asarray(real, dtype=np.float32)
+    alg = np.asarray(algorithmic, dtype=np.float32)
+    channels = max(real.shape[0], alg.shape[0])
+    if real.shape[0] != channels:
+        real = np.repeat(real[:1], channels, axis=0)
+    if alg.shape[0] != channels:
+        alg = np.repeat(alg[:1], channels, axis=0)
+    a = max(1, int(round((HYBRID_CROSSOVER_S - HYBRID_FADE_S / 2) * sample_rate)))
+    b = int(round((HYBRID_CROSSOVER_S + HYBRID_FADE_S / 2) * sample_rate))
+    length = max(real.shape[1], alg.shape[1], b + 1)
+
+    # Sin sonido directo: silencio hasta 2,5 ms después del pico, con entrada suave de 1 ms.
+    real = real.copy()
+    peak = int(np.argmax(np.max(np.abs(real), axis=0)))
+    cut = min(real.shape[1], peak + int(0.0025 * sample_rate))
+    ramp = min(real.shape[1] - cut, max(1, int(0.001 * sample_rate)))
+    real[:, :cut] = 0.0
+    real[:, cut:cut + ramp] *= np.linspace(0.0, 1.0, ramp, dtype=np.float32)
+
+    n_fft = 1 << int(math.ceil(math.log2(length * 2)))
+    gain = _smoothed_band_gain(real[:, :b], alg[:, :b] if alg.shape[1] >= b else alg, n_fft, sample_rate)
+    real = np.fft.irfft(np.fft.rfft(real, n=n_fft, axis=1) * gain, n=n_fft, axis=1)[:, :length].astype(np.float32)
+
+    real_p = np.zeros((channels, length), dtype=np.float32)
+    real_p[:, : real.shape[1]] = real[:, :length]
+    alg_p = np.zeros((channels, length), dtype=np.float32)
+    alg_p[:, : alg.shape[1]] = alg
+
+    w_real = np.zeros(length, dtype=np.float32)
+    w_real[:a] = 1.0
+    phase = np.linspace(0.0, np.pi / 2, b - a, dtype=np.float32)
+    w_real[a:b] = np.cos(phase)
+    w_alg = np.zeros(length, dtype=np.float32)
+    w_alg[a:b] = np.sin(phase)
+    w_alg[b:] = 1.0
+
+    rms_real = float(np.sqrt(np.mean(real_p[:, a:b] ** 2)))
+    rms_alg = float(np.sqrt(np.mean(alg_p[:, a:b] ** 2)))
+    tail_gain = rms_real / rms_alg if rms_alg > 1e-12 and rms_real > 1e-12 else 1.0
+    out = real_p * w_real + alg_p * (w_alg * np.float32(tail_gain))
+
+    e_alg = float(np.sum(alg.astype(np.float64) ** 2))
+    e_out = float(np.sum(out.astype(np.float64) ** 2))
+    if e_alg > 0 and e_out > 0:
+        out *= np.float32(math.sqrt(e_alg / e_out))
+    return out
+
+
 class _ArrayLRU:
     """Caché LRU de arrays de solo lectura acotada por número de entradas y bytes.
 
@@ -240,8 +323,13 @@ def simulate_acoustic_space(
     cache_token: str | None = None,
     components: list[tuple[AudioBuffer, str, float]] | None = None,
     cacheable: bool = True,
+    hybrid_ir: bool = False,
 ) -> AudioBuffer:
     """Aplica convolución IR o simulación algorítmica más distancia aparente, anchura y pan.
+
+    Con ``hybrid_ir`` la IR real solo aporta las primeras reflexiones y la cola
+    es algorítmica (IRs de serie: los controles de decaimiento siguen activos).
+    Sin él, una IR cargada por el usuario se usa tal cual.
 
     ``cache_token`` identifica de forma determinista el contenido de ``voice``
     (lo proporciona el pipeline a partir de sus claves de caché). Si se omite, se
@@ -310,12 +398,13 @@ def simulate_acoustic_space(
         out = apply_stereo_width(out, width=stereo_width)
         return apply_pan(out, pan) if abs(pan) > 1e-4 else out
 
-    if ir_buffer is not None:
-        ir = ir_buffer.to_stereo()
-        ir_samples = _apply_air_damping(ir.samples, sr, damping * 0.6)
+    if ir_buffer is not None and not hybrid_ir:
+        ir_samples = _apply_air_damping(ir_buffer.to_stereo().samples, sr, damping * 0.6)
     else:
-        ir = build_algorithmic_room_ir(sr, room_size=room_size, decay_s=decay_s, damping=damping)
-        ir_samples = ir.samples
+        ir_samples = build_algorithmic_room_ir(sr, room_size=room_size, decay_s=decay_s, damping=damping).samples
+        if ir_buffer is not None:
+            real = _apply_air_damping(ir_buffer.to_stereo().samples, sr, damping * 0.6)
+            ir_samples = hybrid_room_ir(real, ir_samples, sr)
 
     # Overlap-add es más eficiente que una FFT global para voz larga + IR de varios segundos.
     ir_contiguous = np.ascontiguousarray(ir_samples, dtype=np.float32)
