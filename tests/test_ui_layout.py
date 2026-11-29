@@ -100,12 +100,12 @@ def test_space_bar_toggles_play_pause(monkeypatch: pytest.MonkeyPatch, portable_
     from core.configuration import ConfigManager
     from core.job_manager import JobManager
 
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])
     cfg = ConfigManager(portable_paths.config_dir)
     cfg.load()
     jm = JobManager(max_workers=1)
     win = MainWindow(paths=portable_paths, config_manager=cfg, job_manager=jm)
-    assert win._play_pause_shortcut.key() == QKeySequence(Qt.Key.Key_Space)
+    assert win._play_pause_shortcut.shortcut() == QKeySequence(Qt.Key.Key_Space)
 
     calls: list[str] = []
     ctrl = win.controller

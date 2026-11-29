@@ -452,8 +452,8 @@ class ProcessingPipeline:
         profile = p.get("match_profile")
         if not bool(p.get("match_enabled", False)) or not isinstance(profile, dict):
             return voice
-        from environments.acoustic_simulator import simulate_acoustic_space
         from engine.dsp.voice_match import apply_tonal_match, room_match_mix
+        from environments.acoustic_simulator import simulate_acoustic_space
 
         amount = float(p.get("match_amount", 1.0))
         use_room = bool(p.get("match_room", False))
@@ -561,7 +561,9 @@ class ProcessingPipeline:
         cacheable: bool = True,
     ) -> AudioBuffer:
         try:
-            from environments.environment_engine import apply_environment_stage  # type: ignore[import-not-found]
+            from environments.environment_engine import (
+                apply_environment_stage,  # type: ignore[import-not-found]
+            )
 
             return apply_environment_stage(
                 voice,

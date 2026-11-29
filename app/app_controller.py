@@ -139,6 +139,8 @@ class AppController(QObject):
     _sig_model_dl_done = Signal(str)
     _sig_resource_dl_progress = Signal(bool, str, float)
     _sig_resource_dl_done = Signal(str)
+    # Archivo de la sesión (Path) o None al quitarlo: título de la ventana, menús…
+    source_changed = Signal(object)
 
     def __init__(
         self,
@@ -286,6 +288,7 @@ class AppController(QObject):
 
     def _initialize_ui_data(self) -> None:
         self.preview_player.set_monitor_volume(self.config_manager.settings.preview_monitor_volume)
+        self.restoration_tab.browse_start_dir = self.config_manager.settings.last_open_dir or ""
         self.restoration_tab.set_models_list(self.model_registry.list_ui_summaries(), self._selected_model_id)
         self.restoration_tab.set_presets_list(self.preset_manager.list_all(), self._selected_preset_id)
         self._apply_preset_resolution(self._selected_preset_id, trigger_render=False)
@@ -391,10 +394,17 @@ class AppController(QObject):
             on_cancelled=lambda: None,
         )
 
+    def browse_and_open(self) -> None:
+        """Archivo > Abrir: selector en la última carpeta usada."""
+        self.restoration_tab.browse_start_dir = self.config_manager.settings.last_open_dir or str(Path.home())
+        self.restoration_tab.browse_for_file()
+
     def _apply_loaded_audio(self, samples: np.ndarray, meta: dict[str, Any]) -> None:
         self._source_path = meta["path"]
         self._source_meta = meta
         self.config_manager.add_recent_file(self._source_path)
+        self.restoration_tab.browse_start_dir = str(Path(self._source_path).parent)
+        self.source_changed.emit(self._source_path)
 
         if self.zen_script is not None:
             self.zen_script.on_source_loaded(samples, meta, from_edit=self._applying_edit)
@@ -481,6 +491,7 @@ class AppController(QObject):
         self.restoration_tab.waveform.set_audio(None, 0, "")
         self.restoration_tab.spectrogram.set_spectrogram(None, 0.0, 0)
         self.preview_player.clear_audio()
+        self.source_changed.emit(None)
         logger.info("Audio quitado de la sesión.")
 
     def _schedule_preview_render(self) -> None:
@@ -1688,6 +1699,9 @@ class AppController(QObject):
             reveal_in_file_manager(path)
 
     def shutdown(self) -> None:
+        if self.zen_script is not None:
+            self.zen_script.shutdown()
+        self._preview_render_timer.stop()
         if self._settings_save_timer.isActive():
             self._settings_save_timer.stop()
             self.config_manager.save()

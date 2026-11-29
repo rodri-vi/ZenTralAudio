@@ -123,7 +123,10 @@ def test_real_generation_in_context_is_cut_by_alignment() -> None:
 
     import soundfile as sf
 
-    from models.isolated_runners.subprocess_runner import run_in_isolated_subprocess, shared_runtime_python
+    from models.isolated_runners.subprocess_runner import (
+        run_in_isolated_subprocess,
+        shared_runtime_python,
+    )
     from models.voice_generator import RUNTIME, weights_dir
 
     # Referencia generada con la voz incorporada (conds.pt): sin perfil de una persona real.

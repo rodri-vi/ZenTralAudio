@@ -61,7 +61,7 @@ def validate_numeric_range(
     max_value: float,
 ) -> float:
     """Valida que un valor numérico sea finito y esté dentro de [min_value, max_value]."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValidationError(f"El parámetro '{name}' debe ser numérico, recibido {type(value).__name__}.")
     numeric = float(value)
     if not math.isfinite(numeric):

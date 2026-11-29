@@ -56,6 +56,7 @@ class ZenScriptController(QObject):
         self._result: RenderResult | None = None
         self._clipboard: tuple[int, int] | None = None
         self._listening_original = False
+        self._closing = False
         self._render_timer = QTimer(self)
         self._render_timer.setSingleShot(True)
         self._render_timer.setInterval(RENDER_DEBOUNCE_MS)
@@ -561,10 +562,16 @@ class ZenScriptController(QObject):
     # ------------------------------------------------------------------ render y vista
 
     def _schedule_render(self) -> None:
-        self._render_timer.start()
+        if not self._closing:
+            self._render_timer.start()
+
+    def shutdown(self) -> None:
+        """Al cerrar la ventana: ningún render pendiente debe lanzarse con el pool ya cerrado."""
+        self._closing = True
+        self._render_timer.stop()
 
     def _render_now(self) -> None:
-        if self.session is None:
+        if self.session is None or self._closing:
             return
         from engine.zenscript.render import render
 

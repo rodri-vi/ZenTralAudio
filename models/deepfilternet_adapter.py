@@ -99,7 +99,7 @@ def _ensure_deepfilternet_git_optional() -> None:
         return
 
     safe = _make_git_root_optional(current)
-    setattr(safe, "_zentral_git_optional", True)
+    safe._zentral_git_optional = True
     df_utils.get_git_root = safe
 
 

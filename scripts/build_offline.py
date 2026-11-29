@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.paths import AppPaths
-from models.model_manager import ModelManager, compute_sha256
+from core.paths import AppPaths  # noqa: E402  (tras añadir ROOT a sys.path)
+from models.model_manager import ModelManager, compute_sha256  # noqa: E402
 
 MODEL_IDS = (
     "deepfilternet3",
@@ -59,7 +59,7 @@ def _download_all_models(paths: AppPaths) -> dict[str, Any]:
             print(f"Descargando pesos de {entry.display_name}...", flush=True)
             last_reported = [-5]
 
-            def progress(fraction: float, message: str) -> None:
+            def progress(fraction: float, message: str, last_reported: list[int] = last_reported) -> None:
                 percent = int(max(0.0, min(1.0, fraction)) * 100)
                 if percent >= last_reported[0] + 5 or percent == 100:
                     print(f"[{percent:3d}%] {message}", flush=True)

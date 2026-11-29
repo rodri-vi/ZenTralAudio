@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.paths import AppPaths
-from models.model_manager import ModelManager, compute_sha256
+from core.paths import AppPaths  # noqa: E402  (tras añadir ROOT a sys.path)
+from models.model_manager import ModelManager, compute_sha256  # noqa: E402
 
 MODEL_ID = "deepfilternet3"
 

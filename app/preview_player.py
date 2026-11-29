@@ -312,6 +312,16 @@ class PreviewPlayer(QFrame):
         self._bypass_btn.setText("PROCESADO: ON" if checked else "PROCESADO: OFF")
         self.bypass_toggled.emit(checked)
 
+    def toggle_loop(self) -> None:
+        self._loop_btn.toggle()
+
+    def toggle_bypass(self) -> None:
+        """Alterna Procesado ON/OFF como si se pulsara el botón."""
+        self._bypass_btn.toggle()
+
+    def toggle_ab(self) -> None:
+        self._select_ab("B" if self._btn_a.isChecked() else "A")
+
     def _select_ab(self, slot: str) -> None:
         self._btn_a.blockSignals(True)
         self._btn_b.blockSignals(True)
