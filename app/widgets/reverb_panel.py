@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLay
 from app.theme import Palette
 from app.widgets.knob import KnobControl
 
-DEEP_COPPER = "#9C5A2B"
+DEEP_COPPER = Palette.DEEP_COPPER
 
 ENVIRONMENT_DESCRIPTIONS: dict[str, str] = {
     "estudio": "sala tratada, casi sin reflexiones; voz cercana y seca",
@@ -87,7 +87,7 @@ class KnobSection(QFrame):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        fill = QColor(0, 0, 0, 70)
+        fill = Palette.rgba(Palette.SECTION_FILL)
         p.setBrush(fill)
         p.setPen(QPen(self._color, 2.2))
         p.drawRoundedRect(r, 14, 14)
@@ -167,9 +167,9 @@ class ReverbPanel(QFrame):
         path = QPainterPath()
         path.addRoundedRect(r, 16, 16)
         bg = QLinearGradient(r.topLeft(), r.bottomRight())
-        bg.setColorAt(0.0, QColor("#3A2411"))
-        bg.setColorAt(0.45, QColor("#24160B"))
-        bg.setColorAt(1.0, QColor("#120C07"))
+        bg.setColorAt(0.0, QColor(Palette.PLUGIN_TOP))
+        bg.setColorAt(0.45, QColor(Palette.PLUGIN_MID))
+        bg.setColorAt(1.0, QColor(Palette.PLUGIN_BOTTOM))
         p.fillPath(path, bg)
         glow = QRadialGradient(QPointF(r.width() * 0.3, r.height() * 0.55), r.width() * 0.45)
         glow.setColorAt(0.0, Palette.qcolor(Palette.WARNING, 40))

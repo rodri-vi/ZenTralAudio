@@ -324,6 +324,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         # ligero y evita crear una ventana en procesos de diagnóstico.
         from PySide6.QtWidgets import QApplication
 
+        # El tema se fija antes de importar la interfaz: algunos módulos guardan sus colores al cargarse.
+        from app.theme import set_theme
+
+        set_theme(config_manager.settings.ui_theme)
         from app.main_window import MainWindow
 
         app = QApplication([sys.argv[0] if sys.argv else APP_NAME])

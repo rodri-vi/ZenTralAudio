@@ -45,7 +45,7 @@ class MainWindow(QMainWindow):
 
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            apply_zentral_theme(app, paths)
+            apply_zentral_theme(app, paths, config_manager.settings.ui_theme)
 
         self.setWindowTitle(f"{APP_NAME} v{APP_VERSION} — Restauración IA y Ambientes Acústicos")
         self.resize(1240, 820)

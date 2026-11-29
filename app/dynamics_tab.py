@@ -29,7 +29,7 @@ from app.theme import Palette
 from app.widgets.knob import KnobControl
 from engine.dsp.channel_strip import DEFAULTS, PRESETS, eq_response, normalized, preset_params
 
-DEEP_COPPER = "#9C5A2B"
+DEEP_COPPER = Palette.DEEP_COPPER
 STEPS = 1000  # resolución de las perillas logarítmicas
 
 
@@ -186,14 +186,14 @@ class PowerSection(QFrame):
     def _style_power(self) -> None:
         if self.power is not None:
             c = self._color.name() if self._on else Palette.BORDER
-            self.power.setStyleSheet(f"QPushButton {{ color: {c}; background: #111; border: 1px solid {c};"
+            self.power.setStyleSheet(f"QPushButton {{ color: {c}; background: {Palette.POWER_BG}; border: 1px solid {c};"
                                      " border-radius: 11px; padding: 0; font-size: 12px; }")
 
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        p.setBrush(QColor(0, 0, 0, 70))
+        p.setBrush(Palette.rgba(Palette.SECTION_FILL))
         col = QColor(self._color if self._on else QColor(Palette.BORDER))
         p.setPen(QPen(col, 2.0))
         p.drawRoundedRect(r, 12, 12)
@@ -219,7 +219,7 @@ class EqCurve(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setBrush(QColor(0, 0, 0, 110))
+        p.setBrush(Palette.rgba(Palette.CURVE_FILL))
         p.setPen(QPen(Palette.qcolor(Palette.ACCENT_SECONDARY, 140), 1))
         p.drawRoundedRect(r, 10, 10)
         lx = np.log10(self._freqs)
@@ -231,13 +231,13 @@ class EqCurve(QWidget):
         def py(db: float) -> float:
             return r.center().y() - float(np.clip(db, -15, 15)) / 15 * (r.height() / 2 - 8)
 
-        p.setPen(QPen(QColor(255, 255, 255, 25), 1))
+        p.setPen(QPen(Palette.rgba(Palette.GRID), 1))
         for f in (50, 100, 200, 500, 1000, 2000, 5000, 10000):
             x = r.left() + (math.log10(f) - x0) / (x1 - x0) * r.width()
             p.drawLine(QPointF(x, r.top() + 4), QPointF(x, r.bottom() - 4))
         for db in (-12, -6, 0, 6, 12):
             p.drawLine(QPointF(r.left() + 4, py(db)), QPointF(r.right() - 4, py(db)))
-        p.setPen(QColor(255, 255, 255, 70))
+        p.setPen(Palette.rgba(Palette.GRID_TEXT))
         for f, label in ((100, "100"), (1000, "1k"), (10000, "10k")):
             x = r.left() + (math.log10(f) - x0) / (x1 - x0) * r.width()
             p.drawText(QPointF(x + 3, r.bottom() - 6), label)
@@ -271,9 +271,9 @@ class StripPanel(QFrame):
         path = QPainterPath()
         path.addRoundedRect(r, 16, 16)
         bg = QLinearGradient(r.topLeft(), r.bottomRight())
-        bg.setColorAt(0.0, QColor("#3A2411"))
-        bg.setColorAt(0.5, QColor("#22150A"))
-        bg.setColorAt(1.0, QColor("#110B06"))
+        bg.setColorAt(0.0, QColor(Palette.PLUGIN_TOP))
+        bg.setColorAt(0.5, QColor(Palette.PLUGIN_MID))
+        bg.setColorAt(1.0, QColor(Palette.PLUGIN_BOTTOM))
         p.fillPath(path, bg)
         glow = QRadialGradient(QPointF(r.width() * 0.7, r.height() * 0.2), r.width() * 0.5)
         glow.setColorAt(0.0, Palette.qcolor(Palette.WARNING, 30))

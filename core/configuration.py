@@ -42,11 +42,15 @@ class AppSettings:
     magic_output_dir: str | None = None
     magic_mode: str = "auto"  # auto (recomendación por archivo) | current (ajustes actuales)
     magic_format: str = "wav"
+    # Tema de la interfaz: "dark" (negro y dorado, predeterminado) o "light" (gris claro).
+    ui_theme: str = "dark"
     # Pestaña DINÁMICA Y EQ: últimos ajustes de la tira de canal de la voz.
     channel_strip: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> None:
         """Valida invariantes de configuración antes de usar o persistir."""
+        if self.ui_theme not in ("dark", "light"):
+            self.ui_theme = "dark"
         if self.preferred_device not in VALID_COMPUTE_DEVICES:
             raise ConfigurationError(
                 f"Dispositivo de cómputo inválido en configuración: '{self.preferred_device}'."
