@@ -73,6 +73,7 @@ class ZenScriptSession:
         self.source_path = source_path
         self.fingerprint = fingerprint
         self.settings = EditSettings()
+        self.voice_profile_id: str | None = None  # perfil de voz autorizado usado en este proyecto
         self.context: SourceContext = build_context(samples, sample_rate, self.words, features)
         self.history = History(EditState(order=[w.id for w in self.words]))
         self._cache: tuple[str, RenderResult] | None = None
@@ -142,6 +143,7 @@ class ZenScriptSession:
             "undo": [[label, st.to_dict()] for label, st in h._undo],  # noqa: SLF001
             "redo": [[label, st.to_dict()] for label, st in h._redo],  # noqa: SLF001
             "snapshots": {name: st.to_dict() for name, st in h.snapshots.items()},
+            "voice_profile_id": self.voice_profile_id,
             "synthetic_segments": [],  # Voice Patch: fragmentos generados (marcados como sintéticos)
         }
 
@@ -165,6 +167,7 @@ class ZenScriptSession:
         session = cls(samples, sample_rate, words, language=data.get("language"),
                       source_path=src.get("path"), fingerprint=src.get("sha256"))
         session.settings = EditSettings.from_dict(data.get("settings", {}))
+        session.voice_profile_id = data.get("voice_profile_id")
         h = session.history
         h.current = EditState.from_dict(data["state"])
         h._undo = [(label, EditState.from_dict(st)) for label, st in data.get("undo", [])]  # noqa: SLF001

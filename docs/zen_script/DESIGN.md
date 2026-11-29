@@ -99,3 +99,20 @@ por licencia no comercial (CC-BY-NC).
 **Catalán:** no hay ningún modelo de clonación local con licencia comercial verificada. En catalán,
 Voice Patch ofrecerá regrabar con micrófono y reutilizar palabras de la propia grabación, pero no
 generación sintética (no se presentará como disponible).
+
+## 5. Voice Profile (implementado)
+
+`engine/voice/profile.py` + `app/dialogs/voice_profiles_dialog.py`.
+
+* **Autorización obligatoria:** hablante, relación («mi voz» / «autorización expresa»), quién
+  confirma, fecha y texto aceptado. Sin la casilla marcada el botón «Crear perfil» no se activa y
+  el motor rechaza la creación (`PermissionError`).
+* **Contenido:** 10–45 s de referencia (los mejores tramos de 3–12 s por proporción de habla,
+  relación voz/ruido y sin saturación), mono a 24 kHz; medidas: F0 (mediana y p10–p90), timbre por
+  tercios de octava, sonoridad, RT60 y palabras/s (si hay transcripción).
+* **No es un embedding de un modelo concreto:** el modelo generativo de Voice Patch calculará su
+  propia representación a partir de la referencia; así el perfil sirve para regrabar, reutilizar
+  palabras y generar.
+* **Almacenamiento:** `<datos>/voice_profiles/<id>/` con permisos 0700/0600; nada sale del Mac.
+  El proyecto Zen Script guarda el `voice_profile_id` usado.
+* Crear desde el audio transcrito o desde archivos; elegir, renombrar y eliminar.

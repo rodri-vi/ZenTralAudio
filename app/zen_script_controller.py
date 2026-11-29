@@ -43,6 +43,7 @@ class ZenScriptController(QObject):
     _sig_session = Signal(object, str)  # (sesión, mensaje)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
     _sig_failed = Signal(str)
+    _sig_profile_done = Signal(object)  # VoiceProfile o Exception
 
     def __init__(self, app_controller: Any, tab: Any) -> None:
         super().__init__(app_controller)
@@ -61,6 +62,8 @@ class ZenScriptController(QObject):
         self._sig_session.connect(self._on_session)
         self._sig_rendered.connect(self._on_rendered)
         self._sig_failed.connect(self._on_failed)
+        self._sig_profile_done.connect(self._on_profile_done)
+        self._profiles_dialog: Any = None
         self._connect_tab()
         self.refresh_engine_status()
 
@@ -89,6 +92,7 @@ class ZenScriptController(QObject):
         t.settings_changed.connect(self._settings_changed)
         t.snapshot_requested.connect(self._snapshot)
         t.export_text_requested.connect(self._export_text)
+        t.voice_profiles_requested.connect(self.open_voice_profiles)
 
     def refresh_engine_status(self) -> None:
         from models.transcriber import availability
@@ -230,6 +234,7 @@ class ZenScriptController(QObject):
         self.session = session
         self.tab.set_language_fillers(session.language)
         self.tab.apply_settings(session.settings.to_dict())
+        self._refresh_profile_label()
         self._refresh_view(message)
         self.ctrl._sig_job_progress.emit(False, message, 1.0)  # noqa: SLF001
         if session.state.order != [w.id for w in session.words] or session.history.can_undo():
@@ -326,6 +331,95 @@ class ZenScriptController(QObject):
             self.session.history.snapshot(name)
             self._autosave()
             self.tab.set_status(f"Versión «{name}» guardada.")
+
+    # ------------------------------------------------------------------ perfiles de voz
+
+    def _profile_store(self) -> Any:
+        from engine.voice.profile import ProfileStore, profiles_dir
+
+        return ProfileStore(profiles_dir(self.ctrl.paths))
+
+    def _refresh_profile_label(self) -> None:
+        name = None
+        if self.session and self.session.voice_profile_id:
+            p = self._profile_store().get(self.session.voice_profile_id)
+            name = p.name if p else None
+        self.tab.set_profile_name(name)
+
+    def open_voice_profiles(self) -> None:
+        from app.dialogs.voice_profiles_dialog import VoiceProfilesDialog
+
+        dlg = VoiceProfilesDialog(
+            self._profile_store(),
+            current_id=self.session.voice_profile_id if self.session else None,
+            create_from_current=self._create_profile_from_session if self.session else None,
+            create_from_files=self._create_profile_from_files,
+            parent=self.tab.window(),
+        )
+        dlg.profile_selected.connect(self._use_profile)
+        self._profiles_dialog = dlg
+        dlg.exec()
+        self._profiles_dialog = None
+
+    def _use_profile(self, profile_id: Any) -> None:
+        if self.session is None:
+            self.tab.set_status("Transcribe primero un audio para asociarle un perfil de voz.")
+            return
+        self.session.voice_profile_id = profile_id
+        self._refresh_profile_label()
+        self._autosave()
+
+    def _create_profile_from_session(self, values: dict[str, Any]) -> None:
+        from engine.voice.profile import select_reference_segments
+
+        s = self.session
+        if s is None:
+            return
+        samples, sr = s.samples, s.sample_rate
+        words = [(w.start, w.end) for w in s.words]
+        name = str((self._source or {}).get("filename", "audio"))
+        store = self._profile_store()
+
+        def _job(ctx: Any) -> Any:
+            segs = select_reference_segments(samples, sr)
+            n_words = sum(1 for a, b in words for s0, s1 in segs if a >= s0 and b <= s1)
+            speech = sum(s1 - s0 for s0, s1 in segs)
+            return store.create(segments=[(samples[:, int(a * sr):int(b * sr)], sr, name) for a, b in segs],
+                                language=s.language, words=n_words, speech_seconds=speech, **values)
+
+        self.ctrl.job_manager.submit("voice_profile", _job, group_key="voice_profile",
+                                     on_completed=self._sig_profile_done.emit, on_failed=self._sig_profile_done.emit)
+
+    def _create_profile_from_files(self, files: list[str], values: dict[str, Any]) -> None:
+        from engine.audio_io import load_audio
+        from engine.voice.profile import select_reference_segments
+
+        store = self._profile_store()
+        paths = self.ctrl.paths
+
+        def _job(ctx: Any) -> Any:
+            segments = []
+            for f in files:
+                buf, _ = load_audio(Path(f), paths=paths, cancel_token=ctx.token)
+                for a, b in select_reference_segments(buf.samples, buf.sample_rate):
+                    segments.append((buf.samples[:, int(a * buf.sample_rate):int(b * buf.sample_rate)],
+                                     buf.sample_rate, Path(f).name))
+            return store.create(segments=segments, **values)
+
+        self.ctrl.job_manager.submit("voice_profile", _job, group_key="voice_profile",
+                                     on_completed=self._sig_profile_done.emit, on_failed=self._sig_profile_done.emit)
+
+    def _on_profile_done(self, outcome: Any) -> None:
+        dlg = self._profiles_dialog
+        if isinstance(outcome, Exception):
+            msg = str(outcome)
+            if dlg is not None:
+                dlg.on_failed(msg)
+            else:
+                self.tab.set_status(msg)
+            return
+        if dlg is not None:
+            dlg.on_created(outcome)
 
     # ------------------------------------------------------------------ render y vista
 

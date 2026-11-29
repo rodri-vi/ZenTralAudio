@@ -153,6 +153,7 @@ class ZenScriptTab(QWidget):
     settings_changed = Signal(dict)
     snapshot_requested = Signal(str)
     export_text_requested = Signal(str)  # "txt" | "srt"
+    voice_profiles_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -250,6 +251,10 @@ class ZenScriptTab(QWidget):
 
         # --- Voice Patch (fase posterior: visible pero desactivado)
         patch = QHBoxLayout()
+        self._profile_btn = QPushButton("Perfil de voz: ninguno")
+        self._profile_btn.setToolTip("Perfiles de voz autorizados para corregir lo dicho (Voice Profile).")
+        self._profile_btn.clicked.connect(self.voice_profiles_requested.emit)
+        patch.addWidget(self._profile_btn)
         patch_lbl = QLabel("Reemplazar lo dicho:")
         patch_lbl.setObjectName("SecondaryText")
         patch.addWidget(patch_lbl)
@@ -403,6 +408,9 @@ class ZenScriptTab(QWidget):
             self._warnings.setCurrentIndex(-1)
         else:
             self._warnings.setPlaceholderText("Sin avisos en las uniones")
+
+    def set_profile_name(self, name: str | None) -> None:
+        self._profile_btn.setText(f"Perfil de voz: {name}" if name else "Perfil de voz: ninguno")
 
     def set_summary(self, text: str) -> None:
         self._summary.setText(text)

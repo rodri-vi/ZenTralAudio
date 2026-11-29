@@ -422,3 +422,21 @@ QLabel#KnobTitle {
 QToolButton::menu-indicator {
     image: none;
 }
+
+QRadioButton {
+    spacing: 8px;
+}
+
+QRadioButton::indicator {
+    width: 14px;
+    height: 14px;
+    border-radius: 8px;
+    border: 1px solid #6E6656;
+    background-color: #141414;
+}
+
+QRadioButton::indicator:checked {
+    background-color: #D4AF37;
+    border: 3px solid #141414;
+    outline: 1px solid #D4AF37;
+}

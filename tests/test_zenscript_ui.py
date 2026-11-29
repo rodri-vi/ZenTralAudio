@@ -72,6 +72,17 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         tab.redo_requested.emit()
         assert _wait(app, lambda: 1 not in zs.session.state.order)
 
+        # Perfil de voz desde el audio cargado: con 6 s de voz no basta (mínimo 10 s) y se informa.
+        outcomes: list = []
+        zs._sig_profile_done.connect(outcomes.append)  # noqa: SLF001
+        zs._create_profile_from_session({"name": "Mi voz", "speaker": "Ana", "confirmed_by": "Ana",  # noqa: SLF001
+                                         "relationship": "self", "consent_given": True})
+        assert _wait(app, lambda: bool(outcomes))
+        assert isinstance(outcomes[0], ValueError) and "al menos" in str(outcomes[0])
+        zs._use_profile("perfil-inexistente")  # noqa: SLF001
+        assert zs.session.voice_profile_id == "perfil-inexistente"
+        assert tab._profile_btn.text() == "Perfil de voz: ninguno"  # noqa: SLF001  (no existe: no se muestra)
+
         # Comparar: el original vuelve a sonar sin perder la edición.
         tab.compare_toggled.emit(True)
         assert _wait(app, lambda: ctrl._playback.samples_original is samples)  # noqa: SLF001
