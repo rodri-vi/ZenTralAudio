@@ -119,7 +119,7 @@ class Knob(QAbstractSlider):
                 p.drawArc(rect.adjusted(inset, inset, -inset, -inset).toRect(), 0, 360 * 16)
 
         # Pista completa del recorrido
-        p.setPen(QPen(QColor(0, 0, 0, 120), track_w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.setPen(QPen(Palette.rgba(Palette.KNOB_TRACK), track_w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawArc(arc_rect, int((START_DEG - SWEEP_DEG) * 16), int(SWEEP_DEG * 16))
 
         # Arco de valor (desde el mínimo o, si es bipolar, desde el centro)
@@ -135,14 +135,14 @@ class Knob(QAbstractSlider):
         body_r = side / 2 - track_w * (5.0 if self._large else 2.2)
         body = QRadialGradient(center + QPointF(-body_r * 0.35, -body_r * 0.45), body_r * 1.6)
         if self._large:
-            body.setColorAt(0.0, QColor("#2A2622"))
-            body.setColorAt(1.0, QColor("#050505"))
+            body.setColorAt(0.0, QColor(Palette.KNOB_LARGE_TOP))
+            body.setColorAt(1.0, QColor(Palette.KNOB_LARGE_BOTTOM))
         else:
             light = QColor(accent).lighter(135)
             body.setColorAt(0.0, light)
             body.setColorAt(0.55, accent)
             body.setColorAt(1.0, QColor(accent).darker(220))
-        p.setPen(QPen(QColor(0, 0, 0, 170), 1.2))
+        p.setPen(QPen(Palette.rgba(Palette.KNOB_OUTLINE), 1.2))
         p.setBrush(body)
         p.drawEllipse(center, body_r, body_r)
         if self._large:
@@ -159,7 +159,7 @@ class Knob(QAbstractSlider):
         inner = body_r * (0.35 if not self._large else 0.55)
         outer = body_r * 0.92
         dx, dy = math.cos(ang), -math.sin(ang)
-        pointer = QColor("#0D0D0D") if not self._large else QColor(Palette.ACCENT_PRIMARY)
+        pointer = QColor("#0D0D0D") if not self._large else QColor(Palette.ACCENT_PRIMARY)  # sobre oro: oscuro en ambos temas
         p.setPen(QPen(pointer, max(2.0, side * (0.035 if self._large else 0.05)), Qt.PenStyle.SolidLine,
                       Qt.PenCapStyle.RoundCap))
         p.drawLine(center + QPointF(dx * inner, dy * inner), center + QPointF(dx * outer, dy * outer))

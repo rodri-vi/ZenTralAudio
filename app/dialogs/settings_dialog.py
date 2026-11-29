@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.configuration import AppSettings, ConfigManager
+from core.configuration import ConfigManager
 from core.paths import AppPaths
 from core.platform_utils import IS_MACOS, IS_WINDOWS, open_in_file_manager
 
@@ -94,6 +94,15 @@ class SettingsDialog(QDialog):
         self._consent_chk.setChecked(settings.consent_external_downloads)
         form.addRow("", self._consent_chk)
 
+        from app.theme import THEME_LABELS
+
+        self._theme_combo = QComboBox()
+        for key, label in THEME_LABELS.items():
+            self._theme_combo.addItem(label, key)
+        self._theme_combo.setCurrentIndex(max(0, self._theme_combo.findData(settings.ui_theme)))
+        self._theme_combo.setToolTip("El cambio de tema se aplica al reiniciar ZenTralAudio.")
+        form.addRow("Tema de la interfaz:", self._theme_combo)
+
         self._debug_chk = QCheckBox("Activar registro detallado (DEBUG) en logs")
         self._debug_chk.setChecked(settings.debug_logging)
         form.addRow("", self._debug_chk)
@@ -164,20 +173,50 @@ class SettingsDialog(QDialog):
         open_in_file_manager(folder)
 
     def _save_and_accept(self) -> None:
+        from dataclasses import replace
+
         cur = self._config_manager.settings
-        updated = AppSettings(
+        # replace() conserva el resto de ajustes (carpeta mágica, tira de canal…);
+        # antes se creaba un AppSettings nuevo y se perdían.
+        new_theme = str(self._theme_combo.currentData())
+        updated = replace(
+            cur,
             preferred_device=str(self._device_combo.currentData()),
             max_worker_threads=int(self._workers_spin.value()),
             output_device_index=self._audio_out_combo.currentData(),
             loudness_match_preview=self._loudness_chk.isChecked(),
-            preview_monitor_volume=cur.preview_monitor_volume,
             ffmpeg_custom_path=self._ffmpeg_edit.text().strip() or None,
-            last_open_dir=cur.last_open_dir,
-            last_export_dir=cur.last_export_dir,
-            last_selected_model=cur.last_selected_model,
             consent_external_downloads=self._consent_chk.isChecked(),
             debug_logging=self._debug_chk.isChecked(),
             recent_files=list(cur.recent_files),
+            ui_theme=new_theme,
         )
+        theme_changed = new_theme != cur.ui_theme
         self._config_manager.save(updated)
         self.accept()
+        if theme_changed:
+            answer = QMessageBox.question(
+                self.parentWidget(), "Tema de la interfaz",
+                "El nuevo tema se aplica al reiniciar ZenTralAudio. ¿Reiniciar ahora?",
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                restart_application()
+
+
+def restart_application() -> None:
+    """Cierra la app y la vuelve a abrir (para aplicar el tema)."""
+    import sys
+
+    from PySide6.QtCore import QProcess
+    from PySide6.QtWidgets import QApplication
+
+    if getattr(sys, "frozen", False) and IS_MACOS:
+        bundle = Path(sys.executable).resolve().parents[2]  # …/ZenTralAudio.app
+        QProcess.startDetached("/bin/sh", ["-c", f'sleep 1; open -n "{bundle}"'])
+    else:
+        QProcess.startDetached(sys.executable, list(sys.argv))
+    app = QApplication.instance()
+    if app is not None:
+        for w in app.topLevelWidgets():
+            w.close()
+        app.quit()
