@@ -71,6 +71,8 @@ class MainWindow(QMainWindow):
         self._device_badge = QLabel(self._detect_compute_badge())
         self._device_badge.setObjectName("StatusBadgeInfo")
 
+        self._magic_btn = QPushButton("Carpeta mágica")
+        self._magic_btn.setToolTip("Procesa automáticamente los audios que dejes en una carpeta.")
         self._models_btn = QPushButton("Modelos IA")
         self._resources_btn = QPushButton("Recursos")
         self._settings_btn = QPushButton("Ajustes")
@@ -82,6 +84,7 @@ class MainWindow(QMainWindow):
         header_layout.addSpacing(12)
         header_layout.addWidget(self._device_badge)
         header_layout.addStretch(1)
+        header_layout.addWidget(self._magic_btn)
         header_layout.addWidget(self._models_btn)
         header_layout.addWidget(self._resources_btn)
         header_layout.addWidget(self._settings_btn)
@@ -118,6 +121,20 @@ class MainWindow(QMainWindow):
         self._settings_btn.clicked.connect(self.controller.open_settings)
         self._export_btn.clicked.connect(self.controller.open_export_dialog)
 
+        from app.magic_folder import MagicFolderController
+
+        self.magic_folder = MagicFolderController(
+            paths=paths,
+            config_manager=config_manager,
+            job_manager=job_manager,
+            current_state=self.controller.export_pipeline_dict,
+            pick_model=self.controller._recommendation_available,
+            parent=self,
+        )
+        self.magic_folder.state_changed.connect(self._refresh_magic_button)
+        self._magic_btn.clicked.connect(self._open_magic_folder)
+        self._refresh_magic_button()
+
         # Barra espaciadora = Play/Pausa en toda la ventana, como en un DAW. Los
         # campos de texto siguen recibiendo el espacio (Qt les da prioridad), y
         # los botones con foco no se "pulsan" por accidente.
@@ -131,6 +148,24 @@ class MainWindow(QMainWindow):
 
         return compute_device_label()
 
+    def _open_magic_folder(self) -> None:
+        from app.magic_folder import MagicFolderDialog
+
+        MagicFolderDialog(self.magic_folder, self).exec()
+
+    def _refresh_magic_button(self) -> None:
+        folder = self.magic_folder
+        if folder.active:
+            pending = folder.pending
+            self._magic_btn.setText(f"Carpeta mágica ● {pending}" if pending else "Carpeta mágica ●")
+            self._magic_btn.setObjectName("SecondaryAccentButton")
+        else:
+            self._magic_btn.setText("Carpeta mágica")
+            self._magic_btn.setObjectName("")
+        self._magic_btn.style().unpolish(self._magic_btn)
+        self._magic_btn.style().polish(self._magic_btn)
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.magic_folder.shutdown()
         self.controller.shutdown()
         super().closeEvent(event)
