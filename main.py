@@ -91,6 +91,23 @@ def run_environment_report(paths: AppPaths) -> int:
     except Exception as exc:
         failures.append(f"modelos: {exc}")
 
+    try:
+        import numpy as np
+
+        from engine.analysis.diagnostics import analyze_recording
+        from engine.analysis.quality import is_available, score_quality
+        from engine.audio_types import AudioBuffer
+        from models.transcriber import availability
+
+        t = np.arange(16000 * 10) / 16000
+        probe = AudioBuffer(samples=(0.2 * np.sin(2 * np.pi * 220 * t))[None, :].astype(np.float32), sample_rate=16000)
+        score = score_quality(probe) if is_available() else None
+        report["quality_score"] = round(score.overall, 2) if score else "no disponible"
+        report["diagnostics"] = analyze_recording(probe).recommendation.model_id
+        report["transcription"] = availability(paths)[1]
+    except Exception as exc:
+        failures.append(f"funciones de análisis: {exc}")
+
     report["failures"] = failures
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 1 if failures else 0
