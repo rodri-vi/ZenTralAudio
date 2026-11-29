@@ -24,6 +24,7 @@ _LOCK = threading.Lock()
 _LOADED = False
 _NUMBA_LIMITER = None
 _NUMBA_ATTACK_RELEASE = None
+_NUMBA_TRUE_PEAK = None
 
 
 def _python_limiter_smoothing(desired_gain: np.ndarray, rel_alpha: float) -> np.ndarray:
@@ -50,8 +51,54 @@ def _python_attack_release(target_db: np.ndarray, att_coeff: float, rel_coeff: f
     return out
 
 
+def _numpy_true_peak_scan(x: np.ndarray, candidates: np.ndarray, kernel: np.ndarray, env: np.ndarray) -> None:
+    """Referencia vectorizada: interpola los puntos intermedios de cada candidato."""
+    n = x.shape[1]
+    taps = kernel.shape[1]
+    offsets = np.arange(-(taps // 2) + 1, taps // 2 + 1)
+    for start in range(0, candidates.size, 65536):
+        chunk = candidates[start : start + 65536]
+        idx = np.clip(chunk[:, None] + offsets[None, :], 0, n - 1)
+        peak = np.zeros(chunk.size, dtype=np.float32)
+        for ch in range(x.shape[0]):
+            values = np.abs(x[ch][idx] @ kernel.T)
+            np.maximum(peak, values.max(axis=1), out=peak)
+        env[chunk] = np.maximum(env[chunk], peak)
+        last = chunk + 1 < n
+        env[chunk[last] + 1] = np.maximum(env[chunk[last] + 1], peak[last])
+
+
+def _loop_true_peak_scan(x: np.ndarray, candidates: np.ndarray, kernel: np.ndarray, env: np.ndarray) -> None:
+    """Mismo cálculo en bucles explícitos (para Numba: sin copias intermedias)."""
+    channels, n = x.shape
+    phases, taps = kernel.shape
+    first = -(taps // 2) + 1
+    for i in range(candidates.shape[0]):
+        c = candidates[i]
+        best = 0.0
+        inside = c + first >= 0 and c + first + taps <= n
+        for ch in range(channels):
+            for ph in range(phases):
+                acc = 0.0
+                if inside:
+                    base = c + first
+                    for t in range(taps):
+                        acc += x[ch, base + t] * kernel[ph, t]
+                else:
+                    for t in range(taps):
+                        j = min(max(c + first + t, 0), n - 1)
+                        acc += x[ch, j] * kernel[ph, t]
+                acc = abs(acc)
+                if acc > best:
+                    best = acc
+        if best > env[c]:
+            env[c] = best
+        if c + 1 < n and best > env[c + 1]:
+            env[c + 1] = best
+
+
 def _load_numba() -> None:
-    global _LOADED, _NUMBA_LIMITER, _NUMBA_ATTACK_RELEASE
+    global _LOADED, _NUMBA_LIMITER, _NUMBA_ATTACK_RELEASE, _NUMBA_TRUE_PEAK
     if _LOADED:
         return
     with _LOCK:
@@ -67,13 +114,17 @@ def _load_numba() -> None:
             _NUMBA_ATTACK_RELEASE = njit(cache=False, nogil=True, fastmath=False)(
                 _python_attack_release
             )
+            _NUMBA_TRUE_PEAK = njit(cache=False, nogil=True, fastmath=True)(_loop_true_peak_scan)
             # Compilar ahora con firmas float64 evita la latencia de JIT en el primer render.
             _NUMBA_LIMITER(np.ones(4, dtype=np.float64), 0.5)
             _NUMBA_ATTACK_RELEASE(np.zeros(4, dtype=np.float64), 0.5, 0.5)
+            _NUMBA_TRUE_PEAK(np.zeros((1, 64), dtype=np.float32), np.arange(2, dtype=np.int64),
+                             np.ones((3, 32), dtype=np.float32), np.zeros(64, dtype=np.float32))
         except Exception as exc:  # pragma: no cover - depende del entorno
             logger.warning("Numba no disponible; se usarán núcleos DSP en Python: %s", exc)
             _NUMBA_LIMITER = None
             _NUMBA_ATTACK_RELEASE = None
+            _NUMBA_TRUE_PEAK = None
         _LOADED = True
 
 
@@ -99,3 +150,15 @@ def attack_release_smoothing(target_db: np.ndarray, att_coeff: float, rel_coeff:
     if _NUMBA_ATTACK_RELEASE is not None:
         return _NUMBA_ATTACK_RELEASE(data, float(att_coeff), float(rel_coeff))
     return _python_attack_release(data, float(att_coeff), float(rel_coeff))
+
+
+def true_peak_scan(x: np.ndarray, candidates: np.ndarray, kernel: np.ndarray, env: np.ndarray) -> None:
+    """Actualiza ``env`` (en sitio) con el pico interpolado entre cada candidato y el siguiente."""
+    _load_numba()
+    xs = np.ascontiguousarray(x, dtype=np.float32)
+    cand = np.ascontiguousarray(candidates, dtype=np.int64)
+    ker = np.ascontiguousarray(kernel, dtype=np.float32)
+    if _NUMBA_TRUE_PEAK is not None and env.dtype == np.float32 and env.flags.c_contiguous:
+        _NUMBA_TRUE_PEAK(xs, cand, ker, env)
+        return
+    _numpy_true_peak_scan(xs, cand, ker, env)
