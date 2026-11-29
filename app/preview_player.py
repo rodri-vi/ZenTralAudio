@@ -97,6 +97,12 @@ class PreviewPlayer(QFrame):
         self._total_lbl.setFixedWidth(56)
         self._total_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
+        self._loudness_lbl = QLabel("")
+        self._loudness_lbl.setObjectName("SecondaryText")
+        self._loudness_lbl.setToolTip(
+            "Sonoridad integrada (ITU-R BS.1770) y pico real del resultado procesado: lo que se exportará.\n"
+            "Referencias: podcast −16 LUFS, streaming −14 LUFS, broadcast EBU R128 −23 LUFS; pico ≤ −1 dBTP."
+        )
         self._selection_lbl = QLabel("Fragmento: Completo")
         self._selection_lbl.setObjectName("SecondaryText")
         self._clear_sel_btn = QPushButton("Limpiar fragmento")
@@ -106,6 +112,8 @@ class PreviewPlayer(QFrame):
         timeline_row.addWidget(self._current_lbl)
         timeline_row.addWidget(self._seek_slider, stretch=1)
         timeline_row.addWidget(self._total_lbl)
+        timeline_row.addSpacing(12)
+        timeline_row.addWidget(self._loudness_lbl)
         timeline_row.addSpacing(12)
         timeline_row.addWidget(self._selection_lbl)
         timeline_row.addWidget(self._clear_sel_btn)
@@ -197,12 +205,6 @@ class PreviewPlayer(QFrame):
         self._vol_slider.valueChanged.connect(lambda v: self.monitor_volume_changed.emit(v / 100.0))
 
         self.level_meter = LevelMeterWidget()
-        self._loudness_lbl = QLabel("")
-        self._loudness_lbl.setObjectName("SecondaryText")
-        self._loudness_lbl.setToolTip(
-            "Sonoridad integrada (ITU-R BS.1770) y pico real del resultado procesado: lo que se exportará.\n"
-            "Referencias: podcast −16 LUFS, streaming −14 LUFS, broadcast EBU R128 −23 LUFS; pico ≤ −1 dBTP."
-        )
 
         self._status_lbl = QLabel("Sin audio cargado")
         # El estado puede ser largo; se recorta él en vez de comprimir los botones.
@@ -220,7 +222,6 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(vol_lbl)
         controls_row.addWidget(self._vol_slider)
         controls_row.addWidget(self.level_meter)
-        controls_row.addWidget(self._loudness_lbl)
         controls_row.addSpacing(8)
         controls_row.addWidget(self._status_lbl, stretch=2)
         controls_row.addWidget(self._progress)
@@ -228,8 +229,8 @@ class PreviewPlayer(QFrame):
         main_layout.addLayout(controls_row)
 
     def set_loudness_summary(self, text: str) -> None:
-        """Muestra «−16,0 LUFS · −1,0 dBTP» del resultado procesado (vacío = sin medida)."""
-        self._loudness_lbl.setText(text)
+        """Muestra «Resultado: −16,0 LUFS · −1,0 dBTP» del audio procesado (vacío = sin medida)."""
+        self._loudness_lbl.setText(f"Resultado: {text}" if text else "")
 
     def set_bypass_processed(self, enabled: bool) -> None:
         """Cambia programáticamente el estado ON (procesado) / OFF (original)."""
