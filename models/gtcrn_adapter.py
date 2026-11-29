@@ -10,6 +10,7 @@ from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
 from models.base_adapter import BaseModelAdapter, ModelCapabilities, ModelStatus, ParameterSpec
 from models.model_manager import ModelManager
+from models.public_names import public_name
 
 
 class GTCRNAdapter(BaseModelAdapter):
@@ -24,7 +25,7 @@ class GTCRNAdapter(BaseModelAdapter):
     def get_capabilities(self) -> ModelCapabilities:
         return ModelCapabilities(
             model_id=self.MODEL_ID,
-            display_name="GTCRN",
+            display_name=public_name("gtcrn"),
             version="pendiente-verificación",
             required_sample_rate=16000,
             supported_channels=(1,),
@@ -39,9 +40,8 @@ class GTCRNAdapter(BaseModelAdapter):
             source_url="https://github.com/Xiaobin-Rong/gtcrn",
             estimated_ram_mb=90,
             limitations_note=(
-                "No disponible para inferencia automática en esta versión: no se han podido verificar "
-                "los nombres exactos de archivo ni hashes de checkpoints en Xiaobin-Rong/gtcrn/checkpoints/ "
-                "ni existe paquete PyPI oficial. No se muestran parámetros ni descargas inventadas."
+                "No disponible en esta versión: todavía no hay pesos con origen y hash verificados "
+                "(detalles en el README). No se muestran parámetros ni descargas inventadas."
             ),
         )
 

@@ -40,6 +40,7 @@ from engine.preview_engine import (
 from environments.ambience_manager import AmbienceManager
 from environments.environment_presets import build_environment_ui_state
 from models.model_registry import get_global_registry
+from models.public_names import scrub
 from presets.preset_manager import PresetManager
 
 logger = logging.getLogger("zentralaudio.controller")
@@ -315,7 +316,7 @@ class AppController(QObject):
         self._layers = layers
         self.environment_tab.set_layers(self._layers)
         if self._ir_path is None:
-            self.environment_tab.set_ir_status(ir_name)
+            self.environment_tab.set_ir_status(ir_name, builtin=True)
         if trigger_render:
             self._schedule_preview_render()
 
@@ -1470,7 +1471,8 @@ class AppController(QObject):
 
     def _on_clear_ir(self) -> None:
         self._ir_path = None
-        self.environment_tab.set_ir_status(None)
+        _, _, builtin_ir = build_environment_ui_state(self._env_id, self.paths)
+        self.environment_tab.set_ir_status(builtin_ir, builtin=True)
         self._schedule_preview_render()
 
     def _on_add_local_layer(self, file_path: str) -> None:
@@ -1728,4 +1730,4 @@ class AppController(QObject):
 
     def _show_error(self, message: str) -> None:
         self.preview_player.set_error_state("Error")
-        QMessageBox.warning(self.restoration_tab.window(), "ZenTralAudio", message)
+        QMessageBox.warning(self.restoration_tab.window(), "ZenTralAudio", scrub(message))

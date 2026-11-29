@@ -16,6 +16,7 @@ from models.mossformer2_adapter import MossFormer2Adapter
 from models.mossformergan_adapter import MossFormerGANAdapter
 from models.studio_enhance_adapter import StudioEnhanceAdapter
 from models.isolated_runners.voicefixer_adapter import VoiceFixerAdapter
+from models.public_names import scrub
 
 
 class ModelRegistry:
@@ -55,13 +56,13 @@ class ModelRegistry:
                     "model_id": caps.model_id,
                     "display_name": caps.display_name,
                     "sample_rate": caps.required_sample_rate,
-                    "license_summary": f"{caps.license_code} / {caps.license_weights}",
+                    "license_summary": f"{caps.license_code} (detalles en el README)",
                     "size_label": f"~{total_mb} MB" if total_mb > 0 else "N/D",
-                    "source_url": caps.source_url,
+                    "source_url": caps.source_url,  # solo para el README/diagnóstico; la UI no lo muestra
                     "status_code": status.value,
                     "status_label": status.display_label,
                     "download_supported": bool(entry and entry.download_supported),
-                    "note": adapter.get_status_detail(),
+                    "note": scrub(adapter.get_status_detail()),
                 }
             )
         return summaries
@@ -76,7 +77,7 @@ class ModelRegistry:
             defs.append(
                 UIParamDefinition(
                     key=spec.key,
-                    label=spec.label,
+                    label=scrub(spec.label),
                     category="Modelo IA",
                     param_type=spec.param_type,
                     default=spec.default,
@@ -85,7 +86,7 @@ class ModelRegistry:
                     step=spec.step,
                     decimals=spec.decimals,
                     unit=spec.unit,
-                    tooltip=spec.tooltip,
+                    tooltip=scrub(spec.tooltip),
                     options=list(spec.options),
                 )
             )

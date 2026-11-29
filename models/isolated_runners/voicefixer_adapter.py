@@ -17,9 +17,13 @@ from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
 from models.base_adapter import BaseModelAdapter, ModelCapabilities, ModelStatus, ParameterSpec
-from models.isolated_runners.subprocess_runner import find_isolated_python, run_in_isolated_subprocess
 from models.chunking import process_in_chunks
+from models.isolated_runners.subprocess_runner import (
+    find_isolated_python,
+    run_in_isolated_subprocess,
+)
 from models.model_manager import ModelManager
+from models.public_names import public_name
 
 # Segmentos solapados: VoiceFixer usa ~3,8 GB con 10 s de audio (ver models/chunking.py).
 CHUNK_SECONDS = 8.0
@@ -39,7 +43,7 @@ class VoiceFixerAdapter(BaseModelAdapter):
     def get_capabilities(self) -> ModelCapabilities:
         return ModelCapabilities(
             model_id=self.MODEL_ID,
-            display_name="VoiceFixer",
+            display_name=public_name("voicefixer"),
             version="0.1.3",
             required_sample_rate=44100,
             supported_channels=(1,),

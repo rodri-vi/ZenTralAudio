@@ -35,6 +35,7 @@ from models.isolated_runners.subprocess_runner import (
 )
 from models.model_manager import ModelManager
 from models.mossformergan_adapter import MossFormerGANAdapter
+from models.public_names import public_name
 
 logger = logging.getLogger("zentralaudio.models.studio_enhance")
 
@@ -58,7 +59,7 @@ class StudioEnhanceAdapter(BaseModelAdapter):
     def get_capabilities(self) -> ModelCapabilities:
         return ModelCapabilities(
             model_id=self.MODEL_ID,
-            display_name="Studio Enhance (estilo Adobe Podcast)",
+            display_name=public_name("studio_enhance"),
             version="MossFormerGAN + Resemble Enhance",
             required_sample_rate=16000,
             supported_channels=(1, 2),

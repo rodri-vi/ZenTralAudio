@@ -26,6 +26,27 @@
 
 ---
 
+## Modelos de IA: «Modelo 1, 2, 3…»
+
+En la interfaz los modelos aparecen numerados («Modelo 1», «Modelo 2»…), sin sus nombres
+originales. Esta es la equivalencia (la numeración es fija; está definida en
+`models/public_names.py`). Los identificadores internos (`model_id`), las carpetas de
+`models_data/` y los registros técnicos conservan los nombres reales.
+
+| En la app | Modelo real | Qué hace | Origen | Licencia (código / pesos) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Modelo 1** | DeepFilterNet3 (`deepfilternet3`) | Reducción de ruido en tiempo real a 48 kHz; muy rápido en CPU. | [Rikorose/DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) | MIT / Apache-2.0 |
+| **Modelo 2** | MossFormer2_SE_48K (`mossformer2_se_48k`) | Separación de voz de alta calidad a 48 kHz; reduce ruido y reverberación. | [alibabasglab/MossFormer2_SE_48K](https://huggingface.co/alibabasglab/MossFormer2_SE_48K) (ClearerVoice-Studio) | Apache-2.0 / Apache-2.0 |
+| **Modelo 3** | MossFormerGAN_SE_16K (`mossformergan_se_16k`) | Limpieza agresiva a 16 kHz para voz muy ruidosa (techo de 8 kHz). | [alibabasglab/MossFormerGAN_SE_16K](https://huggingface.co/alibabasglab/MossFormerGAN_SE_16K) (ClearerVoice-Studio) | Apache-2.0 / Apache-2.0 |
+| **Modelo 4** | FRCRN_SE_16K (`frcrn_se_16k`) | Reducción de ruido a 16 kHz para voz telefónica o de banda estrecha. | [alibabasglab/FRCRN_SE_16K](https://huggingface.co/alibabasglab/FRCRN_SE_16K) (ClearerVoice-Studio) | Apache-2.0 / Apache-2.0 |
+| **Modelo 5** | VoiceFixer (`voicefixer`) | Restauración general por resíntesis (vocoder 44,1 kHz): ruido, saturación, poco ancho de banda. | [haoheliu/voicefixer](https://github.com/haoheliu/voicefixer), pesos en Zenodo 5600188 | MIT / **CC-BY-4.0** — atribución: Haohe Liu et al. |
+| **Modelo 6** | Studio Enhance (`studio_enhance`) = MossFormerGAN_SE_16K + Resemble Enhance | Mejora «de estudio»: limpia y reconstruye la voz a 44,1 kHz. | [ResembleAI/resemble-enhance](https://huggingface.co/ResembleAI/resemble-enhance) + Modelo 3 | Apache-2.0 / MIT |
+| **Modelo 7** | GTCRN (`gtcrn`) | Reservado: no disponible hasta verificar pesos y hashes. | [Xiaobin-Rong/gtcrn](https://github.com/Xiaobin-Rong/gtcrn) | MIT |
+
+Otros modelos de apoyo (tampoco se nombran en la interfaz): la **nota de calidad** usa
+DNSMOS P.835 (Microsoft, MIT) y la **transcripción** usa Whisper small mediante
+faster-whisper (MIT).
+
 ## Estado real y verificación de modelos IA
 
 ZenTralAudio **no simula operaciones de IA** ni inventa pesos o parámetros:
@@ -115,7 +136,7 @@ firma ad-hoc), la prueba fuera del entorno de desarrollo y la copia a `~/Applica
 - Los modelos del runtime IA se ejecutan en un worker persistente que mantiene el modelo
   cargado y procesa por segmentos para acotar la memoria (pico ~3 GB).
 
-### Studio Enhance (estilo Adobe Podcast)
+### Studio Enhance (Modelo 6)
 
 ```bash
 scripts/setup_macos.sh --with-enhance

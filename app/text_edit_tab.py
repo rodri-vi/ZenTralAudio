@@ -34,6 +34,7 @@ from engine.edit.transcript import (
     to_srt,
     to_text,
 )
+from models.public_names import scrub
 
 LANGUAGES = [("Automático", None), ("Español", "es"), ("Català", "ca"), ("English", "en")]
 
@@ -157,10 +158,10 @@ class TextEditTab(QWidget):
     def set_engine_status(self, available: bool, detail: str) -> None:
         if not available:
             self._transcribe_btn.setEnabled(False)
-            self._status_lbl.setText(detail)
+            self._status_lbl.setText(scrub(detail))
 
     def set_busy(self, message: str) -> None:
-        self._status_lbl.setText(message)
+        self._status_lbl.setText(scrub(message))
         self._transcribe_btn.setEnabled(False)
 
     def set_undo_available(self, available: bool) -> None:

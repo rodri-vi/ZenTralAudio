@@ -31,7 +31,14 @@ from core.configuration import ConfigManager
 from core.job_manager import JobContext, JobManager
 from core.paths import AppPaths
 from core.platform_utils import open_in_file_manager
-from engine.batch.magic_folder import FolderScanner, MagicResult, ProcessedLedger, file_key, process_file
+from engine.batch.magic_folder import (
+    FolderScanner,
+    MagicResult,
+    ProcessedLedger,
+    file_key,
+    process_file,
+)
+from models.public_names import public_name, scrub
 
 logger = logging.getLogger("zentralaudio.magic_folder")
 
@@ -122,6 +129,7 @@ class MagicFolderController(QObject):
         self._timer.stop()
 
     def _log(self, message: str) -> None:
+        message = scrub(message)
         self.history.insert(0, message)
         del self.history[50:]
         logger.info("Carpeta mágica: %s", message)
@@ -190,7 +198,7 @@ class MagicFolderController(QObject):
                 self._ledger.add(key, {"output": outcome.output.name, "model": outcome.model_id,
                                        "preset": outcome.preset_id, "seconds": round(outcome.seconds, 1)})
             self._log(
-                f"✓ {source.name} → {outcome.output.name} ({outcome.model_id}, "
+                f"✓ {source.name} → {outcome.output.name} ({public_name(outcome.model_id)}, "
                 f"calidad {_fmt(outcome.quality_before)} → {_fmt(outcome.quality_after)}, {outcome.seconds:.0f} s)"
             )
         else:

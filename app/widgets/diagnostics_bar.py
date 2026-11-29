@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
 
 from app.theme import Palette
+from models.public_names import scrub
 
 SEVERITY_COLORS = {
     "problem": Palette.ERROR,
@@ -51,7 +52,7 @@ class DiagnosticsBar(QFrame):
         # Espacio fijo para "Calidad: 3,2 → 3,5 (+0,3) /5": el texto crece al llegar la nota final.
         self._quality_lbl.setMinimumWidth(self._quality_lbl.fontMetrics().horizontalAdvance("Calidad: 3,2 → 3,5 (+0,3) /5") + 24)
         self._quality_lbl.setToolTip(
-            "Nota de 1 a 5 que predice cómo puntuarían la voz oyentes humanos (DNSMOS de Microsoft). "
+            "Nota de 1 a 5 que predice cómo puntuarían la voz oyentes humanos. "
             "Se muestra antes y después de procesar."
         )
         self._summary_lbl = QLabel("Carga un audio para analizarlo.")
@@ -102,7 +103,7 @@ class DiagnosticsBar(QFrame):
         problems = [f for f in report.findings if f.severity in ("problem", "warning")]
         if problems:
             parts = [
-                f'<span style="color:{SEVERITY_COLORS[f.severity]}">● {html.escape(f.title)}</span>'
+                f'<span style="color:{SEVERITY_COLORS[f.severity]}">● {html.escape(scrub(f.title))}</span>'
                 for f in problems[:3]
             ]
             if len(problems) > 3:
@@ -114,7 +115,7 @@ class DiagnosticsBar(QFrame):
             )
         self._details_btn.setEnabled(True)
         self._apply_btn.setEnabled(True)
-        self._apply_btn.setToolTip(f"Usar {model_name} con el preset «{preset_name}».")
+        self._apply_btn.setToolTip(scrub(f"Usar {model_name} con el preset «{preset_name}»."))
         self._render_quality()
 
     def set_quality_after(self, quality: Any) -> None:
@@ -175,7 +176,7 @@ class DiagnosticsBar(QFrame):
         box = QMessageBox(self.window())
         box.setWindowTitle("Diagnóstico de la grabación")
         box.setTextFormat(Qt.TextFormat.RichText)
-        box.setText(self.details_html())
+        box.setText(scrub(self.details_html()))
         apply_btn = box.addButton("Aplicar recomendación", QMessageBox.ButtonRole.AcceptRole)
         box.addButton("Cerrar", QMessageBox.ButtonRole.RejectRole)
         box.exec()

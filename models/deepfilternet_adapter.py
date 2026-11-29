@@ -18,6 +18,7 @@ from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
 from models.base_adapter import BaseModelAdapter, ModelCapabilities, ModelStatus, ParameterSpec
 from models.model_manager import ModelManager
+from models.public_names import public_name
 
 logger = logging.getLogger("zentralaudio.models.deepfilternet3")
 
@@ -140,7 +141,7 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
     def get_capabilities(self) -> ModelCapabilities:
         return ModelCapabilities(
             model_id=self.MODEL_ID,
-            display_name="DeepFilterNet3",
+            display_name=public_name("deepfilternet3"),
             version="0.5.6",
             required_sample_rate=48000,
             supported_channels=(1, 2),
@@ -155,8 +156,8 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
             source_url="https://github.com/Rikorose/DeepFilterNet",
             estimated_ram_mb=280,
             limitations_note=(
-                "48 kHz nativo, muy rápido en CPU. Utiliza 'atten_lim_db' como límite real de supresión "
-                "y requiere el paquete 'deepfilternet==0.5.6' con 'numpy<2.0'."
+                "48 kHz nativo y muy rápido en CPU: reducción de ruido en tiempo real con un límite de "
+                "supresión ajustable."
             ),
         )
 

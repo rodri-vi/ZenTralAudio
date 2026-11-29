@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.level_meter_widget import LevelMeterWidget
+from models.public_names import scrub
 
 
 class ClickToSeekSlider(QSlider):
@@ -268,6 +269,7 @@ class PreviewPlayer(QFrame):
             self._clear_sel_btn.setVisible(True)
 
     def set_processing_state(self, busy: bool, message: str, progress: float = 0.0) -> None:
+        message = scrub(message)
         self._status_lbl.setText(message)
         self._status_lbl.setToolTip(message)
         color = Palette.WARNING if busy else Palette.ACCENT_PRIMARY

@@ -19,8 +19,12 @@ from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
 from models.base_adapter import BaseModelAdapter, ModelCapabilities, ModelStatus, ParameterSpec
-from models.isolated_runners.subprocess_runner import find_isolated_python, run_in_isolated_subprocess
+from models.isolated_runners.subprocess_runner import (
+    find_isolated_python,
+    run_in_isolated_subprocess,
+)
 from models.model_manager import ModelManager
+from models.public_names import public_name
 
 logger = logging.getLogger("zentralaudio.models.mossformer2")
 
@@ -40,7 +44,7 @@ class MossFormer2Adapter(BaseModelAdapter):
     def get_capabilities(self) -> ModelCapabilities:
         return ModelCapabilities(
             model_id=self.MODEL_ID,
-            display_name="MossFormer2_SE_48K",
+            display_name=public_name("mossformer2_se_48k"),
             version="ClearerVoice",
             required_sample_rate=48000,
             supported_channels=(1,),
