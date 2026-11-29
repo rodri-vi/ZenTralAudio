@@ -48,6 +48,7 @@ def apply_environment_stage(
 
     # 1. Resolver IR si el usuario cargó una local o si existe una descargada para el ambiente
     ir_buffer: AudioBuffer | None = None
+    hybrid_ir = False
     if config.ir_path and Path(config.ir_path).is_file():
         ir_buffer = ir_manager.load_ir(config.ir_path, voice.sample_rate)
     else:
@@ -58,6 +59,7 @@ def apply_environment_stage(
                 and res_summary["id"].endswith(config.environment_id)
             ):
                 ir_buffer = ir_manager.load_ir(res_summary["local_path"], voice.sample_rate)
+                hybrid_ir = True  # IR de serie: carácter real, cola controlada por los deslizadores
                 break
 
     if cancel_token:
@@ -70,6 +72,7 @@ def apply_environment_stage(
         cache_token=voice_token,
         components=voice_components,
         cacheable=cacheable,
+        hybrid_ir=hybrid_ir,
     )
 
     # 2. Cargar y mezclar capas ambientales con archivo local o recurso disponible
