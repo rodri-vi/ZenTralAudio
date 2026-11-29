@@ -43,6 +43,17 @@ class ExportRequest:
     channels: int
     include_environment: bool
     allow_overwrite: bool
+    # Sonoridad de entrega elegida al exportar (LUFS); None = la de la previsualización.
+    loudness_target: float | None = None
+
+
+# (etiqueta, LUFS integrados). Todas con pico real ≤ −1 dBTP (lo garantiza el limitador).
+DELIVERY_LOUDNESS: tuple[tuple[str, float | None], ...] = (
+    ("Como en la previsualización", None),
+    ("Podcast: Apple Podcasts y similares (−16 LUFS)", -16.0),
+    ("Streaming: Spotify, YouTube (−14 LUFS)", -14.0),
+    ("Radio y TV: EBU R128 (−23 LUFS)", -23.0),
+)
 
 
 class ExportDialog(QDialog):
@@ -124,14 +135,23 @@ class ExportDialog(QDialog):
         self._scope_combo.setCurrentIndex(1 if environment_active else 0)
         form.addRow("Contenido a exportar:", self._scope_combo)
 
+        self._loudness_combo = QComboBox()
+        for label, target in DELIVERY_LOUDNESS:
+            self._loudness_combo.addItem(label, target)
+        self._loudness_combo.setToolTip(
+            "Ajusta solo el volumen final a la sonoridad integrada estándar de cada destino (ITU-R BS.1770),\n"
+            "con el pico real limitado a −1 dBTP. «Como en la previsualización» exporta exactamente lo que oyes."
+        )
+        form.addRow("Sonoridad de entrega:", self._loudness_combo)
+
         self._overwrite_chk = QCheckBox("Permitir sobrescribir si el archivo de destino ya existe")
         form.addRow("", self._overwrite_chk)
 
         layout.addLayout(form)
 
         parity_note = QLabel(
-            "La exportación ejecutará exactamente la misma cadena de procesamiento, orden de efectos y "
-            "capas que escuchas en el reproductor de previsualización."
+            "La exportación ejecuta exactamente la misma cadena de procesamiento, orden de efectos y "
+            "capas que escuchas en el reproductor. Elegir una sonoridad de entrega solo cambia el volumen final."
         )
         parity_note.setObjectName("SecondaryText")
         parity_note.setWordWrap(True)
@@ -194,5 +214,6 @@ class ExportDialog(QDialog):
             channels=int(self._channels_combo.currentData()),
             include_environment=bool(self._scope_combo.currentData()),
             allow_overwrite=allow_overwrite,
+            loudness_target=self._loudness_combo.currentData(),
         )
         self.accept()

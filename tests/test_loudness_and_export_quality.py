@@ -122,3 +122,34 @@ def test_loudness_summary_format() -> None:
     assert describe(np.zeros((1, 0), np.float32), 48000) == ""
     text = describe(np.zeros((1, 48000), np.float32), 48000)
     assert text == "— LUFS · — dBTP"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("target", [-23.0, -14.0])
+def test_delivery_loudness_chosen_at_export(tmp_path: Path, portable_paths, default_settings, target: float) -> None:
+    from app.app_controller import apply_delivery_loudness
+    from app.dialogs.export_dialog import ExportRequest
+    from engine.dsp.safety_limiter import measure_true_peak_db
+    from engine.export_engine import export_with_pipeline
+
+    sr = 48000
+    x = (_sine(300.0, -20.0, 6.0, sr) * (np.arange(6 * sr) % sr < 0.7 * sr)).astype(np.float32)
+    state = {"model_id": "deepfilternet3", "ai_enabled": False, "intensity": 0,
+             "advanced_params": {"match_loudness": True}}
+    apply_delivery_loudness(state, target)
+    out = tmp_path / f"entrega{int(target)}.wav"
+    req = ExportRequest(output_path=out, export_format="wav", sample_rate=sr, bit_depth=24, mp3_bitrate_kbps=320,
+                        channels=1, include_environment=False, allow_overwrite=False, loudness_target=target)
+    export_with_pipeline(x[None], sr, state, req, portable_paths, default_settings)
+    data, _ = sf.read(str(out), dtype="float32", always_2d=True)
+    assert integrated_loudness(data.T, sr) == pytest.approx(target, abs=0.3)
+    assert measure_true_peak_db(data.T) <= -1.0 + 0.01
+
+
+@pytest.mark.unit
+def test_delivery_loudness_none_keeps_the_preview_state() -> None:
+    from app.app_controller import apply_delivery_loudness
+
+    state = {"advanced_params": {"loudnorm_enabled": False}}
+    apply_delivery_loudness(state, None)
+    assert state == {"advanced_params": {"loudnorm_enabled": False}}

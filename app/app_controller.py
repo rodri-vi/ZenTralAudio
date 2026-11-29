@@ -92,6 +92,16 @@ def build_dsp_parameter_schema() -> list[UIParamDefinition]:
     ]
 
 
+def apply_delivery_loudness(pipeline_state: dict[str, Any], target_lufs: float | None) -> None:
+    """Sonoridad de entrega elegida al exportar: prevalece sobre «Igualar volumen» con la referencia."""
+    if target_lufs is None:
+        return
+    adv = pipeline_state.setdefault("advanced_params", {})
+    adv["loudnorm_enabled"] = True
+    adv["loudnorm_target"] = float(target_lufs)
+    adv["match_loudness"] = False
+
+
 @dataclass
 class _PlaybackState:
     samples_original: np.ndarray | None = None
@@ -1648,6 +1658,7 @@ class AppController(QObject):
         self.config_manager.settings.last_export_dir = str(request.output_path.parent)
         self.config_manager.save()
         pipeline_state = self.export_pipeline_dict(include_environment=request.include_environment)
+        apply_delivery_loudness(pipeline_state, request.loudness_target)
         with self._pb_lock:
             samples = self._playback.samples_original
             sample_rate = self._playback.sample_rate
