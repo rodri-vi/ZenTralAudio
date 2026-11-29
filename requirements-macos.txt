@@ -7,3 +7,6 @@ deepfilternet==0.5.6
 
 # FFmpeg estático (arm64/x86_64) para M4A/AAC; MP3/WAV/FLAC/OGG usan libsndfile.
 imageio-ffmpeg>=0.5.1,<0.9.0
+
+# Nota de calidad de voz (DNSMOS de Microsoft) en el panel de diagnóstico.
+onnxruntime>=1.20,<2.0

@@ -29,6 +29,7 @@ from core.macos_audio import default_output_device_id
 from core.paths import AppPaths
 from core.validation import validate_audio_input_path
 from engine.audio_io import load_audio
+from engine.audio_types import AudioBuffer
 from engine.export_engine import export_with_pipeline
 from engine.playback_utils import calculate_loudness_compensation, splice_with_crossfade
 from engine.preview_engine import (
@@ -119,6 +120,8 @@ class AppController(QObject):
     _sig_spectrogram_ready = Signal(object, float, int)
     _sig_load_failed = Signal(str)
     _sig_render_ready = Signal(object)
+    _sig_diagnostics_ready = Signal(object, object, object)  # (report, quality, samples)
+    _sig_quality_after = Signal(object, object)  # (score, rendered)
     _sig_job_progress = Signal(bool, str, float)
     _sig_job_error = Signal(str)
     _sig_export_done = Signal(str)
@@ -173,6 +176,7 @@ class AppController(QObject):
         self._pb_lock = threading.Lock()
         self._sd_stream: Any = None
         self._render_generation = 0
+        self._last_diagnostics: Any = None
         self._applied_full_generation = -1
 
         self._ui_timer = QTimer(self)
@@ -202,6 +206,9 @@ class AppController(QObject):
         self._sig_spectrogram_ready.connect(self.restoration_tab.spectrogram.set_spectrogram)
         self._sig_load_failed.connect(self._show_error)
         self._sig_render_ready.connect(self._apply_rendered_audio)
+        self._sig_diagnostics_ready.connect(self._apply_diagnostics)
+        self._sig_quality_after.connect(self._apply_quality_after)
+        self.restoration_tab.diagnostics.apply_recommendation_requested.connect(self._apply_recommendation)
         self._sig_job_progress.connect(self.preview_player.set_processing_state)
         self._sig_job_error.connect(self._on_render_error)
         self._sig_export_done.connect(self._on_export_done)
@@ -327,6 +334,7 @@ class AppController(QObject):
                 "channels": meta_obj.channels,
                 "bit_depth": meta_obj.bit_depth,
                 "duration_s": meta_obj.duration_seconds,
+                "codec_name": meta_obj.codec_name,
                 "path": validated,
             }
             return buf.samples, meta
@@ -390,6 +398,7 @@ class AppController(QObject):
         self.preview_player.set_audio_loaded(float(meta["duration_s"]), enabled=True)
         self.preview_player.set_selection_range(None, None)
         self.preview_player.set_processing_state(False, f"Listo ({meta['filename']})", 1.0)
+        self._start_diagnostics(samples, int(meta["sample_rate"]), str(meta.get("codec_name") or ""))
         self._schedule_preview_render()
 
     def cancel_active_processing(self) -> None:
@@ -472,6 +481,94 @@ class AppController(QObject):
             ),
             on_cancelled=lambda: self._sig_job_progress.emit(False, "Procesamiento cancelado", 0.0),
         )
+
+    # ------------------------------------------------------------------ diagnóstico
+
+    def _start_diagnostics(self, samples: np.ndarray, sample_rate: int, codec_name: str) -> None:
+        from engine.analysis.diagnostics import analyze_recording
+        from engine.analysis.quality import score_quality
+
+        self.restoration_tab.diagnostics.set_analyzing()
+
+        def _job(ctx: JobContext) -> tuple[Any, Any, np.ndarray]:
+            buffer = AudioBuffer(samples=samples, sample_rate=sample_rate)
+            try:
+                quality = score_quality(buffer)
+            except Exception:
+                logger.warning("No se pudo calcular la nota de calidad", exc_info=True)
+                quality = None
+            ctx.check_cancelled()
+            report = analyze_recording(buffer, codec_name=codec_name, quality=quality)
+            return report, quality, samples
+
+        self.job_manager.submit(
+            "diagnostics",
+            _job,
+            group_key="diagnostics",
+            on_completed=lambda out: self._sig_diagnostics_ready.emit(*out),
+            on_failed=lambda exc: logger.warning("Diagnóstico no disponible: %s", exc),
+        )
+
+    def _recommendation_available(self, model_id: str) -> str:
+        """Si el modelo recomendado no está instalado, usa la mejor alternativa disponible."""
+        order = [model_id, "studio_enhance", "voicefixer", "mossformergan_se_16k", "deepfilternet3"]
+        for candidate in order:
+            adapter = self.model_registry.get_adapter(candidate)
+            if adapter is not None and adapter.is_ready_for_inference():
+                return candidate
+        return model_id
+
+    def _apply_diagnostics(self, report: Any, quality: Any, samples: np.ndarray) -> None:
+        with self._pb_lock:
+            if self._playback.samples_original is not samples:
+                return  # resultado de un audio anterior
+        model_id = self._recommendation_available(report.recommendation.model_id)
+        if model_id != report.recommendation.model_id:
+            report.recommendation.reasons.append(
+                "El modelo ideal no está instalado; se propone la mejor alternativa disponible."
+            )
+            report.recommendation.model_id = model_id
+        adapter = self.model_registry.get_adapter(model_id)
+        preset = self.preset_manager.get_by_id(report.recommendation.preset_id) or {}
+        self.restoration_tab.diagnostics.set_report(
+            report,
+            quality,
+            adapter.get_capabilities().display_name if adapter else model_id,
+            str(preset.get("name", report.recommendation.preset_id)),
+        )
+        self._last_diagnostics = report
+
+    def _start_quality_after(self, rendered: np.ndarray) -> None:
+        from engine.analysis.quality import is_available, score_quality
+
+        if not is_available():
+            return
+        with self._pb_lock:
+            sr = self._playback.sample_rate
+
+        self.job_manager.submit(
+            "quality_after",
+            lambda ctx: (score_quality(AudioBuffer(samples=rendered, sample_rate=sr)), rendered),
+            group_key="quality_after",
+            on_completed=lambda out: self._sig_quality_after.emit(*out),
+            on_failed=lambda exc: logger.debug("Nota posterior no disponible: %s", exc),
+        )
+
+    def _apply_quality_after(self, score: Any, rendered: np.ndarray) -> None:
+        with self._pb_lock:
+            current = self._playback.samples_processed
+        if score is not None and current is rendered:
+            self.restoration_tab.diagnostics.set_quality_after(score)
+
+    def _apply_recommendation(self, model_id: str, preset_id: str) -> None:
+        if model_id != self._selected_model_id:
+            self.restoration_tab.set_models_list(self.model_registry.list_ui_summaries(), model_id)
+            self._on_model_selected(model_id)
+        if preset_id != self._selected_preset_id:
+            self._selected_preset_id = preset_id
+            self.restoration_tab.set_presets_list(self.preset_manager.list_all(), preset_id)
+            self._apply_preset_resolution(preset_id)
+        self.preview_player.set_processing_state(True, "Aplicando la recomendación del diagnóstico...", 0.05)
 
     def _submit_preview_window(
         self, original: np.ndarray, sr: int, state: dict[str, Any], generation: int
@@ -562,6 +659,7 @@ class AppController(QObject):
             )
         else:
             self.preview_player.set_processing_state(False, "Previsualización actualizada", 1.0)
+            self._start_quality_after(rendered)
 
     def _on_render_error(self, message: str) -> None:
         if self._source_path is None:

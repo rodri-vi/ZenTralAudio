@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from app.spectrogram_widget import SpectrogramWidget
 from app.theme import Palette
 from app.waveform_widget import WaveformWidget
+from app.widgets.diagnostics_bar import DiagnosticsBar
 from app.widgets.dynamic_param_panel import DynamicParamPanel, UIParamDefinition
 
 
@@ -104,6 +105,10 @@ class RestorationTab(QWidget):
             meta_row.addSpacing(14)
         meta_row.addStretch(1)
         file_layout.addLayout(meta_row)
+
+        # Diagnóstico automático: nota de calidad, problemas y recomendación.
+        self.diagnostics = DiagnosticsBar()
+        file_layout.addWidget(self.diagnostics)
 
         self._vis_splitter = QSplitter(Qt.Orientation.Vertical)
         self.waveform = WaveformWidget()
@@ -339,6 +344,7 @@ class RestorationTab(QWidget):
 
     def set_audio_cleared(self) -> None:
         """Restablece etiquetas y botones cuando se quita el audio de la sesión."""
+        self.diagnostics.clear()
         self._file_name_lbl.setText("Ningún archivo cargado")
         self._meta_duration.setText("Duración: —")
         self._meta_sr.setText("Frecuencia: —")
