@@ -214,7 +214,7 @@ def test_main_window_structure_tabs_and_permanent_player(
         assert win.tabs.count() == 3
         assert win.tabs.tabText(0) == "RESTAURACIÓN IA"
         assert win.tabs.tabText(1) == "AMBIENTES ACÚSTICOS"
-        assert win.tabs.tabText(2) == "EDICIÓN POR TEXTO"
+        assert win.tabs.tabText(2) == "ZEN SCRIPT"
         assert not win.preview_player.isHidden()
 
         win.tabs.setCurrentIndex(1)

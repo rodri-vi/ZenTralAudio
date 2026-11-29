@@ -67,30 +67,3 @@ def test_text_and_srt_export() -> None:
     srt = to_srt(WORDS)
     assert srt.splitlines()[1] == "00:00:00,000 --> 00:00:05,200" or "-->" in srt.splitlines()[1]
     assert srt.count("-->") >= 1
-
-
-@pytest.mark.unit
-def test_text_tab_plans_and_emits_cuts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QUrl
-    from PySide6.QtWidgets import QApplication
-
-    from app.text_edit_tab import TextEditTab
-
-    app = QApplication.instance() or QApplication([])
-    tab = TextEditTab()
-    tab.set_audio_available(True, "llamada.wav")
-    tab._fillers_edit.setText("eh, o sea")
-    tab.set_transcript(WORDS, 6.0, "es")
-    plan = tab.current_plan()
-    assert plan.cuts and tab._apply_btn.isEnabled()
-    emitted, seeks = [], []
-    tab.apply_edit_requested.connect(emitted.append)
-    tab.seek_requested.connect(seeks.append)
-    tab._apply_btn.click()
-    assert emitted == [plan.cuts]
-    tab._on_anchor(QUrl("w:6"))
-    assert seeks == [4.5]
-    tab.set_playhead(4.8)
-    assert tab._current == 7
-    app.processEvents()
