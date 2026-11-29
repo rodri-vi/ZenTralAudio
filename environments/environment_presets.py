@@ -57,4 +57,10 @@ def build_environment_ui_state(
             }
         )
 
-    return dict(env_def.acoustics), layers_ui, None
+    ir_name: str | None = None
+    for res in amb_manager.list_summaries():
+        if res["kind"] == "ir" and res["status_code"] == "available" and res["id"].endswith(environment_id):
+            ir_name = str(res["name"])
+            break
+
+    return dict(env_def.acoustics), layers_ui, ir_name

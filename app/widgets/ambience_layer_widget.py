@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from app.theme import Palette
+from app.widgets.knob import KnobControl
 
 
 class AmbienceLayerWidget(QFrame):
@@ -33,11 +33,12 @@ class AmbienceLayerWidget(QFrame):
         self.layer_id = str(layer_data["layer_id"])
         self._syncing = False
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(10, 8, 10, 8)
-        root.setSpacing(6)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(12, 6, 12, 6)
+        root.setSpacing(10)
 
-        top_row = QHBoxLayout()
+        info = QVBoxLayout()
+        info.setSpacing(2)
         self._enable_chk = QCheckBox(str(layer_data.get("name", self.layer_id)))
         self._enable_chk.setChecked(bool(layer_data.get("enabled", True)))
         self._enable_chk.setStyleSheet("font-weight: 600;")
@@ -46,11 +47,37 @@ class AmbienceLayerWidget(QFrame):
         self._file_lbl = QLabel(self._format_file_label(layer_data))
         self._file_lbl.setObjectName("SecondaryText")
         self._file_lbl.setToolTip(str(layer_data.get("license_info", "Sin información de archivo.")))
+        info.addWidget(self._enable_chk)
+        info.addWidget(self._file_lbl)
+        root.addLayout(info, stretch=1)
+
+        self._vol_control = KnobControl(
+            "VOL", minimum=0, maximum=150, value=int(round(float(layer_data.get("volume", 0.35)) * 100)),
+            formatter=lambda v: f"{v} %", accent=Palette.ACCENT_PRIMARY, diameter=40,
+            tooltip="Nivel relativo de mezcla de la capa ambiental (0 a 150 %).",
+        )
+        self._vol_slider = self._vol_control.knob
+        self._vol_val_lbl = self._vol_control.value_label
+        self._vol_slider.valueChanged.connect(self._on_vol_changed)
+
+        self._pan_control = KnobControl(
+            "PAN", minimum=-100, maximum=100, value=int(round(float(layer_data.get("pan", 0.0)) * 100)),
+            formatter=self._format_pan, accent=Palette.ACCENT_SECONDARY, diameter=40, bipolar=True,
+            tooltip="Posición estéreo izquierda (-100) a derecha (+100). Doble clic: centro.",
+        )
+        self._pan_slider = self._pan_control.knob
+        self._pan_val_lbl = self._pan_control.value_label
+        self._pan_slider.valueChanged.connect(self._on_pan_changed)
+        for control in (self._vol_control, self._pan_control):
+            control.title.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 10px;")
+            control.value_label.setStyleSheet("font-size: 11px;")
+            root.addWidget(control)
 
         self._solo_btn = QPushButton("S")
         self._solo_btn.setObjectName("SoloButton")
         self._solo_btn.setCheckable(True)
-        self._solo_btn.setFixedWidth(28)
+        self._solo_btn.setFixedSize(34, 30)
+        self._solo_btn.setStyleSheet("padding: 0px; font-weight: 700;")
         self._solo_btn.setChecked(bool(layer_data.get("solo", False)))
         self._solo_btn.setToolTip("Escuchar esta capa ambiental en Solo.")
         self._solo_btn.toggled.connect(self._on_solo)
@@ -64,54 +91,19 @@ class AmbienceLayerWidget(QFrame):
         self._remove_btn.setToolTip("Eliminar esta capa del mezclador actual.")
         self._remove_btn.clicked.connect(lambda: self.remove_requested.emit(self.layer_id))
 
-        top_row.addWidget(self._enable_chk)
-        top_row.addWidget(self._file_lbl, stretch=1)
-        top_row.addWidget(self._solo_btn)
-        top_row.addWidget(self._replace_btn)
-        top_row.addWidget(self._remove_btn)
-        root.addLayout(top_row)
-
-        controls_row = QHBoxLayout()
-        vol_lbl = QLabel("Volumen:")
-        vol_lbl.setObjectName("SecondaryText")
-        self._vol_slider = QSlider(Qt.Orientation.Horizontal)
-        self._vol_slider.setRange(0, 150)
-        self._vol_slider.setValue(int(round(float(layer_data.get("volume", 0.35)) * 100)))
-        self._vol_slider.setToolTip("Nivel relativo de mezcla de la capa ambiental (0 a 150 %).")
-        self._vol_val_lbl = QLabel(f"{self._vol_slider.value()} %")
-        self._vol_val_lbl.setFixedWidth(44)
-        self._vol_slider.valueChanged.connect(self._on_vol_changed)
-
-        pan_lbl = QLabel("Pan:")
-        pan_lbl.setObjectName("SecondaryText")
-        self._pan_slider = QSlider(Qt.Orientation.Horizontal)
-        self._pan_slider.setRange(-100, 100)
-        self._pan_slider.setValue(int(round(float(layer_data.get("pan", 0.0)) * 100)))
-        self._pan_slider.setMaximumWidth(130)
-        self._pan_slider.setToolTip("Posición estéreo izquierda (-100) a derecha (+100).")
-        self._pan_val_lbl = QLabel(self._format_pan(self._pan_slider.value()))
-        self._pan_val_lbl.setFixedWidth(36)
-        self._pan_slider.valueChanged.connect(self._on_pan_changed)
-
-        controls_row.addWidget(vol_lbl)
-        controls_row.addWidget(self._vol_slider, stretch=1)
-        controls_row.addWidget(self._vol_val_lbl)
-        controls_row.addSpacing(10)
-        controls_row.addWidget(pan_lbl)
-        controls_row.addWidget(self._pan_slider)
-        controls_row.addWidget(self._pan_val_lbl)
-        root.addLayout(controls_row)
+        root.addSpacing(6)
+        root.addWidget(self._solo_btn)
+        root.addWidget(self._replace_btn)
+        root.addWidget(self._remove_btn)
 
     def update_file_info(self, layer_data: dict[str, Any]) -> None:
         self._file_lbl.setText(self._format_file_label(layer_data))
         self._file_lbl.setToolTip(str(layer_data.get("license_info", "")))
 
     def _on_vol_changed(self, value: int) -> None:
-        self._vol_val_lbl.setText(f"{value} %")
         self._emit_state()
 
     def _on_pan_changed(self, value: int) -> None:
-        self._pan_val_lbl.setText(self._format_pan(value))
         self._emit_state()
 
     def _on_solo(self, checked: bool) -> None:

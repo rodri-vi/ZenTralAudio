@@ -49,8 +49,10 @@ def test_environment_tab_has_resizable_header_acoustics_and_mixer(
     assert tab._workspace_splitter.orientation() == Qt.Orientation.Vertical
     assert tab._workspace_splitter.count() == 2
     assert isinstance(tab._panels_splitter, QSplitter)
-    assert tab._panels_splitter.orientation() == Qt.Orientation.Horizontal
+    # Panel de sala (perillas) arriba y mezclador de capas debajo.
+    assert tab._panels_splitter.orientation() == Qt.Orientation.Vertical
     assert tab._panels_splitter.count() == 2
+    assert tab._panels_splitter.widget(0) is tab.reverb_panel
 
     tab.close()
     app.processEvents()
@@ -169,3 +171,75 @@ def test_bypass_button_reads_processed_on_off(monkeypatch: pytest.MonkeyPatch) -
     assert player._bypass_btn.text() == "PROCESADO: ON"
     player.close()
     app.processEvents()
+
+
+@pytest.mark.unit
+def test_knob_behaves_like_a_slider(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from app.widgets.knob import DRAG_PIXELS_FULL_RANGE, Knob
+
+    app = QApplication.instance() or QApplication([])
+    knob = Knob(diameter=60)
+    knob.setRange(0, 100)
+    knob.setValue(40)
+    knob.setDefaultValue(40)
+    seen: list[int] = []
+    knob.valueChanged.connect(seen.append)
+
+    def mouse(kind, y):  # noqa: ANN001, ANN202
+        return QMouseEvent(kind, QPointF(30, y), QPointF(30, y), Qt.MouseButton.LeftButton,
+                           Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+
+    # Arrastrar hacia arriba la mitad del recorrido sube medio rango.
+    knob.mousePressEvent(mouse(QMouseEvent.Type.MouseButtonPress, 200))
+    knob.mouseMoveEvent(mouse(QMouseEvent.Type.MouseMove, 200 - DRAG_PIXELS_FULL_RANGE / 2))
+    knob.mouseReleaseEvent(mouse(QMouseEvent.Type.MouseButtonRelease, 0))
+    assert knob.value() == 90
+    # Doble clic: vuelve al valor por defecto.
+    knob.mouseDoubleClickEvent(mouse(QMouseEvent.Type.MouseButtonDblClick, 0))
+    assert knob.value() == 40
+    # Teclado (heredado de QAbstractSlider).
+    knob.triggerAction(knob.SliderAction.SliderSingleStepAdd)
+    assert knob.value() == 41
+    assert seen[-1] == 41
+    knob.grab()  # el dibujo no falla
+    _ = app
+
+
+@pytest.mark.unit
+def test_reverb_knobs_emit_acoustic_params(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from app.environment_tab import EnvironmentTab
+
+    app = QApplication.instance() or QApplication([])
+    tab = EnvironmentTab()
+    emitted: list[tuple[str, object]] = []
+    tab.acoustic_param_changed.connect(lambda k, v: emitted.append((k, v)))
+    expected = {"room_size", "reverb_mix", "decay_s", "predelay_ms", "damping", "direct_level",
+                "reflected_level", "stereo_width", "apparent_distance", "pan"}
+    assert set(tab._acoustic_sliders) == expected
+
+    knob, label, _unit, _scale = tab._acoustic_sliders["decay_s"]
+    knob.setValue(250)
+    assert emitted[-1] == ("decay_s", 2.5)
+    assert label.text() == "2,50 s"
+
+    # Sincronizar desde el controlador no reemite señales.
+    emitted.clear()
+    tab.set_acoustic_values({"decay_s": 0.7, "pan": -30})
+    assert not emitted
+    assert tab._acoustic_sliders["pan"][0].value() == -30
+
+    tab.set_ir_status("Catedral (IR real)", builtin=True)
+    assert not tab._clear_ir_btn.isEnabled()
+    assert "sala real" in tab.reverb_panel.description.text()
+    tab.set_ir_status("mi_sala.wav")
+    assert tab._clear_ir_btn.isEnabled()
+    tab.close()
+    _ = app

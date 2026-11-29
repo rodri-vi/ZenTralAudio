@@ -1,35 +1,37 @@
 /* ZenTralAudio - Gris casi negro y dorado (secundarios: cobre y naranja) */
 
+/* Los contenedores son transparentes para dejar ver el fondo de marca (patrón del logo)
+   que pinta la ventana principal; las ventanas y listas emergentes conservan fondo sólido. */
 QWidget {
-    background-color: #141414;
+    background-color: transparent;
     color: #F5EFE1;
     font-family: "Segoe UI", "Inter", sans-serif;
     font-size: 13px;
 }
 
-QMainWindow, QDialog {
+QMainWindow, QDialog, QMessageBox, QMenu, QAbstractItemView, QTextEdit, QPlainTextEdit {
     background-color: #141414;
 }
 
 QFrame#HeaderBar {
-    background-color: #1A1A1A;
+    background-color: rgba(20, 20, 20, 225);
     border-bottom: 1px solid #363636;
 }
 
 QFrame#PanelPrimary, QGroupBox {
-    background-color: #1A1A1A;
+    background-color: rgba(26, 26, 26, 215);
     border: 1px solid #363636;
     border-radius: 8px;
 }
 
 QFrame#PanelSecondary {
-    background-color: #222222;
+    background-color: rgba(34, 34, 34, 225);
     border: 1px solid #363636;
     border-radius: 6px;
 }
 
 QFrame#PreviewPlayerBar {
-    background-color: #1A1A1A;
+    background-color: rgba(20, 20, 20, 235);
     border-top: 2px solid #363636;
 }
 
@@ -45,7 +47,7 @@ QGroupBox::title {
     left: 12px;
     padding: 0 6px;
     color: #A89E8A;
-    background-color: #1A1A1A;
+    background-color: transparent;
 }
 
 QLabel {
@@ -113,7 +115,7 @@ QLabel#StatusBadgeInfo {
 /* Pestañas principales (exactamente 2) */
 QTabWidget#MainTabs::pane {
     border: none;
-    background-color: #141414;
+    background-color: transparent;
 }
 
 QTabWidget#MainTabs > QTabBar::tab {
@@ -404,5 +406,15 @@ QToolTip {
 }
 
 QSplitter::handle {
-    background-color: #363636;
+    background-color: rgba(54, 54, 54, 140);
+}
+
+QLabel#KnobValue {
+    color: #F5EFE1;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+QLabel#KnobTitle {
+    color: #F5EFE1;
 }

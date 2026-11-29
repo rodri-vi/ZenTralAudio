@@ -21,6 +21,7 @@ from app.environment_tab import EnvironmentTab
 from app.preview_player import PreviewPlayer
 from app.restoration_tab import RestorationTab
 from app.theme import apply_zentral_theme
+from app.widgets.brand_background import BrandBackground
 from core.configuration import ConfigManager
 from core.job_manager import JobManager
 from core.paths import APP_NAME, APP_VERSION, AppPaths
@@ -52,7 +53,7 @@ class MainWindow(QMainWindow):
         # Inicia maximizada en Windows y macOS; el usuario puede restaurarla después.
         self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 
-        central = QWidget()
+        central = BrandBackground()
         root_layout = QVBoxLayout(central)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
