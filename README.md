@@ -115,6 +115,28 @@ firma ad-hoc), la prueba fuera del entorno de desarrollo y la copia a `~/Applica
 - Los modelos del runtime IA se ejecutan en un worker persistente que mantiene el modelo
   cargado y procesa por segmentos para acotar la memoria (pico ~3 GB).
 
+### Studio Enhance (estilo Adobe Podcast)
+
+```bash
+scripts/setup_macos.sh --with-enhance
+```
+
+Instala el modelo **Studio Enhance**: MossFormerGAN elimina ruido y reverberación y
+[Resemble Enhance](https://huggingface.co/ResembleAI/resemble-enhance) (MIT) reconstruye la voz
+con calidad de estudio a 44,1 kHz. Al elegirlo se activa el preset **Podcast Enhance**: intensidad
+100 %, sin EQ ni compresión añadidos y entrega a −16 LUFS (ITU-R BS.1770).
+
+Medido con DNSMOS (Microsoft, 1–5) sobre una grabación real de 34 s:
+
+| | OVRL | P.808 |
+|---|---|---|
+| Original | 2,17 | 2,53 |
+| Cadena anterior (DeepFilterNet + Studio Voice 75 %) | 2,68 | 2,77 |
+| Studio Enhance + Podcast Enhance | 3,05 | 3,41 |
+
+Es lento en CPU (≈5× la duración del audio en un M1; la GPU de Apple no admite una de sus
+operaciones) y usa ~3,5 GB de RAM: está pensado para el resultado final.
+
 ### Pruebas y mediciones
 
 ```bash

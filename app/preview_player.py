@@ -10,13 +10,41 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSlider,
+    QStyle,
+    QStyleOptionSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from app.theme import Palette
 from app.widgets.level_meter_widget import LevelMeterWidget
+
+
+class ClickToSeekSlider(QSlider):
+    """Barra de tiempo: un clic salta directamente a esa posición (no a pasos).
+
+    Por defecto un QSlider avanza una "página" hacia el clic. Aquí el clic coloca
+    el tirador bajo el cursor y empieza el arrastre, como en cualquier reproductor.
+    """
+
+    def mousePressEvent(self, event) -> None:  # noqa: ANN001
+        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            option = QStyleOptionSlider()
+            self.initStyleOption(option)
+            handle = self.style().subControlRect(
+                QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderHandle, self
+            )
+            if not handle.contains(event.position().toPoint()):
+                groove = self.style().subControlRect(
+                    QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderGroove, self
+                )
+                span = max(1, groove.width() - handle.width())
+                x = int(event.position().x()) - groove.x() - handle.width() // 2
+                value = QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), x, span)
+                self.setValue(value)
+        super().mousePressEvent(event)
 
 
 def format_timecode(seconds: float) -> str:
@@ -57,7 +85,7 @@ class PreviewPlayer(QFrame):
         self._current_lbl = QLabel("00:00.0")
         self._current_lbl.setFixedWidth(56)
 
-        self._seek_slider = QSlider(Qt.Orientation.Horizontal)
+        self._seek_slider = ClickToSeekSlider(Qt.Orientation.Horizontal)
         self._seek_slider.setRange(0, 1000)
         self._seek_slider.setEnabled(False)
         self._seek_slider.sliderPressed.connect(self._on_scrub_start)
@@ -118,12 +146,14 @@ class PreviewPlayer(QFrame):
             "ON: escucha la cadena activa (IA + DSP + Ambiente). OFF: escucha el audio original intacto."
         )
         self._bypass_btn.toggled.connect(self._on_bypass_toggled)
+        # Ancho suficiente para "PROCESADO: ON" / "ORIGINAL: OFF" con la fuente de macOS.
+        self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance("PROCESADO: OFF") + 40)
         controls_row.addWidget(self._bypass_btn)
 
         self._btn_a = QPushButton("A")
         self._btn_a.setObjectName("TogglePill")
         self._btn_a.setCheckable(True)
-        self._btn_a.setFixedWidth(34)
+        self._btn_a.setFixedWidth(46)
         self._btn_a.setToolTip("Escuchar el estado guardado en memoria A.")
         self._btn_a.clicked.connect(lambda: self._select_ab("A"))
 
@@ -131,7 +161,7 @@ class PreviewPlayer(QFrame):
         self._btn_b.setObjectName("TogglePill")
         self._btn_b.setCheckable(True)
         self._btn_b.setChecked(True)
-        self._btn_b.setFixedWidth(34)
+        self._btn_b.setFixedWidth(46)
         self._btn_b.setToolTip("Escuchar el procesamiento actual (estado B).")
         self._btn_b.clicked.connect(lambda: self._select_ab("B"))
 
@@ -143,11 +173,13 @@ class PreviewPlayer(QFrame):
         self._loudness_chk.setChecked(True)
         self._loudness_chk.setToolTip("Iguala el volumen percibido al comparar Original y Procesado.")
         self._loudness_chk.toggled.connect(self.loudness_match_toggled.emit)
+        self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 16)
 
         controls_row.addWidget(self._btn_a)
         controls_row.addWidget(self._btn_b)
         controls_row.addWidget(self._save_a_btn)
         controls_row.addWidget(self._loudness_chk)
+        controls_row.addSpacing(12)
         controls_row.addStretch(1)
 
         vol_lbl = QLabel("Monitor:")
@@ -162,6 +194,9 @@ class PreviewPlayer(QFrame):
         self.level_meter = LevelMeterWidget()
 
         self._status_lbl = QLabel("Sin audio cargado")
+        # El estado puede ser largo; se recorta él en vez de comprimir los botones.
+        self._status_lbl.setMinimumWidth(60)
+        self._status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._status_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 12px;")
         self._progress = QProgressBar()
         self._progress.setFixedWidth(120)
@@ -175,7 +210,7 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(self._vol_slider)
         controls_row.addWidget(self.level_meter)
         controls_row.addSpacing(8)
-        controls_row.addWidget(self._status_lbl)
+        controls_row.addWidget(self._status_lbl, stretch=2)
         controls_row.addWidget(self._progress)
         controls_row.addWidget(self._cancel_btn)
         main_layout.addLayout(controls_row)
@@ -230,6 +265,7 @@ class PreviewPlayer(QFrame):
 
     def set_processing_state(self, busy: bool, message: str, progress: float = 0.0) -> None:
         self._status_lbl.setText(message)
+        self._status_lbl.setToolTip(message)
         color = Palette.WARNING if busy else Palette.ACCENT_PRIMARY
         self._status_lbl.setStyleSheet(f"color: {color}; font-size: 12px; font-weight: 600;")
         self._progress.setVisible(busy)
@@ -243,6 +279,7 @@ class PreviewPlayer(QFrame):
 
     def set_error_state(self, message: str) -> None:
         self._status_lbl.setText(message)
+        self._status_lbl.setToolTip(message)
         self._status_lbl.setStyleSheet(f"color: {Palette.ERROR}; font-size: 12px; font-weight: 600;")
         self._progress.setVisible(False)
         self._cancel_btn.setVisible(False)

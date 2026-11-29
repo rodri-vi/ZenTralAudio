@@ -1,0 +1,21 @@
+# Runtime aislado para Resemble Enhance (modelo "Studio Enhance", estilo Adobe Podcast).
+#
+# Se instala en <datos>/runtimes/enhance-python (macOS:
+# ~/Library/Application Support/ZenTralAudio/runtimes/enhance-python).
+# resemble-enhance 0.0.1 se instala con --no-deps (ver scripts/setup_macos.sh): sus
+# dependencias declaradas fijan torch 2.1 y arrastran DeepSpeed y una interfaz web,
+# que no hacen falta para inferir. DeepSpeed se sustituye por
+# models/isolated_runners/stubs/deepspeed. Versiones probadas en Apple Silicon (M1).
+numpy==1.26.4
+torch==2.5.1
+torchaudio==2.5.1
+scipy==1.14.1
+librosa==0.11.0
+omegaconf==2.4.0
+resampy==0.4.3
+pandas==2.2.3
+matplotlib==3.9.4
+tabulate==0.10.0
+tqdm==4.70.1
+rich==15.0.0
+soundfile==0.14.0

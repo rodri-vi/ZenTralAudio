@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QSplitter,
     QVBoxLayout,
@@ -23,6 +24,9 @@ from app.spectrogram_widget import SpectrogramWidget
 from app.theme import Palette
 from app.waveform_widget import WaveformWidget
 from app.widgets.dynamic_param_panel import DynamicParamPanel, UIParamDefinition
+
+
+_NOTE_MAX_CHARS = 210
 
 
 class RestorationTab(QWidget):
@@ -155,9 +159,13 @@ class RestorationTab(QWidget):
         model_row.addWidget(self._manage_models_btn)
         controls_layout.addLayout(model_row)
 
+        # Descripción breve del modelo: letra pequeña y como máximo dos líneas
+        # (el texto completo queda en el tooltip), para no robar altura a la onda.
         self._model_note_lbl = QLabel("")
-        self._model_note_lbl.setObjectName("SecondaryText")
+        self._model_note_lbl.setObjectName("ModelNoteText")
+        self._model_note_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 11px;")
         self._model_note_lbl.setWordWrap(True)
+        self._model_note_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         controls_layout.addWidget(self._model_note_lbl)
 
         preset_row = QHBoxLayout()
@@ -218,6 +226,7 @@ class RestorationTab(QWidget):
         intensity_row.addWidget(self._adv_toggle_btn)
         controls_layout.addLayout(intensity_row)
 
+        self._controls_frame = controls_frame
         self._workspace_splitter.addWidget(controls_frame)
 
         self.advanced_panel = DynamicParamPanel()
@@ -226,11 +235,54 @@ class RestorationTab(QWidget):
         self.advanced_panel.parameter_changed.connect(self.advanced_param_changed.emit)
         self.advanced_panel.reset_requested.connect(self.advanced_reset_requested.emit)
         self._workspace_splitter.addWidget(self.advanced_panel)
-        self._workspace_splitter.setStretchFactor(0, 2)
-        self._workspace_splitter.setStretchFactor(1, 1)
-        self._workspace_splitter.setStretchFactor(2, 3)
-        self._workspace_splitter.setSizes([340, 500, 0])
+        # La forma de onda absorbe todo el espacio libre; los controles ocupan solo
+        # su altura natural y las opciones avanzadas lo que se les asigne al abrirlas.
+        self._workspace_splitter.setStretchFactor(0, 1)
+        self._workspace_splitter.setStretchFactor(1, 0)
+        self._workspace_splitter.setStretchFactor(2, 0)
         root.addWidget(self._workspace_splitter, stretch=1)
+
+    def _fit_controls_height(self) -> int:
+        """Fija el panel de controles a su altura natural para el ancho actual."""
+        frame = self._controls_frame
+        layout = frame.layout()
+        width = max(1, frame.width() if frame.width() > 50 else self.width() - 24)
+        height = layout.heightForWidth(width) if layout.hasHeightForWidth() else -1
+        if height <= 0:
+            height = layout.sizeHint().height()
+        frame.setFixedHeight(height)
+        return height
+
+    @staticmethod
+    def _two_line_note(note: str) -> str:
+        """Acorta descripciones largas (~2 líneas); el texto completo va en el tooltip."""
+        text = " ".join(str(note or "").split())
+        if len(text) <= _NOTE_MAX_CHARS:
+            return text
+        cut = text[:_NOTE_MAX_CHARS].rsplit(" ", 1)[0]
+        return cut.rstrip(" ,.;:") + "…"
+
+    def _apply_workspace_sizes(self) -> None:
+        """Reparte la altura: controles fijos, avanzadas ~45 % si están abiertas y la
+        forma de onda con todo lo demás (se reduce al abrir las avanzadas)."""
+        controls = self._fit_controls_height()
+        total = self._workspace_splitter.height()
+        if total <= controls:
+            total = max(self.height() - 20, controls + 300)
+        free = max(0, total - controls - 2 * self._workspace_splitter.handleWidth())
+        if self.advanced_panel.isVisible():
+            advanced = max(240, int(free * 0.45))
+            self._workspace_splitter.setSizes([max(160, free - advanced), controls, advanced])
+        else:
+            self._workspace_splitter.setSizes([free, controls, 0])
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001
+        super().resizeEvent(event)
+        self._fit_controls_height()
+
+    def showEvent(self, event) -> None:  # noqa: ANN001
+        super().showEvent(event)
+        self._apply_workspace_sizes()
 
     def set_models_list(self, models: list[dict[str, Any]], selected_id: str | None = None) -> None:
         self._model_combo.blockSignals(True)
@@ -265,6 +317,7 @@ class RestorationTab(QWidget):
         text = " | ".join(notes).strip()
         self._preset_note_lbl.setText(text)
         self._preset_note_lbl.setVisible(bool(text))
+        self._fit_controls_height()
 
     def set_metadata(
         self,
@@ -344,7 +397,9 @@ class RestorationTab(QWidget):
             self._model_status_badge.setObjectName("StatusBadgeWarn")
         self._model_status_badge.style().unpolish(self._model_status_badge)
         self._model_status_badge.style().polish(self._model_status_badge)
-        self._model_note_lbl.setText(note)
+        self._model_note_lbl.setText(self._two_line_note(note))
+        self._model_note_lbl.setToolTip(note)
+        self._fit_controls_height()
 
     def _on_preset_combo_changed(self) -> None:
         self._update_delete_preset_state()
@@ -367,12 +422,6 @@ class RestorationTab(QWidget):
 
     def _on_advanced_toggled(self, checked: bool) -> None:
         self.advanced_panel.setVisible(checked)
-        if checked:
-            # La sección avanzada aparece con espacio generoso, pero el usuario
-            # puede arrastrar los dos divisores y guardar su propia distribución.
-            self.advanced_panel.setMinimumHeight(240)
-            self._workspace_splitter.setSizes([300, 220, 520])
-        else:
-            self.advanced_panel.setMinimumHeight(0)
-            self._workspace_splitter.setSizes([340, 500, 0])
+        self.advanced_panel.setMinimumHeight(240 if checked else 0)
+        self._apply_workspace_sizes()
         self._adv_toggle_btn.setText("OPCIONES AVANZADAS ^" if checked else "OPCIONES AVANZADAS v")

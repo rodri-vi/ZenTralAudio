@@ -22,6 +22,7 @@ from engine.audio_resampler import resample_audio
 from engine.audio_types import AudioBuffer
 from engine.dsp.dynamics import apply_compressor, apply_noise_gate
 from engine.dsp.equalizer import apply_equalizer
+from engine.dsp.loudness import normalize_loudness
 from engine.dsp.safety_limiter import apply_safety_limiter
 from engine.dsp.spatial import apply_spatial_stage
 from engine.dsp.spectral_denoise import apply_spectral_denoise
@@ -255,7 +256,8 @@ class ProcessingPipeline:
         else:
             final_mix = restored_voice
 
-        # Etapa 5: Control estricto de picos y seguridad
+        # Etapa 5: sonoridad de entrega (p. ej. −16 LUFS para podcast) y control de picos
+        final_mix = self._apply_output_loudness(final_mix, config)
         if progress_cb:
             progress_cb(0.95, "Control de picos de salida...")
         safe_out = apply_safety_limiter(final_mix, ceiling_db=config.true_peak_ceiling_db)
@@ -335,6 +337,7 @@ class ProcessingPipeline:
                 cancel_token=cancel_token,
                 cacheable=False,
             )
+        restored = self._apply_output_loudness(restored, config)
         safe = apply_safety_limiter(restored, ceiling_db=config.true_peak_ceiling_db)
         return np.ascontiguousarray(safe.samples[:, start - a : end - a], dtype=np.float32)
 
@@ -402,6 +405,13 @@ class ProcessingPipeline:
 
         self._ai_cache.put(ai_key, processed, copy=False)
         return processed
+
+    @staticmethod
+    def _apply_output_loudness(buffer: AudioBuffer, config: PipelineConfig) -> AudioBuffer:
+        p = config.advanced_params
+        if not bool(p.get("loudnorm_enabled", False)):
+            return buffer
+        return normalize_loudness(buffer, target_lufs=float(p.get("loudnorm_target", -16.0)))
 
     @staticmethod
     def _run_dsp_stage(voice: AudioBuffer, config: PipelineConfig) -> AudioBuffer:

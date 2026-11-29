@@ -66,3 +66,4 @@ presets/custom/*
 bin/
 ffmpeg.exe
 ffprobe.exe
+.DS_Store

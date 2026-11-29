@@ -132,6 +132,32 @@
       "runtime_requirement": "voicefixer (recomendado en runner aislado por requisitos antiguos de librosa/torchlibrosa)."
     },
     {
+      "model_id": "studio_enhance",
+      "display_name": "Studio Enhance (Resemble Enhance)",
+      "required_sample_rate": 44100,
+      "license_code": "MIT",
+      "license_weights": "MIT (ResembleAI/resemble-enhance)",
+      "attribution_required": false,
+      "source_url": "https://huggingface.co/ResembleAI/resemble-enhance",
+      "download_supported": true,
+      "archive_type": "none",
+      "files": [
+        {
+          "filename": "mp_rank_00_model_states.pt",
+          "url": "https://huggingface.co/ResembleAI/resemble-enhance/resolve/4e3510ce4a8391159f665903544c5150bee7b2cb/enhancer_stage2/ds/G/default/mp_rank_00_model_states.pt",
+          "sha256": "f9d035f318de3e6d919bc70cf7ad7d32b4fe92ec5cbe0b30029a27f5db07d9d6",
+          "approx_size_mb": 713
+        },
+        {
+          "filename": "hparams.yaml",
+          "url": "https://huggingface.co/ResembleAI/resemble-enhance/resolve/4e3510ce4a8391159f665903544c5150bee7b2cb/enhancer_stage2/hparams.yaml",
+          "sha256": "80c3f15bc5a5b2cacf2c698699a0f6599d62911c0d53e1d6dee895c0d7cbaeac",
+          "approx_size_mb": 1
+        }
+      ],
+      "runtime_requirement": "Runtime aislado enhance-python (requirements-enhance-runtime.txt) y MossFormerGAN_SE_16K instalado."
+    },
+    {
       "model_id": "gtcrn",
       "display_name": "GTCRN",
       "required_sample_rate": 16000,

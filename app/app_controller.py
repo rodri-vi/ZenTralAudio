@@ -47,6 +47,9 @@ logger = logging.getLogger("zentralaudio.controller")
 PLAYBACK_LATENCY_S = 0.1
 PLAYBACK_BLOCKSIZE = 1024
 CROSSFADE_FRAMES = 512
+# Modo de mejora tipo Adobe Podcast y su preset recomendado.
+ENHANCE_MODEL_ID = "studio_enhance"
+ENHANCE_PRESET_ID = "podcast_enhance"
 # Previsualización progresiva: solo en audios largos, con ventanas de 20 s.
 PROGRESSIVE_MIN_SECONDS = 60
 PROGRESSIVE_WINDOW_SECONDS = 20
@@ -75,6 +78,8 @@ def build_dsp_parameter_schema() -> list[UIParamDefinition]:
         UIParamDefinition("vocal_saturation", "Saturación armónica suave", "Tratamiento vocal", "float", 0.0, 0.0, 1.0, 0.05, 2, "", "Añade calidez analógica controlada."),
         UIParamDefinition("dereverb_amount", "Reducción de reverberación DSP", "Tratamiento espacial", "float", 0.0, 0.0, 1.0, 0.05, 2, "", "Reduce cola reverberante leve mediante envolvente."),
         UIParamDefinition("stereo_width", "Anchura estéreo", "Tratamiento espacial", "float", 1.0, 0.0, 2.0, 0.05, 2, "", "0 = mono, 1 = original, >1 = más amplio."),
+        UIParamDefinition("loudnorm_enabled", "Normalizar sonoridad (LUFS)", "Salida", "bool", False, tooltip="Ajusta el volumen final a una sonoridad integrada fija (ITU-R BS.1770)."),
+        UIParamDefinition("loudnorm_target", "Sonoridad objetivo", "Salida", "float", -16.0, -24.0, -12.0, 1.0, 0, "LUFS", "−16 LUFS: estándar de podcast. −14: más fuerte (streaming). −23: broadcast (EBU R128)."),
     ]
 
 
@@ -148,7 +153,7 @@ class AppController(QObject):
         self._source_path: Path | None = None
         self._source_meta: dict[str, Any] = {}
         self._selected_model_id: str = config_manager.settings.last_selected_model
-        self._selected_preset_id: str = "studio_voice"
+        self._selected_preset_id: str = self._preset_for_model(self._selected_model_id, "studio_voice")
         self._intensity: int = 75
         self._advanced_values: dict[str, Any] = {p.key: p.default for p in build_dsp_parameter_schema()}
         self._env_enabled: bool = False
@@ -745,6 +750,18 @@ class AppController(QObject):
             return
         raise last_error if last_error is not None else RuntimeError("Sin salida de audio")
 
+    def toggle_play_pause(self) -> None:
+        """Barra espaciadora: pausa si está sonando y reproduce si no."""
+        with self._pb_lock:
+            playing = self._playback.playing
+            loaded = self._playback.samples_original is not None
+        if not loaded:
+            return
+        if playing:
+            self.pause()
+        else:
+            self.play()
+
     def pause(self) -> None:
         with self._pb_lock:
             self._playback.playing = False
@@ -941,8 +958,22 @@ class AppController(QObject):
         self.config_manager.settings.last_selected_model = model_id
         self.config_manager.save()
         self._refresh_advanced_schema()
+        preset_id = self._preset_for_model(model_id, self._selected_preset_id)
+        if preset_id != self._selected_preset_id:
+            self._selected_preset_id = preset_id
+            self.restoration_tab.set_presets_list(self.preset_manager.list_all(), preset_id)
         self._apply_preset_resolution(self._selected_preset_id, trigger_render=False)
         self._schedule_preview_render()
+
+    @staticmethod
+    def _preset_for_model(model_id: str, current: str) -> str:
+        """Studio Enhance va con su preset: los demás añaden DSP que degrada la voz
+        reconstruida (medido con DNSMOS). Al salir de él se vuelve a Studio Voice."""
+        if model_id == ENHANCE_MODEL_ID:
+            return ENHANCE_PRESET_ID
+        if current == ENHANCE_PRESET_ID:
+            return "studio_voice"
+        return current
 
     def _on_preset_selected(self, preset_id: str) -> None:
         self._selected_preset_id = preset_id

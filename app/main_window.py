@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -117,6 +117,13 @@ class MainWindow(QMainWindow):
         self._resources_btn.clicked.connect(self.controller.open_resource_manager)
         self._settings_btn.clicked.connect(self.controller.open_settings)
         self._export_btn.clicked.connect(self.controller.open_export_dialog)
+
+        # Barra espaciadora = Play/Pausa en toda la ventana, como en un DAW. Los
+        # campos de texto siguen recibiendo el espacio (Qt les da prioridad), y
+        # los botones con foco no se "pulsan" por accidente.
+        self._play_pause_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
+        self._play_pause_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._play_pause_shortcut.activated.connect(self.controller.toggle_play_pause)
 
     @staticmethod
     def _detect_compute_badge() -> str:
