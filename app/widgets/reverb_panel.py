@@ -34,25 +34,25 @@ ENVIRONMENT_DESCRIPTIONS: dict[str, str] = {
 Spec = tuple[str, str, int, int, int, str, float, str]
 
 MAIN_SPECS: list[Spec] = [
-    ("reverb_mix", "MEZCLA", 0, 100, 28, "%", 1.0, "Cantidad global de reverberación aplicada a la voz."),
-    ("predelay_ms", "PREDELAY", 0, 120, 14, "ms", 1.0, "Retardo antes de las primeras reflexiones."),
+    ("reverb_mix", "MIX", 0, 100, 28, "%", 1.0, "Mezcla seco/húmedo: cantidad de reverberación aplicada a la voz."),
+    ("predelay_ms", "PRE-DELAY", 0, 120, 14, "ms", 1.0, "Retardo antes de las primeras reflexiones."),
 ]
 DECAY_SPEC: Spec = ("decay_s", "DECAY", 10, 800, 120, "s", 0.01, "Tiempo de caída (RT60) de la cola reverberante.")
 SECTIONS: list[tuple[str, str, list[Spec]]] = [
-    ("ESPACIO", Palette.ACCENT_PRIMARY, [
-        ("room_size", "Tamaño", 5, 100, 45, "%", 1.0, "Escala las reflexiones tempranas y la amplitud espacial."),
-        ("damping", "Absorción", 0, 100, 45, "%", 1.0, "Atenuación de agudos en la cola reverberante."),
+    ("ROOM", Palette.ACCENT_PRIMARY, [
+        ("room_size", "Size", 5, 100, 45, "%", 1.0, "Escala las reflexiones tempranas y la amplitud espacial."),
+        ("damping", "HF Damping", 0, 100, 45, "%", 1.0, "Absorción de agudos en la cola reverberante."),
     ]),
-    ("NIVELES", Palette.WARNING, [
-        ("direct_level", "Directo", 0, 150, 100, "%", 1.0, "Nivel de la voz seca frente a la sala."),
-        ("reflected_level", "Reflejado", 0, 150, 40, "%", 1.0, "Nivel de las reflexiones y la cola difusa."),
+    ("DRY / WET", Palette.WARNING, [
+        ("direct_level", "Dry", 0, 150, 100, "%", 1.0, "Nivel de la voz seca frente a la sala."),
+        ("reflected_level", "Wet", 0, 150, 40, "%", 1.0, "Nivel de las reflexiones y la cola difusa."),
     ]),
-    ("IMAGEN", Palette.ACCENT_SECONDARY, [
-        ("stereo_width", "Anchura", 0, 150, 100, "%", 1.0, "Amplitud de la imagen estéreo resultante."),
-        ("pan", "Panorámica", -100, 100, 0, "%", 1.0, "Izquierda (-100) / centro (0) / derecha (+100)."),
+    ("STEREO", Palette.ACCENT_SECONDARY, [
+        ("stereo_width", "Width", 0, 150, 100, "%", 1.0, "Amplitud de la imagen estéreo resultante."),
+        ("pan", "Pan", -100, 100, 0, "%", 1.0, "Izquierda (-100) / centro (0) / derecha (+100)."),
     ]),
-    ("DISTANCIA", DEEP_COPPER, [
-        ("apparent_distance", "Lejanía", 0, 100, 20, "%", 1.0,
+    ("DISTANCE", DEEP_COPPER, [
+        ("apparent_distance", "Distance", 0, 100, 20, "%", 1.0,
          "Simula alejamiento con el balance directo/reflejado y la absorción del aire."),
     ]),
 ]

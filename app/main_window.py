@@ -97,7 +97,11 @@ class MainWindow(QMainWindow):
         self.tabs.setObjectName("MainTabs")
         self.restoration_tab = RestorationTab()
         self.environment_tab = EnvironmentTab()
+        from app.dynamics_tab import DynamicsTab
+
+        self.dynamics_tab = DynamicsTab()
         self.tabs.addTab(self.restoration_tab, "RESTAURACIÓN IA")
+        self.tabs.addTab(self.dynamics_tab, "DINÁMICA Y EQ")
         self.tabs.addTab(self.environment_tab, "AMBIENTES ACÚSTICOS")
         from app.zen_script_tab import ZenScriptTab
 
@@ -127,6 +131,7 @@ class MainWindow(QMainWindow):
         self._export_btn.clicked.connect(self.controller.open_export_dialog)
 
         self.controller.attach_zen_script(self.zen_script_tab)
+        self.controller.attach_dynamics(self.dynamics_tab)
 
         from app.magic_folder import MagicFolderController
 

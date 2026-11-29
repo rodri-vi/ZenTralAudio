@@ -641,6 +641,28 @@ class AppController(QObject):
 
     # ------------------------------------------------------------------ edición por texto
 
+    def attach_dynamics(self, tab: Any) -> None:
+        """Pestaña DINÁMICA Y EQ: recupera los últimos ajustes y re-renderiza al cambiarlos."""
+        from engine.dsp.channel_strip import normalized
+
+        self.dynamics_tab = tab
+        self._strip = normalized(self.config_manager.settings.channel_strip)
+        tab.set_values(self._strip)
+        self._strip_save_timer = QTimer(self)
+        self._strip_save_timer.setSingleShot(True)
+        self._strip_save_timer.setInterval(800)
+        self._strip_save_timer.timeout.connect(self._save_strip)
+        tab.strip_changed.connect(self._on_strip_changed)
+
+    def _on_strip_changed(self, values: dict[str, Any]) -> None:
+        self._strip = dict(values)
+        self._strip_save_timer.start()
+        self._request_debounced_preview_render()
+
+    def _save_strip(self) -> None:
+        self.config_manager.settings.channel_strip = dict(self._strip)
+        self.config_manager.save()
+
     def attach_zen_script(self, tab: Any) -> None:
         from app.zen_script_controller import ZenScriptController
 
@@ -773,6 +795,7 @@ class AppController(QObject):
                 "true_peak_ceiling_db": -1.0,
                 "loudness_match_preview": self._playback.loudness_match,
             },
+            "strip": dict(getattr(self, "_strip", {}) or {}),
         }
 
     def play(self) -> None:
