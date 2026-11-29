@@ -8,7 +8,12 @@ import numpy as np
 from scipy.signal import butter, lfilter, sosfilt
 
 from engine.audio_types import AudioBuffer
-from engine.dsp.equalizer import ZERO_PHASE_GAIN_FACTOR, _highshelf_sos, _peaking_sos, apply_sos_safe
+from engine.dsp.equalizer import (
+    ZERO_PHASE_GAIN_FACTOR,
+    _highshelf_sos,
+    _peaking_sos,
+    apply_sos_safe,
+)
 
 
 def apply_vocal_treatment(
