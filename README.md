@@ -23,6 +23,17 @@
    - Transporte completo (`Play`, `Pause`, `Stop`, barra de tiempo, `Loop`, fragmento, medidor RMS/pico).
    - Comparación instantánea **PROCESADO ON / OFF** (Original vs Procesado) con *crossfade* suave y compensación opcional de sonoridad, además de comparación **A / B**.
    - **Paridad garantizada**: previsualización y exportación (`WAV`, `FLAC`, `MP3`) utilizan exactamente la misma instancia `ProcessingPipeline` y configuración serializable.
+   - **Entrega profesional**: medidor de sonoridad conforme a ITU-R BS.1770-4 (verificado con los casos de EBU Tech 3341), limitador de **pico real** (−1 dBTP, interpolación entre muestras, sin escalones de ganancia), *dither* TPDF al exportar a 16 bits y **sonoridad de entrega** al exportar: podcast −16 LUFS, streaming −14 LUFS o EBU R128 −23 LUFS. El reproductor muestra en todo momento los LUFS integrados y el pico real del resultado.
+
+4. **Menús y atajos (macOS nativo)**: Archivo, Reproducción, Ver y Ayuda en la barra del sistema, *Abrir reciente*, y soltar un audio en cualquier parte de la ventana para abrirlo.
+
+   | Acción | Atajo |
+   | :--- | :--- |
+   | Abrir / Exportar / Ajustes | ⌘O / ⌘E / ⌘, |
+   | Reproducir o pausar · Detener · Ir al inicio | Espacio · ⌘. · Inicio |
+   | Bucle · Procesado ON/OFF · Escuchar A/B | L · B · ⇧B |
+   | Pestañas | ⌘1 … ⌘4 |
+   | Lista de atajos | ⌘/ |
 
 ---
 
