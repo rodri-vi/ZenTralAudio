@@ -42,6 +42,8 @@ class AppSettings:
     magic_output_dir: str | None = None
     magic_mode: str = "auto"  # auto (recomendación por archivo) | current (ajustes actuales)
     magic_format: str = "wav"
+    # Pestaña DINÁMICA Y EQ: últimos ajustes de la tira de canal de la voz.
+    channel_strip: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> None:
         """Valida invariantes de configuración antes de usar o persistir."""

@@ -30,6 +30,16 @@ class PipelineConfig:
     true_peak_ceiling_db: float = -1.0
     loudness_match_preview: bool = True
 
+    # Tira de canal de la voz (pestaña DINÁMICA Y EQ); vacía = desactivada.
+    strip: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def strip_enabled(self) -> bool:
+        return bool(self.strip.get("enabled", False))
+
+    def strip_token(self) -> str:
+        return hashlib.sha256(json.dumps(self.strip, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
     def validate(self) -> None:
         """Valida los límites reales de los parámetros antes de ejecutar audio."""
         self.intensity = int(
@@ -80,6 +90,7 @@ class PipelineConfig:
             ambience_layers=[dict(layer) for layer in (env.get("layers") or [])],
             true_peak_ceiling_db=float(safety.get("true_peak_ceiling_db", -1.0)),
             loudness_match_preview=bool(safety.get("loudness_match_preview", True)),
+            strip=dict(state.get("strip") or {}),
         )
         cfg.validate()
         return cfg

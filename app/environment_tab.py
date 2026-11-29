@@ -141,9 +141,9 @@ class EnvironmentTab(QWidget):
 
         mixer_body = QHBoxLayout()
         mixer_body.setSpacing(12)
-        master_section = KnobSection("AMBIENTE", Palette.ACCENT_PRIMARY)
+        master_section = KnobSection("AMBIENCE", Palette.ACCENT_PRIMARY)
         self._master_vol_control = KnobControl(
-            "Volumen", minimum=0, maximum=150, value=60, formatter=lambda v: f"{v} %",
+            "Level", minimum=0, maximum=150, value=60, formatter=lambda v: f"{v} %",
             accent=Palette.ACCENT_PRIMARY, diameter=64,
             tooltip="Volumen general de todas las capas de ambiente.",
         )
@@ -238,7 +238,7 @@ class EnvironmentTab(QWidget):
                     "Las perillas de mezcla, niveles, imagen y distancia siguen activas.")
         elif self._ir_name:
             room = (f"Primeras reflexiones de una sala real medida ({self._ir_name}) "
-                    "+ cola ajustable con DECAY, Tamaño y Absorción.")
+                    "+ cola ajustable con Decay, Size y HF Damping.")
         else:
             room = "Sala simulada por el motor: todas las perillas modelan el espacio."
         self.reverb_panel.set_description(env_name, env_id, room)

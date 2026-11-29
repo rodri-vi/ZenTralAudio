@@ -21,6 +21,7 @@ from engine.audio_io import load_audio
 from engine.audio_mixer import dry_wet_mix, mix_ambience_layers
 from engine.audio_resampler import resample_audio
 from engine.audio_types import AudioBuffer
+from engine.dsp.channel_strip import apply_channel_strip
 from engine.dsp.dynamics import apply_compressor, apply_noise_gate
 from engine.dsp.equalizer import apply_equalizer
 from engine.dsp.loudness import normalize_loudness
@@ -196,7 +197,7 @@ class ProcessingPipeline:
             progress_cb(0.05, "Preparando señal...")
 
         # Atajo técnico: si intensidad=0 y ambiente desactivado, devolver señal original segura
-        if config.intensity == 0 and not config.environment_enabled:
+        if config.intensity == 0 and not config.environment_enabled and not config.strip_enabled:
             out = apply_safety_limiter(source, ceiling_db=config.true_peak_ceiling_db)
             self._full_cache.put(full_key, out)
             return out
@@ -249,6 +250,14 @@ class ProcessingPipeline:
         matched = self._apply_voice_match(restored_voice, config, voice_token)
         if matched is not restored_voice:
             restored_voice, voice_token = matched
+            voice_components = [(restored_voice, voice_token, 1.0)]
+
+        # Etapa 3c: tira de canal de la voz (EQ, puerta, expansor, compresor, limitador).
+        if config.strip_enabled:
+            if progress_cb:
+                progress_cb(0.75, "Aplicando dinámica y ecualización...")
+            restored_voice = apply_channel_strip(restored_voice, config.strip)
+            voice_token = f"{voice_token}:strip:{config.strip_token()}"
             voice_components = [(restored_voice, voice_token, 1.0)]
 
         # Etapa 4: Simulación acústica y mezcla de capas ambientales
@@ -311,7 +320,10 @@ class ProcessingPipeline:
         src_fp = fingerprint_audio(source)
         if self._full_cache.get(config.full_cache_key(src_fp), copy=False) is not None:
             return None
-        if self._voice_cache.get(config.voice_stage_cache_key(src_fp), copy=False) is not None:
+        if (self._voice_cache.get(config.voice_stage_cache_key(src_fp), copy=False) is not None
+                and not (config.strip_enabled and config.environment_enabled)):
+            # Con la voz ya calculada el render completo es rápido, salvo si la tira de canal
+            # cambia la voz que entra en la sala (obliga a recalcular la convolución).
             return None
 
         ai_full: AudioBuffer | None = None
@@ -340,6 +352,8 @@ class ProcessingPipeline:
         matched = self._apply_voice_match(restored, config, None, cacheable=False)
         if matched is not restored:
             restored = matched[0]
+        if config.strip_enabled:
+            restored = apply_channel_strip(restored, config.strip)
         if cancel_token:
             cancel_token.raise_if_cancelled()
         if config.environment_enabled:
