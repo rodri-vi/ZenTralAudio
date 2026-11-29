@@ -105,6 +105,10 @@ def run_environment_report(paths: AppPaths) -> int:
         report["quality_score"] = round(score.overall, 2) if score else "no disponible"
         report["diagnostics"] = analyze_recording(probe).recommendation.model_id
         report["transcription"] = availability(paths)[1]
+        from models.aligner import LANGUAGES as ALIGN_LANGS
+        from models.aligner import availability as aligner_availability
+
+        report["alignment"] = {lang: aligner_availability(paths, lang)[0] for lang in ALIGN_LANGS}
     except Exception as exc:
         failures.append(f"funciones de análisis: {exc}")
 

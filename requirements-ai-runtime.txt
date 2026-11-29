@@ -11,3 +11,6 @@ torchaudio==2.5.1
 torchvision==0.20.1
 clearvoice==0.1.2
 voicefixer==0.1.3
+# Alineación fonética de Zen Script (wav2vec2 CTC)
+transformers==4.46.3
+safetensors>=0.4

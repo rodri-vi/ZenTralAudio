@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from core.paths import AppPaths
 from core.platform_utils import open_in_file_manager
+from models.public_names import scrub
 
 
 class ModelManagerDialog(QDialog):
@@ -116,7 +117,7 @@ class ModelManagerDialog(QDialog):
 
     def set_download_progress(self, busy: bool, message: str, fraction: float = 0.0) -> None:
         self._busy = busy
-        self._status_lbl.setText(message)
+        self._status_lbl.setText(scrub(message))
         self._progress.setVisible(busy)
         self._cancel_dl_btn.setVisible(busy)
         if busy:

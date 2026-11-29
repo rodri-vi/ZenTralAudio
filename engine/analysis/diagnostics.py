@@ -244,7 +244,7 @@ def analyze_recording(buffer: AudioBuffer, *, codec_name: str = "", quality=None
     metrics["clipping_events"] = float(clips)
     if clips >= 10:
         findings.append(Finding("clipping", "Voz saturada",
-            f"{clips} tramos llegan al techo digital (distorsión). VoiceFixer está entrenado para repararla.", "problem"))
+            f"{clips} tramos llegan al techo digital (distorsión). El Modelo 5 está entrenado para repararla.", "problem"))
     elif clips > 0:
         findings.append(Finding("clipping", "Algún pico saturado", f"{clips} tramo(s) recortados.", "warning"))
 
@@ -298,7 +298,7 @@ def recommend(metrics: dict[str, float], findings: list[Finding]) -> Recommendat
     reasons: list[str] = []
     if keys.get("clipping") == "problem":
         return Recommendation("voicefixer", "maximum_recovery",
-            ["La saturación solo se repara regenerando la voz; VoiceFixer está entrenado para ello."])
+            ["La saturación solo se repara regenerando la voz; el Modelo 5 está entrenado para ello."])
     if keys.get("bandwidth") in ("problem", "warning") or keys.get("codec"):
         reasons.append("Falta ancho de banda o hay compresión: hay que reconstruir la voz, no filtrarla.")
         if keys.get("noise") == "problem" or keys.get("reverb") == "problem":
@@ -306,10 +306,10 @@ def recommend(metrics: dict[str, float], findings: list[Finding]) -> Recommendat
         return Recommendation("studio_enhance", "podcast_enhance", reasons)
     if keys.get("reverb") == "problem":
         return Recommendation("mossformer2_se_48k", "echo_removal",
-            ["La reverberación es el problema principal: MossFormer2 la reduce manteniendo 48 kHz."])
+            ["La reverberación es el problema principal: el Modelo 2 la reduce manteniendo 48 kHz."])
     if keys.get("noise") == "problem":
         return Recommendation("deepfilternet3", "heavy_noise",
-            ["Banda completa con mucho ruido: DeepFilterNet3 lo elimina rápido sin perder agudos."])
+            ["Banda completa con mucho ruido: el Modelo 1 lo elimina rápido sin perder agudos."])
     if keys.get("noise") == "warning":
         return Recommendation("deepfilternet3", "noise_removal",
             ["Ruido moderado: limpieza rápida conservando la voz original."])

@@ -26,6 +26,27 @@
 
 ---
 
+## Modelos de IA: «Modelo 1, 2, 3…»
+
+En la interfaz los modelos aparecen numerados («Modelo 1», «Modelo 2»…), sin sus nombres
+originales. Esta es la equivalencia (la numeración es fija; está definida en
+`models/public_names.py`). Los identificadores internos (`model_id`), las carpetas de
+`models_data/` y los registros técnicos conservan los nombres reales.
+
+| En la app | Modelo real | Qué hace | Origen | Licencia (código / pesos) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Modelo 1** | DeepFilterNet3 (`deepfilternet3`) | Reducción de ruido en tiempo real a 48 kHz; muy rápido en CPU. | [Rikorose/DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) | MIT / Apache-2.0 |
+| **Modelo 2** | MossFormer2_SE_48K (`mossformer2_se_48k`) | Separación de voz de alta calidad a 48 kHz; reduce ruido y reverberación. | [alibabasglab/MossFormer2_SE_48K](https://huggingface.co/alibabasglab/MossFormer2_SE_48K) (ClearerVoice-Studio) | Apache-2.0 / Apache-2.0 |
+| **Modelo 3** | MossFormerGAN_SE_16K (`mossformergan_se_16k`) | Limpieza agresiva a 16 kHz para voz muy ruidosa (techo de 8 kHz). | [alibabasglab/MossFormerGAN_SE_16K](https://huggingface.co/alibabasglab/MossFormerGAN_SE_16K) (ClearerVoice-Studio) | Apache-2.0 / Apache-2.0 |
+| **Modelo 4** | FRCRN_SE_16K (`frcrn_se_16k`) | Reducción de ruido a 16 kHz para voz telefónica o de banda estrecha. | [alibabasglab/FRCRN_SE_16K](https://huggingface.co/alibabasglab/FRCRN_SE_16K) (ClearerVoice-Studio) | Apache-2.0 / Apache-2.0 |
+| **Modelo 5** | VoiceFixer (`voicefixer`) | Restauración general por resíntesis (vocoder 44,1 kHz): ruido, saturación, poco ancho de banda. | [haoheliu/voicefixer](https://github.com/haoheliu/voicefixer), pesos en Zenodo 5600188 | MIT / **CC-BY-4.0** — atribución: Haohe Liu et al. |
+| **Modelo 6** | Studio Enhance (`studio_enhance`) = MossFormerGAN_SE_16K + Resemble Enhance | Mejora «de estudio»: limpia y reconstruye la voz a 44,1 kHz. | [ResembleAI/resemble-enhance](https://huggingface.co/ResembleAI/resemble-enhance) + Modelo 3 | Apache-2.0 / MIT |
+| **Modelo 7** | GTCRN (`gtcrn`) | Reservado: no disponible hasta verificar pesos y hashes. | [Xiaobin-Rong/gtcrn](https://github.com/Xiaobin-Rong/gtcrn) | MIT |
+
+Otros modelos de apoyo (tampoco se nombran en la interfaz): la **nota de calidad** usa
+DNSMOS P.835 (Microsoft, MIT) y la **transcripción** usa Whisper small mediante
+faster-whisper (MIT).
+
 ## Estado real y verificación de modelos IA
 
 ZenTralAudio **no simula operaciones de IA** ni inventa pesos o parámetros:
@@ -115,7 +136,7 @@ firma ad-hoc), la prueba fuera del entorno de desarrollo y la copia a `~/Applica
 - Los modelos del runtime IA se ejecutan en un worker persistente que mantiene el modelo
   cargado y procesa por segmentos para acotar la memoria (pico ~3 GB).
 
-### Studio Enhance (estilo Adobe Podcast)
+### Studio Enhance (Modelo 6)
 
 ```bash
 scripts/setup_macos.sh --with-enhance
@@ -136,6 +157,32 @@ Medido con DNSMOS (Microsoft, 1–5) sobre una grabación real de 34 s:
 
 Es lento en CPU (≈5× la duración del audio en un M1; la GPU de Apple no admite una de sus
 operaciones) y usa ~3,5 GB de RAM: está pensado para el resultado final.
+
+### Zen Script (edición de voz desde el texto)
+
+Pestaña **ZEN SCRIPT**: transcribe la grabación, ajusta cada palabra a la señal (y con alineación
+fonética, si está instalada) y permite editar el audio desde el texto de forma no destructiva:
+eliminar, recuperar, mover, duplicar, dividir, unir, ajustar pausas, quitar muletillas, acortar
+silencios y corregir la transcripción sin tocar el audio. Cada unión se construye con audio real
+(cola de sala y respiración), tono de sala de la propia grabación, fundidos adaptativos y nivelación
+por frase, y se revisa automáticamente (saltos de nivel, clics, cortes dentro de habla continua).
+Modos **Preciso / Natural / Profesional**. El proyecto se guarda solo y se recupera al reabrir el archivo.
+
+**Voice Profile / Voice Patch.** Perfiles de voz creados solo con autorización expresa (queda
+registrada) para corregir lo que se dijo mal de tres maneras: regrabando con el micrófono,
+reutilizando la misma palabra dicha en otro momento o generándola con el perfil (castellano e inglés;
+en catalán no hay generación). Lo generado se crea dentro de su frase, se recorta con la alineación,
+se iguala en nivel, timbre, sala y ruido, lleva marca de agua inaudible y queda marcado como sintético.
+
+| Componente | Modelo | Licencia | Instalación |
+| :--- | :--- | :--- | :--- |
+| Transcripción | Whisper small (faster-whisper) | MIT | `setup_macos.sh --with-transcription` |
+| Alineación fonética | wav2vec2 XLS-R es / en / ca | Apache-2.0 | incluida en `--with-transcription` |
+| Generación de voz | Chatterbox Multilingual (Resemble AI) | MIT | `setup_macos.sh --with-voice-patch` |
+
+Rendimiento medido en un MacBook Pro M1 de 8 GB: análisis de 32 min en 2,2 s; render con 101 cortes
+en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB); generación ~9× tiempo real en CPU (una
+corrección corta tarda ~20–60 s, pico ~3,6 GB). Diseño y decisiones: `docs/zen_script/`.
 
 ### Herramientas
 

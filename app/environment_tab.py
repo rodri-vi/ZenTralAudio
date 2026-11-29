@@ -6,16 +6,15 @@ from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractSlider,
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
     QScrollArea,
-    QSlider,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -23,6 +22,8 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.ambience_layer_widget import AmbienceLayerWidget
+from app.widgets.knob import KnobControl
+from app.widgets.reverb_panel import KnobSection, ReverbPanel
 
 BUILTIN_ENVIRONMENT_NAMES: list[tuple[str, str]] = [
     ("estudio", "Estudio de grabación"),
@@ -61,7 +62,7 @@ class EnvironmentTab(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._layer_widgets: dict[str, AmbienceLayerWidget] = {}
-        self._acoustic_sliders: dict[str, tuple[QSlider, QLabel, str, float]] = {}
+        self._acoustic_sliders: dict[str, tuple[QAbstractSlider, QLabel, str, float]] = {}
         self._syncing = False
 
         root = QVBoxLayout(self)
@@ -82,6 +83,7 @@ class EnvironmentTab(QWidget):
         self._env_combo.currentIndexChanged.connect(
             lambda: self.environment_selected.emit(str(self._env_combo.currentData()))
         )
+        self._env_combo.currentIndexChanged.connect(lambda: self._refresh_description())
 
         self._resources_btn = QPushButton("Gestor de recursos ambientales...")
         self._resources_btn.setToolTip("Descargar bajo consentimiento o gestionar archivos de ambiente e IRs.")
@@ -97,100 +99,66 @@ class EnvironmentTab(QWidget):
         self._workspace_splitter.setObjectName("EnvironmentWorkspaceSplitter")
         self._workspace_splitter.setHandleWidth(8)
         self._workspace_splitter.setStyleSheet(
-            f"QSplitter::handle {{ background: {Palette.BORDER}; }} "
+            "QSplitter::handle { background: transparent; } "
             f"QSplitter::handle:hover {{ background: {Palette.ACCENT_PRIMARY}; }}"
         )
         self._workspace_splitter.setChildrenCollapsible(False)
         self._workspace_splitter.addWidget(top_group)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter = QSplitter(Qt.Orientation.Vertical)
         self._panels_splitter = splitter
         splitter.setObjectName("AcousticMixerSplitter")
         splitter.setHandleWidth(8)
         splitter.setStyleSheet(
-            f"QSplitter::handle {{ background: {Palette.BORDER}; }} "
+            f"QSplitter::handle {{ background: transparent; }} "
             f"QSplitter::handle:hover {{ background: {Palette.ACCENT_PRIMARY}; }}"
         )
         splitter.setChildrenCollapsible(False)
 
-        acoustics_group = QGroupBox("Simulación Acústica (Convolución IR / Algorítmica)")
-        ac_layout = QVBoxLayout(acoustics_group)
-        ac_layout.setSpacing(8)
-
-        ir_row = QHBoxLayout()
-        self._ir_status_lbl = QLabel("Modo: Algorítmico paramétrico (sin IR cargada)")
-        self._ir_status_lbl.setStyleSheet(f"color: {Palette.ACCENT_SECONDARY}; font-size: 12px;")
+        # Panel de sala con perillas (estilo reverb de estudio)
+        self.reverb_panel = ReverbPanel(self._on_knob_changed)
+        self._ir_status_lbl = QLabel("")
+        self._ir_status_lbl.setObjectName("SecondaryText")
         self._load_ir_btn = QPushButton("Cargar IR local...")
         self._load_ir_btn.setToolTip("Cargar una respuesta impulsional WAV/FLAC real para convolución.")
         self._load_ir_btn.clicked.connect(self._browse_ir_file)
-        self._clear_ir_btn = QPushButton("Usar algorítmica")
+        self._clear_ir_btn = QPushButton("Quitar IR local")
         self._clear_ir_btn.setEnabled(False)
         self._clear_ir_btn.clicked.connect(self.clear_ir_requested.emit)
-
-        ir_row.addWidget(self._ir_status_lbl, stretch=1)
-        ir_row.addWidget(self._load_ir_btn)
-        ir_row.addWidget(self._clear_ir_btn)
-        ac_layout.addLayout(ir_row)
-
-        grid = QGridLayout()
-        grid.setColumnStretch(1, 1)
-        acoustic_specs = [
-            ("room_size", "Tamaño aparente del espacio", 5, 100, 45, "%", 1.0, "Escala las reflexiones tempranas y la amplitud espacial."),
-            ("reverb_mix", "Intensidad de reverberación", 0, 100, 28, "%", 1.0, "Cantidad global de reverberación aplicada a la voz."),
-            ("decay_s", "Tiempo de decay", 10, 800, 120, "s", 0.01, "Tiempo de caída RT60 aproximado de la cola reverberante."),
-            ("predelay_ms", "Predelay", 0, 120, 14, "ms", 1.0, "Retardo inicial antes de las primeras reflexiones del recinto."),
-            ("damping", "Damping (absorción aguda)", 0, 100, 45, "%", 1.0, "Atenuación de frecuencias altas en la cola reverberante."),
-            ("direct_level", "Nivel sonido directo", 0, 150, 100, "%", 1.0, "Nivel de la voz seca frente a la sala."),
-            ("reflected_level", "Nivel sonido reflejado", 0, 150, 40, "%", 1.0, "Nivel de las reflexiones tempranas y cola difusa."),
-            ("stereo_width", "Anchura estéreo", 0, 150, 100, "%", 1.0, "Amplitud de la imagen estéreo resultante."),
-            ("apparent_distance", "Distancia aparente de la voz", 0, 100, 20, "%", 1.0, "Simula alejamiento mediante balance directo/reflejado y absorción aérea."),
-            ("pan", "Panorámica de la voz", -100, 100, 0, "%", 1.0, "Posición izquierda (-100) / centro (0) / derecha (+100)."),
-        ]
-
-        for row, (key, label, min_i, max_i, def_i, unit, scale, tip) in enumerate(acoustic_specs):
-            lbl = QLabel(label)
-            lbl.setToolTip(tip)
-            slider = QSlider(Qt.Orientation.Horizontal)
-            slider.setRange(min_i, max_i)
-            slider.setValue(def_i)
-            slider.setToolTip(tip)
-            val_lbl = QLabel(self._format_acoustic_value(def_i, scale, unit))
-            val_lbl.setFixedWidth(64)
-            val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
-            slider.valueChanged.connect(
-                lambda iv, k=key, vl=val_lbl, sc=scale, u=unit: self._on_acoustic_slider(k, iv, vl, sc, u)
-            )
-            grid.addWidget(lbl, row, 0)
-            grid.addWidget(slider, row, 1)
-            grid.addWidget(val_lbl, row, 2)
-            self._acoustic_sliders[key] = (slider, val_lbl, unit, scale)
-
-        ac_layout.addLayout(grid)
-        ac_layout.addStretch(1)
-        splitter.addWidget(acoustics_group)
+        self.reverb_panel.header.addWidget(self._ir_status_lbl)
+        self.reverb_panel.header.addSpacing(8)
+        self.reverb_panel.header.addWidget(self._load_ir_btn)
+        self.reverb_panel.header.addWidget(self._clear_ir_btn)
+        for key, (control, unit, scale) in self.reverb_panel.controls.items():
+            self._acoustic_sliders[key] = (control.knob, control.value_label, unit, scale)
+        self._ir_name: str | None = None
+        self._ir_builtin = False
+        splitter.addWidget(self.reverb_panel)
 
         mixer_group = QGroupBox("Mezclador de Capas Ambientales")
         mix_layout = QVBoxLayout(mixer_group)
         mix_layout.setSpacing(8)
 
-        master_row = QHBoxLayout()
-        master_row.addWidget(QLabel("Volumen general ambiente:"))
-        self._master_vol_slider = QSlider(Qt.Orientation.Horizontal)
-        self._master_vol_slider.setRange(0, 150)
-        self._master_vol_slider.setValue(60)
+        mixer_body = QHBoxLayout()
+        mixer_body.setSpacing(12)
+        master_section = KnobSection("AMBIENTE", Palette.ACCENT_PRIMARY)
+        self._master_vol_control = KnobControl(
+            "Volumen", minimum=0, maximum=150, value=60, formatter=lambda v: f"{v} %",
+            accent=Palette.ACCENT_PRIMARY, diameter=64,
+            tooltip="Volumen general de todas las capas de ambiente.",
+        )
+        self._master_vol_slider = self._master_vol_control.knob
+        self._master_vol_lbl = self._master_vol_control.value_label
         self._master_vol_slider.valueChanged.connect(self._on_master_vol_changed)
-        self._master_vol_lbl = QLabel("60 %")
-        self._master_vol_lbl.setFixedWidth(48)
-        self._add_layer_btn = QPushButton("+ Añadir capa local...")
+        self._add_layer_btn = QPushButton("+ Añadir capa...")
         self._add_layer_btn.setObjectName("SecondaryAccentButton")
         self._add_layer_btn.setToolTip("Añade una grabación ambiental local WAV/FLAC/MP3 como capa.")
         self._add_layer_btn.clicked.connect(self._browse_add_layer)
-
-        master_row.addWidget(self._master_vol_slider, stretch=1)
-        master_row.addWidget(self._master_vol_lbl)
-        master_row.addWidget(self._add_layer_btn)
-        mix_layout.addLayout(master_row)
+        master_section.grid.addWidget(self._master_vol_control, 0, 0)
+        master_section.grid.addWidget(self._add_layer_btn, 1, 0)
+        master_section.setFixedWidth(170)
+        mixer_body.addWidget(master_section)
+        mix_layout.addLayout(mixer_body, stretch=1)
 
         self._layers_scroll = QScrollArea()
         self._layers_scroll.setWidgetResizable(True)
@@ -200,11 +168,11 @@ class EnvironmentTab(QWidget):
         self._layers_layout.setSpacing(8)
         self._layers_layout.addStretch(1)
         self._layers_scroll.setWidget(self._layers_container)
-        mix_layout.addWidget(self._layers_scroll, stretch=1)
+        mixer_body.addWidget(self._layers_scroll, stretch=1)
 
         splitter.addWidget(mixer_group)
-        splitter.setSizes([480, 520])
-        splitter.setStretchFactor(0, 1)
+        splitter.setSizes([360, 340])
+        splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
 
         self._workspace_splitter.addWidget(splitter)
@@ -212,12 +180,14 @@ class EnvironmentTab(QWidget):
         self._workspace_splitter.setStretchFactor(1, 1)
         self._workspace_splitter.setSizes([100, 700])
         root.addWidget(self._workspace_splitter, stretch=1)
+        self.set_ir_status(None)
 
     def set_layers(self, layers: list[dict[str, Any]]) -> None:
         while self._layers_layout.count():
             item = self._layers_layout.takeAt(0)
             w = item.widget()
             if w is not None:
+                w.hide()  # sin esto, el widget viejo se ve a través de los paneles translúcidos
                 w.deleteLater()
         self._layer_widgets.clear()
 
@@ -246,36 +216,52 @@ class EnvironmentTab(QWidget):
             if widget is not None:
                 widget.set_solo_checked(bool(layer.get("solo", False)))
 
-    def set_ir_status(self, ir_name: str | None) -> None:
-        if ir_name:
-            self._ir_status_lbl.setText(f"Modo: Convolución IR ({ir_name})")
-            self._ir_status_lbl.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY}; font-size: 12px; font-weight: 600;")
+    def set_ir_status(self, ir_name: str | None, *, builtin: bool = False) -> None:
+        """``builtin``: IR real de serie del ambiente (no se quita; la cola sigue los controles)."""
+        self._ir_name = ir_name
+        self._ir_builtin = builtin and bool(ir_name)
+        if ir_name and not builtin:
+            self._ir_status_lbl.setText(f"IR local: {ir_name}")
+            self._ir_status_lbl.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY}; font-weight: 600;")
             self._clear_ir_btn.setEnabled(True)
         else:
-            self._ir_status_lbl.setText("Modo: Algorítmico paramétrico (sin IR cargada)")
-            self._ir_status_lbl.setStyleSheet(f"color: {Palette.ACCENT_SECONDARY}; font-size: 12px;")
+            self._ir_status_lbl.setText("Sala real de serie" if ir_name else "Sala simulada")
+            self._ir_status_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY};")
             self._clear_ir_btn.setEnabled(False)
+        self._refresh_description()
+
+    def _refresh_description(self) -> None:
+        env_id = str(self._env_combo.currentData())
+        env_name = self._env_combo.currentText()
+        if self._ir_name and not self._ir_builtin:
+            room = (f"Convolución con tu IR «{self._ir_name}», tal cual. "
+                    "Las perillas de mezcla, niveles, imagen y distancia siguen activas.")
+        elif self._ir_name:
+            room = (f"Primeras reflexiones de una sala real medida ({self._ir_name}) "
+                    "+ cola ajustable con DECAY, Tamaño y Absorción.")
+        else:
+            room = "Sala simulada por el motor: todas las perillas modelan el espacio."
+        self.reverb_panel.set_description(env_name, env_id, room)
 
     def set_acoustic_values(self, values: dict[str, float]) -> None:
         self._syncing = True
         try:
-            for key, (slider, lbl, unit, scale) in self._acoustic_sliders.items():
+            for key, (slider, _lbl, _unit, scale) in self._acoustic_sliders.items():
                 if key not in values:
                     continue
                 iv = int(round(float(values[key]) / scale))
                 iv = max(slider.minimum(), min(slider.maximum(), iv))
                 slider.setValue(iv)
-                lbl.setText(self._format_acoustic_value(iv, scale, unit))
         finally:
             self._syncing = False
 
-    def _on_acoustic_slider(self, key: str, iv: int, lbl: QLabel, scale: float, unit: str) -> None:
-        lbl.setText(self._format_acoustic_value(iv, scale, unit))
-        if not self._syncing:
-            self.acoustic_param_changed.emit(key, round(iv * scale, 4))
+    def _on_knob_changed(self, key: str, iv: int) -> None:
+        if self._syncing:
+            return
+        _knob, _lbl, _unit, scale = self._acoustic_sliders[key]
+        self.acoustic_param_changed.emit(key, round(iv * scale, 4))
 
     def _on_master_vol_changed(self, value: int) -> None:
-        self._master_vol_lbl.setText(f"{value} %")
         self.master_ambience_volume_changed.emit(value / 100.0)
 
     def _browse_ir_file(self) -> None:

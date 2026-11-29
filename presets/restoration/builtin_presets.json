@@ -3,8 +3,8 @@
   "presets": [
     {
       "preset_id": "podcast_enhance",
-      "name": "Podcast Enhance (estilo Adobe)",
-      "description": "Voz de estudio: la IA limpia y reconstruye la voz y se entrega a −16 LUFS, sin EQ ni compresión que la degraden y sin mezclar el original. Ideal con el modelo Studio Enhance.",
+      "name": "Podcast Enhance",
+      "description": "Voz de estudio: la IA limpia y reconstruye la voz y se entrega a −16 LUFS, sin EQ ni compresión que la degraden y sin mezclar el original. Ideal con el Modelo 6.",
       "intensity": 100,
       "requires_dereverb": false,
       "params": {

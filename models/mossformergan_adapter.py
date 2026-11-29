@@ -18,9 +18,13 @@ from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
 from models.base_adapter import BaseModelAdapter, ModelCapabilities, ModelStatus, ParameterSpec
-from models.isolated_runners.subprocess_runner import find_isolated_python, run_in_isolated_subprocess
 from models.chunking import process_in_chunks
+from models.isolated_runners.subprocess_runner import (
+    find_isolated_python,
+    run_in_isolated_subprocess,
+)
 from models.model_manager import ModelManager
+from models.public_names import public_name
 
 # Segmentos solapados: limitan el pico de memoria (ver models/chunking.py).
 CHUNK_SECONDS = 3.0
@@ -42,7 +46,7 @@ class MossFormerGANAdapter(BaseModelAdapter):
     def get_capabilities(self) -> ModelCapabilities:
         return ModelCapabilities(
             model_id=self.MODEL_ID,
-            display_name="MossFormerGAN_SE_16K",
+            display_name=public_name("mossformergan_se_16k"),
             version="ClearerVoice",
             required_sample_rate=16000,
             supported_channels=(1,),

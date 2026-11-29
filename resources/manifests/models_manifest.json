@@ -3,7 +3,7 @@
   "models": [
     {
       "model_id": "deepfilternet3",
-      "display_name": "DeepFilterNet3",
+      "display_name": "Modelo 1",
       "required_sample_rate": 48000,
       "license_code": "MIT / Apache-2.0",
       "license_weights": "MIT / Apache-2.0 (distribuidos en Rikorose/DeepFilterNet)",
@@ -19,11 +19,12 @@
           "approx_size_mb": 8
         }
       ],
-      "runtime_requirement": "deepfilternet==0.5.6 (compatible con Python 3.11 Windows, numpy<2.0, torchaudio<=2.8)"
+      "runtime_requirement": "deepfilternet==0.5.6 (compatible con Python 3.11 Windows, numpy<2.0, torchaudio<=2.8)",
+      "technical_name": "DeepFilterNet3"
     },
     {
       "model_id": "mossformer2_se_48k",
-      "display_name": "MossFormer2_SE_48K",
+      "display_name": "Modelo 2",
       "required_sample_rate": 48000,
       "license_code": "Apache-2.0",
       "license_weights": "Apache-2.0",
@@ -45,11 +46,12 @@
           "approx_size_mb": 1
         }
       ],
-      "runtime_requirement": "clearvoice (o runner aislado en models_data/mossformer2_se_48k/.venv)"
+      "runtime_requirement": "clearvoice (o runner aislado en models_data/mossformer2_se_48k/.venv)",
+      "technical_name": "MossFormer2_SE_48K"
     },
     {
       "model_id": "mossformergan_se_16k",
-      "display_name": "MossFormerGAN_SE_16K",
+      "display_name": "Modelo 3",
       "required_sample_rate": 16000,
       "license_code": "Apache-2.0",
       "license_weights": "Apache-2.0",
@@ -77,11 +79,12 @@
           "approx_size_mb": 1
         }
       ],
-      "runtime_requirement": "clearvoice (o runner aislado). Limitación: 16 kHz (techo de 8 kHz)."
+      "runtime_requirement": "clearvoice (o runner aislado). Limitación: 16 kHz (techo de 8 kHz).",
+      "technical_name": "MossFormerGAN_SE_16K"
     },
     {
       "model_id": "frcrn_se_16k",
-      "display_name": "FRCRN_SE_16K",
+      "display_name": "Modelo 4",
       "required_sample_rate": 16000,
       "license_code": "Apache-2.0",
       "license_weights": "Apache-2.0",
@@ -103,11 +106,12 @@
           "approx_size_mb": 1
         }
       ],
-      "runtime_requirement": "clearvoice (o runner aislado). Limitación: 16 kHz (techo de 8 kHz)."
+      "runtime_requirement": "clearvoice (o runner aislado). Limitación: 16 kHz (techo de 8 kHz).",
+      "technical_name": "FRCRN_SE_16K"
     },
     {
       "model_id": "voicefixer",
-      "display_name": "VoiceFixer",
+      "display_name": "Modelo 5",
       "required_sample_rate": 44100,
       "license_code": "MIT",
       "license_weights": "CC-BY-4.0 (Zenodo 5600188 - requiere atribución a Haohe Liu et al.)",
@@ -129,11 +133,12 @@
           "approx_size_mb": 130
         }
       ],
-      "runtime_requirement": "voicefixer (recomendado en runner aislado por requisitos antiguos de librosa/torchlibrosa)."
+      "runtime_requirement": "voicefixer (recomendado en runner aislado por requisitos antiguos de librosa/torchlibrosa).",
+      "technical_name": "VoiceFixer"
     },
     {
       "model_id": "studio_enhance",
-      "display_name": "Studio Enhance (Resemble Enhance)",
+      "display_name": "Modelo 6",
       "required_sample_rate": 44100,
       "license_code": "MIT",
       "license_weights": "MIT (ResembleAI/resemble-enhance)",
@@ -155,11 +160,12 @@
           "approx_size_mb": 1
         }
       ],
-      "runtime_requirement": "Runtime aislado enhance-python (requirements-enhance-runtime.txt) y MossFormerGAN_SE_16K instalado."
+      "runtime_requirement": "Runtime aislado enhance-python (requirements-enhance-runtime.txt) y MossFormerGAN_SE_16K instalado.",
+      "technical_name": "Studio Enhance (Resemble Enhance)"
     },
     {
       "model_id": "gtcrn",
-      "display_name": "GTCRN",
+      "display_name": "Modelo 7",
       "required_sample_rate": 16000,
       "license_code": "MIT",
       "license_weights": "No verificada / Sin descarga automatizada verificable en este manifiesto",
@@ -168,7 +174,8 @@
       "download_supported": false,
       "archive_type": "none",
       "files": [],
-      "runtime_requirement": "Pendiente de verificación de nombres exactos de checkpoints en Xiaobin-Rong/gtcrn/checkpoints/ y paquete Python oficial."
+      "runtime_requirement": "Pendiente de verificación de nombres exactos de checkpoints en Xiaobin-Rong/gtcrn/checkpoints/ y paquete Python oficial.",
+      "technical_name": "GTCRN"
     }
   ]
 }

@@ -21,6 +21,7 @@ from app.environment_tab import EnvironmentTab
 from app.preview_player import PreviewPlayer
 from app.restoration_tab import RestorationTab
 from app.theme import apply_zentral_theme
+from app.widgets.brand_background import BrandBackground
 from core.configuration import ConfigManager
 from core.job_manager import JobManager
 from core.paths import APP_NAME, APP_VERSION, AppPaths
@@ -52,7 +53,7 @@ class MainWindow(QMainWindow):
         # Inicia maximizada en Windows y macOS; el usuario puede restaurarla después.
         self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 
-        central = QWidget()
+        central = BrandBackground()
         root_layout = QVBoxLayout(central)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
@@ -98,10 +99,10 @@ class MainWindow(QMainWindow):
         self.environment_tab = EnvironmentTab()
         self.tabs.addTab(self.restoration_tab, "RESTAURACIÓN IA")
         self.tabs.addTab(self.environment_tab, "AMBIENTES ACÚSTICOS")
-        from app.text_edit_tab import TextEditTab
+        from app.zen_script_tab import ZenScriptTab
 
-        self.text_edit_tab = TextEditTab()
-        self.tabs.addTab(self.text_edit_tab, "EDICIÓN POR TEXTO")
+        self.zen_script_tab = ZenScriptTab()
+        self.tabs.addTab(self.zen_script_tab, "ZEN SCRIPT")
         root_layout.addWidget(self.tabs, stretch=1)
 
         # Reproductor permanente inferior visible en ambas pestañas
@@ -125,7 +126,7 @@ class MainWindow(QMainWindow):
         self._settings_btn.clicked.connect(self.controller.open_settings)
         self._export_btn.clicked.connect(self.controller.open_export_dialog)
 
-        self.controller.attach_text_tab(self.text_edit_tab)
+        self.controller.attach_zen_script(self.zen_script_tab)
 
         from app.magic_folder import MagicFolderController
 

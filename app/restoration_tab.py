@@ -25,7 +25,7 @@ from app.theme import Palette
 from app.waveform_widget import WaveformWidget
 from app.widgets.diagnostics_bar import DiagnosticsBar
 from app.widgets.dynamic_param_panel import DynamicParamPanel, UIParamDefinition
-
+from models.public_names import scrub
 
 _NOTE_MAX_CHARS = 210
 
@@ -348,7 +348,7 @@ class RestorationTab(QWidget):
         self._match_clear_btn.setEnabled(bool(name))
 
     def set_preset_notes(self, notes: list[str]) -> None:
-        text = " | ".join(notes).strip()
+        text = scrub(" | ".join(notes).strip())
         self._preset_note_lbl.setText(text)
         self._preset_note_lbl.setVisible(bool(text))
         self._fit_controls_height()
