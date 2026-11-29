@@ -44,6 +44,7 @@ class ZenScriptController(QObject):
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
     _sig_failed = Signal(str)
     _sig_profile_done = Signal(object)  # VoiceProfile o Exception
+    _sig_generated = Signal(object)  # Generated o Exception
 
     def __init__(self, app_controller: Any, tab: Any) -> None:
         super().__init__(app_controller)
@@ -63,6 +64,9 @@ class ZenScriptController(QObject):
         self._sig_rendered.connect(self._on_rendered)
         self._sig_failed.connect(self._on_failed)
         self._sig_profile_done.connect(self._on_profile_done)
+        self._sig_generated.connect(self._on_generated)
+        self._replace_dialog: Any = None
+        self._replace_range: tuple[int, int] | None = None
         self._profiles_dialog: Any = None
         self._connect_tab()
         self.refresh_engine_status()
@@ -93,6 +97,7 @@ class ZenScriptController(QObject):
         t.snapshot_requested.connect(self._snapshot)
         t.export_text_requested.connect(self._export_text)
         t.voice_profiles_requested.connect(self.open_voice_profiles)
+        t.replace_requested.connect(self.open_replace)
 
     def refresh_engine_status(self) -> None:
         from models.transcriber import availability
@@ -421,6 +426,138 @@ class ZenScriptController(QObject):
         if dlg is not None:
             dlg.on_created(outcome)
 
+    # ------------------------------------------------------------------ Voice Patch
+
+    def _play_clip(self, audio: np.ndarray, sr: int) -> None:
+        import sounddevice as sd
+
+        self.ctrl.stop()
+        try:
+            sd.play(np.asarray(audio, dtype=np.float32), sr)
+        except Exception as exc:
+            self.tab.set_status(f"No se pudo reproducir la vista previa: {exc}")
+
+    def open_replace(self, i0: int, i1: int, tab_index: int) -> None:
+        from app.dialogs.replace_dialog import ReplaceDialog
+        from models.voice_generator import availability as gen_availability
+
+        s = self.session
+        if s is None:
+            return
+        ids = s.state.order[i0:i1]
+        original = " ".join(s.text_of(w) for w in ids)
+        profile = self._profile_store().get(s.voice_profile_id) if s.voice_profile_id else None
+        dlg = ReplaceDialog(original_text=original, language=s.language,
+                            profile_name=profile.name if profile else None,
+                            generation_status=gen_availability(self.ctrl.paths, s.language),
+                            play=self._play_clip, parent=self.tab.window())
+        dlg.tabs.setCurrentIndex(tab_index)
+        dlg.search_requested.connect(lambda text: self._search_reuse(dlg, text, i0, i1))
+        dlg.generate_requested.connect(lambda text, seed: self._generate(text, seed, i0, i1))
+        dlg.accepted_patch.connect(lambda cand: self.apply_patch(cand, i0, i1))
+        self._replace_dialog = dlg
+        self._replace_range = (i0, i1)
+        dlg.exec()
+        self._replace_dialog = None
+
+    def _search_reuse(self, dlg: Any, text: str, i0: int, i1: int) -> None:
+        from engine.voice.patch import find_reuse_candidates
+        from engine.zenscript.render import _active_level_db
+
+        s = self.session
+        if s is None:
+            return
+        ids = [w for w in s.state.order[i0:i1] if not s.context.is_patch(w)]
+        t0 = s.by_id[ids[0]].start if ids else 0.0
+        t1 = s.by_id[ids[-1]].end if ids else 0.0
+        level = _active_level_db(s.context.features, max(0.0, t0 - 2.0), t1 + 2.0) if ids else None
+        last_text = s.text_of(s.state.order[i1 - 1])
+        cands = find_reuse_candidates(s.words, text, exclude=set(ids), context_level_db=level,
+                                      features=s.context.features,
+                                      sentence_final=last_text.strip().endswith((".", "?", "!")))
+        sr = s.sample_rate
+        items = []
+        for c in cands:
+            a, b = max(0, int((c.start - 0.03) * sr)), int((c.end + 0.06) * sr)
+            items.append({"label": f"a los {c.start:.1f} s".replace(".", ","), "reasons": list(c.reasons),
+                          "audio": s.samples[:, a:b].mean(axis=0), "sr": sr, "ids": list(c.word_ids)})
+        dlg.set_reuse_candidates(items)
+
+    def _generate(self, text: str, seed: int, i0: int, i1: int) -> None:
+        from models.voice_generator import generate_correction
+
+        s = self.session
+        if s is None or not s.voice_profile_id:
+            return
+        store = self._profile_store()
+        profile = store.get(s.voice_profile_id)
+        if profile is None:
+            self._sig_generated.emit(RuntimeError("El perfil de voz del proyecto ya no existe."))
+            return
+        order = s.state.order
+        before = [s.text_of(w) for w in order[max(0, i0 - 3):i0]]
+        after = [s.text_of(w) for w in order[i1:i1 + 2]]
+        # El contexto no cruza el final de una frase anterior.
+        while before and before[0].strip().endswith((".", "?", "!")):
+            before.pop(0)
+        for k, w in enumerate(before[:-1]):
+            if w.strip().endswith((".", "?", "!")):
+                before = before[k + 1:]
+                break
+        clips = store.clip_paths(profile)
+        language = s.language or "es"
+        paths = self.ctrl.paths
+
+        def _job(ctx: Any) -> Any:
+            return generate_correction(paths, clip_paths=clips, language=language, new_text=text,
+                                       before_words=before, after_words=after, seed=seed, cancel_token=ctx.token)
+
+        self.ctrl.job_manager.submit("voice_generate", _job, group_key="voice_generate",
+                                     on_completed=self._sig_generated.emit, on_failed=self._sig_generated.emit)
+
+    def _on_generated(self, outcome: Any) -> None:
+        dlg = self._replace_dialog
+        if dlg is None:
+            return
+        if isinstance(outcome, Exception):
+            dlg.on_generation_failed(str(outcome))
+        else:
+            note = (f"Generado dentro de «{outcome.full_text}» y recortado"
+                    if outcome.cut_by_alignment else "Generado")
+            dlg.on_generated(outcome.audio, outcome.sample_rate, note + ". Escúchalo antes de usarlo.")
+
+    def apply_patch(self, cand: dict[str, Any], i0: int, i1: int) -> None:
+        from engine.voice.patch import conform, context_window, integrate
+        from engine.zenscript.model import JoinSetting, PauseMode
+        from engine.zenscript.operations import replace
+
+        s = self.session
+        if s is None:
+            return
+        sr, ch = s.sample_rate, s.samples.shape[0]
+        ids = [w for w in s.state.order[i0:i1] if not s.context.is_patch(w)]
+        audio = conform(np.atleast_2d(cand["audio"]), int(cand["sr"]), ch, sr)
+        if ids:
+            ctx_audio = context_window(s.samples, sr, s.by_id[ids[0]].start, s.by_id[ids[-1]].end)
+        else:
+            ctx_audio = s.samples[:, : min(s.samples.shape[1], int(6 * sr))]
+        integrated, rep = integrate(audio, ctx_audio, sr, kind=cand["kind"], room_tone=s.context.room_tone)
+        profile_id = s.voice_profile_id if cand["kind"] == "generated" else None
+        details = {"gain_db": round(rep.gain_db, 1), "tonal_match": rep.tonal_match, "room_added": rep.room_added,
+                   "noise_added_db": rep.noise_added_db, "duration_s": round(rep.duration_s, 3),
+                   "reused_from": cand.get("reuse_ids"), "replaces": ids,
+                   "watermark": "Perth (Chatterbox)" if cand["kind"] == "generated" else None}
+        wid = s.add_patch(integrated, cand["text"], kind=cand["kind"], synthetic=bool(cand["synthetic"]),
+                          profile_id=profile_id, details=details)
+
+        def _join(gap: float) -> JoinSetting:
+            return JoinSetting(PauseMode.CUSTOM, round(gap, 3)) if gap > 0.02 else JoinSetting(PauseMode.CLOSE)
+
+        before = s.context.gap_before(ids[0]) if ids else 0.0
+        after = s.context.gap_after(ids[-1]) if ids else 0.0
+        kind_label = {"recorded": "regrabada", "reused": "reutilizada", "generated": "generada"}[cand["kind"]]
+        self._edit(f"Corrección {kind_label}", lambda st: replace(st, i0, i1, wid, _join(before), _join(after)))
+
     # ------------------------------------------------------------------ render y vista
 
     def _schedule_render(self) -> None:
@@ -501,7 +638,7 @@ class ZenScriptController(QObject):
         seen: set[int] = set()
         for pos, wid in enumerate(order):
             tokens.append(Token(wid, pos, s.text_of(wid), moved=wid in moved, fixed=wid in s.state.text_fixes,
-                                warn=wid in warn_words))
+                                warn=wid in warn_words, patch=s.patch_meta.get(wid, {}).get("kind")))
             if wid not in seen:
                 seen.add(wid)
                 tokens += [Token(d, None, s.text_of(d)) for d in deleted_after.get(wid, [])]

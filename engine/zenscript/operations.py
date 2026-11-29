@@ -102,6 +102,19 @@ def set_pause(state: EditState, position: int, setting: JoinSetting) -> EditStat
     return new
 
 
+def replace(state: EditState, i0: int, i1: int, patch_id: int, before: JoinSetting,
+            after: JoinSetting) -> EditState:
+    """Sustituye lo dicho en [i0, i1) por un fragmento nuevo (Voice Patch). El original no se toca."""
+    i0, i1 = _check(state, i0, i1)
+    new = state.copy()
+    new.order[i0:i1] = [patch_id]
+    if i0 > 0:
+        new.joins[(new.order[i0 - 1], patch_id)] = before
+    if i0 + 1 < len(new.order):
+        new.joins[(patch_id, new.order[i0 + 1])] = after
+    return new
+
+
 def fix_text(state: EditState, word_id: int, text: str) -> EditState:
     """Corrige la transcripción (tipo A): cambia el texto, nunca el audio."""
     new = state.copy()

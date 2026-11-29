@@ -83,6 +83,23 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         assert zs.session.voice_profile_id == "perfil-inexistente"
         assert tab._profile_btn.text() == "Perfil de voz: ninguno"  # noqa: SLF001  (no existe: no se muestra)
 
+        # Voice Patch: una corrección «regrabada» sustituye a «el» y se integra en el audio.
+        import numpy as np
+
+        pos = zs.session.state.order.index(8)
+        t = np.arange(int(0.3 * 48000)) / 48000
+        rec = (0.2 * np.sin(2 * np.pi * 150 * t)).astype(np.float32)
+        zs.apply_patch({"kind": "recorded", "audio": np.pad(rec, (4800, 4800)), "sr": 48000, "synthetic": False,
+                        "text": "del"}, pos, pos + 1)
+        patch_ids = [w for w in zs.session.state.order if w >= 1_000_000]
+        assert len(patch_ids) == 1 and 8 not in zs.session.state.order
+        assert _wait(app, lambda: zs._result is not None  # noqa: SLF001
+                     and any(w == patch_ids[0] for w, _a, _b in zs._result.word_times))  # noqa: SLF001
+        assert any(t.patch == "recorded" for t in tab._tokens)  # noqa: SLF001
+        assert not zs.session.is_synthetic(patch_ids[0])
+        tab.undo_requested.emit()
+        assert _wait(app, lambda: 8 in zs.session.state.order)
+
         # Comparar: el original vuelve a sonar sin perder la edición.
         tab.compare_toggled.emit(True)
         assert _wait(app, lambda: ctrl._playback.samples_original is samples)  # noqa: SLF001

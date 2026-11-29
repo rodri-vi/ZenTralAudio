@@ -6,6 +6,8 @@
 #   scripts/setup_macos.sh --with-enhance      # + Studio Enhance (estilo Adobe Podcast, ~1,5 GB)
 #   scripts/setup_macos.sh --with-transcription # + Zen Script (transcripción ~0,5 GB y alineación
 #                                                #   fonética es/en/ca ~3,8 GB; requiere --with-ai)
+#   scripts/setup_macos.sh --with-voice-patch   # + Voice Patch: generar correcciones con voz autorizada
+#                                                #   (Chatterbox Multilingual, MIT, ~3 GB + runtime ~1 GB)
 #   scripts/setup_macos.sh --import-models DIR # copia pesos ya descargados (models_data)
 #
 # - Usa uv (instalado desde PyPI en el usuario si falta) para obtener Python 3.11
@@ -20,14 +22,16 @@ DATA="${ZENTRALAUDIO_DATA_DIR:-$HOME/Library/Application Support/ZenTralAudio}"
 WITH_AI=0
 WITH_ENHANCE=0
 WITH_TRANSCRIPTION=0
+WITH_VOICE=0
 IMPORT_FROM=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-ai) WITH_AI=1 ;;
     --with-enhance) WITH_AI=1; WITH_ENHANCE=1 ;;
     --with-transcription) WITH_TRANSCRIPTION=1; WITH_AI=1 ;;
+    --with-voice-patch) WITH_VOICE=1; WITH_TRANSCRIPTION=1; WITH_AI=1 ;;
     --import-models) IMPORT_FROM="${2:?Falta la carpeta models_data}"; shift ;;
-    -h|--help) sed -n 2,12p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -106,6 +110,17 @@ PY
   fi
   echo "▶ Modelos de alineación fonética (Apache-2.0, verificados con SHA-256)"
   "$DATA/runtimes/ai-python/bin/python" "$ROOT/scripts/download_aligners.py" "$DATA/models_data"
+fi
+
+if [[ $WITH_VOICE -eq 1 ]]; then
+  VRT="$DATA/runtimes/voice-python"
+  if [[ ! -x "$VRT/bin/python" ]]; then
+    echo "▶ Creando runtime de voz en $VRT"
+    "$UV" venv --python 3.11 "$VRT"
+  fi
+  "$UV" pip install --python "$VRT/bin/python" -r "$ROOT/requirements-voice-runtime.txt"
+  echo "▶ Generador de voz (Chatterbox Multilingual, MIT, verificado con SHA-256)"
+  "$VRT/bin/python" "$ROOT/scripts/download_voice_model.py" "$DATA/models_data"
 fi
 
 if [[ -n "$IMPORT_FROM" ]]; then

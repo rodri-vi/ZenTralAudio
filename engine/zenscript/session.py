@@ -23,6 +23,7 @@ from engine.zenscript.operations import History
 from engine.zenscript.render import RenderResult, SourceContext, build_context, render
 
 PROJECT_VERSION = 1
+PATCH_ID_BASE = 1_000_000  # ids de las palabras virtuales de Voice Patch
 PROJECT_SUFFIX = ".zenscript.json"
 
 
@@ -74,6 +75,7 @@ class ZenScriptSession:
         self.fingerprint = fingerprint
         self.settings = EditSettings()
         self.voice_profile_id: str | None = None  # perfil de voz autorizado usado en este proyecto
+        self.patch_meta: dict[int, dict[str, Any]] = {}  # Voice Patch: fragmentos añadidos
         self.context: SourceContext = build_context(samples, sample_rate, self.words, features)
         self.history = History(EditState(order=[w.id for w in self.words]))
         self._cache: tuple[str, RenderResult] | None = None
@@ -106,7 +108,7 @@ class ZenScriptSession:
 
     def moved_ids(self) -> set[int]:
         """Palabras que ya no van tras su anterior original (movidas o duplicadas)."""
-        segs = segments_of(self.state)
+        segs = [sg for sg in segments_of(self.state) if sg.word_ids[0] < PATCH_ID_BASE]
         out: set[int] = set()
         last_end = -1
         for seg in segs:
@@ -114,6 +116,34 @@ class ZenScriptSession:
                 out.update(seg.word_ids)
             last_end = max(last_end, seg.word_ids[-1])
         return out
+
+    def add_patch(self, audio: np.ndarray, text: str, *, kind: str, synthetic: bool,
+                  profile_id: str | None = None, details: dict[str, Any] | None = None) -> int:
+        """Registra un fragmento ya integrado (mismos canales y frecuencia que el original)."""
+        from engine.zenscript.analysis import compute_features
+
+        if audio.shape[0] != self.samples.shape[0]:
+            raise ValueError("El fragmento debe tener los mismos canales que la grabación.")
+        wid = PATCH_ID_BASE + len(self.patch_meta)
+        feat = compute_features(audio, self.sample_rate)
+        idx = np.flatnonzero(feat.active)
+        dur = audio.shape[1] / self.sample_rate
+        start = float(idx[0] * feat.hop / self.sample_rate) if idx.size else 0.0
+        end = float((idx[-1] + 1) * feat.hop / self.sample_rate) if idx.size else dur
+        word = ZWord(id=wid, text=text, start=start, end=max(end, start + 0.05), confidence=1.0,
+                     pause_before=True, pause_after=True)
+        self.by_id[wid] = word
+        self.context.words[wid] = word
+        self.context.patches[wid] = audio.astype(np.float32)
+        self.patch_meta[wid] = {
+            "id": wid, "text": text, "kind": kind, "synthetic": bool(synthetic), "profile_id": profile_id,
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "details": details or {},
+        }
+        self._cache = None
+        return wid
+
+    def is_synthetic(self, word_id: int) -> bool:
+        return bool(self.patch_meta.get(word_id, {}).get("synthetic"))
 
     def _key(self) -> str:
         payload = json.dumps([self.state.to_dict(), self.settings.to_dict()], sort_keys=True)
@@ -144,12 +174,22 @@ class ZenScriptSession:
             "redo": [[label, st.to_dict()] for label, st in h._redo],  # noqa: SLF001
             "snapshots": {name: st.to_dict() for name, st in h.snapshots.items()},
             "voice_profile_id": self.voice_profile_id,
-            "synthetic_segments": [],  # Voice Patch: fragmentos generados (marcados como sintéticos)
+            # Fragmentos de Voice Patch; los generados van marcados como sintéticos.
+            "patches": [dict(m, file=f"patch_{wid}.wav") for wid, m in self.patch_meta.items()],  # Voice Patch: fragmentos generados (marcados como sintéticos)
         }
 
     def save(self, path: Path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        if self.patch_meta:
+            assets = assets_dir_for(path)
+            assets.mkdir(parents=True, exist_ok=True)
+            import soundfile as sf
+
+            for wid in self.patch_meta:
+                target = assets / f"patch_{wid}.wav"
+                if not target.is_file():
+                    sf.write(str(target), self.context.patches[wid].T, self.sample_rate, subtype="FLOAT")
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(path)
@@ -168,12 +208,28 @@ class ZenScriptSession:
                       source_path=src.get("path"), fingerprint=src.get("sha256"))
         session.settings = EditSettings.from_dict(data.get("settings", {}))
         session.voice_profile_id = data.get("voice_profile_id")
+        if data.get("patches"):
+            import soundfile as sf
+
+            assets = assets_dir_for(Path(path))
+            for meta in data["patches"]:
+                audio, sr = sf.read(str(assets / meta["file"]), dtype="float32", always_2d=True)
+                wid = session.add_patch(audio.T, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
+                                        profile_id=meta.get("profile_id"), details=meta.get("details"))
+                if wid != int(meta["id"]):
+                    raise ValueError("Proyecto dañado: los fragmentos de Voice Patch no coinciden.")
+                session.patch_meta[wid]["created_at"] = meta.get("created_at", "")
         h = session.history
         h.current = EditState.from_dict(data["state"])
         h._undo = [(label, EditState.from_dict(st)) for label, st in data.get("undo", [])]  # noqa: SLF001
         h._redo = [(label, EditState.from_dict(st)) for label, st in data.get("redo", [])]  # noqa: SLF001
         h.snapshots = {n: EditState.from_dict(st) for n, st in data.get("snapshots", {}).items()}
         return session
+
+
+def assets_dir_for(project_path: Path) -> Path:
+    name = Path(project_path).name.replace(PROJECT_SUFFIX, "")
+    return Path(project_path).parent / f"{name}.assets"
 
 
 def project_path_for(projects_dir: Path, source: Path, fingerprint: str) -> Path:

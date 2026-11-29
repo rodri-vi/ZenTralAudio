@@ -1,0 +1,6 @@
+# Runtime aislado de Voice Patch (generación con perfil de voz autorizado).
+# Se instala en <datos>/runtimes/voice-python: chatterbox-tts fija torch 2.6 y
+# transformers 5, incompatibles con el runtime IA (torch 2.5.1).
+chatterbox-tts==0.1.7
+# perth (marca de agua de Chatterbox) necesita pkg_resources
+setuptools<80

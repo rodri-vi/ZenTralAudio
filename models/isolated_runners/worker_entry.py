@@ -502,12 +502,52 @@ def _run_align(req: dict[str, Any]) -> None:
     Path(req["output_wav"]).write_text(json.dumps({"words": out, "device": device}), encoding="utf-8")
 
 
+# --------------------------------------------------------------------------------------
+# Voice Patch: generación con voz autorizada (Chatterbox Multilingual, MIT)
+# --------------------------------------------------------------------------------------
+
+
+def _load_chatterbox(weights_dir: Path) -> Any:
+    key = f"chatterbox:{weights_dir}"
+    if _LOADED["key"] == key:
+        return _LOADED["model"]
+    _unload_current()
+    sys.modules.setdefault("spacy_pkuseg", None)  # solo para chino: evita descargar su diccionario
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS  # type: ignore[import-not-found]
+
+    # CPU: en MPS va más lento con este modelo (medido en M1: 13x frente a 9x tiempo real).
+    model = ChatterboxMultilingualTTS.from_local(Path(weights_dir), "cpu")
+    _LOADED.update({"key": key, "model": model, "workdir": None})
+    return model
+
+
+def _run_voice_generate(req: dict[str, Any]) -> None:
+    """Entrada: audio de referencia del perfil. Salida: voz generada (24 kHz, con marca de agua Perth)."""
+    import soundfile as sf
+    import torch
+
+    params = req.get("params") or {}
+    model = _load_chatterbox(Path(req["weights_dir"]))
+    torch.manual_seed(int(params.get("seed", 0)))
+    wav = model.generate(
+        str(params["text"]),
+        language_id=str(params.get("language", "es")),
+        audio_prompt_path=req["input_wav"],
+        exaggeration=float(params.get("exaggeration", 0.5)),
+        cfg_weight=float(params.get("cfg_weight", 0.5)),
+        temperature=float(params.get("temperature", 0.8)),
+    )
+    sf.write(req["output_wav"], wav.squeeze(0).cpu().numpy(), model.sr, subtype="FLOAT")
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
     if model_id == "transcribe":
         _run_transcribe(req)
     elif model_id == "align":
         _run_align(req)
+    elif model_id == "voice_generate":
+        _run_voice_generate(req)
     elif model_id == "voicefixer":
         _run_voicefixer(req)
     elif model_id == "resemble_enhance":

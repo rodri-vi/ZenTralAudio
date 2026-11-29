@@ -58,6 +58,8 @@ class SourceContext:
     room_tone: np.ndarray | None
     _next: dict[int, int] = field(default_factory=dict)
     _prev: dict[int, int] = field(default_factory=dict)
+    # Voice Patch: palabra virtual → audio propio (regrabado, reutilizado o generado), ya integrado.
+    patches: dict[int, np.ndarray] = field(default_factory=dict)
 
     _mono: np.ndarray | None = None
 
@@ -71,14 +73,32 @@ class SourceContext:
     def duration(self) -> float:
         return self.samples.shape[1] / self.sample_rate
 
+    def is_patch(self, wid: int) -> bool:
+        return wid in self.patches
+
+    def source_audio(self, wid: int) -> np.ndarray:
+        return self.patches.get(wid, self.samples)
+
+    @property
+    def first_original(self) -> int:
+        return min(w for w in self.words if w not in self.patches)
+
+    @property
+    def last_original(self) -> int:
+        return max(w for w in self.words if w not in self.patches)
+
     def gap_after(self, wid: int) -> float:
         w = self.words[wid]
+        if wid in self.patches:
+            return max(0.0, self.patches[wid].shape[1] / self.sample_rate - w.end)
         nxt = self._next.get(wid)
         end = self.words[nxt].start if nxt is not None else self.duration
         return max(0.0, end - w.end) if (w.pause_after or nxt is None) else 0.0
 
     def gap_before(self, wid: int) -> float:
         w = self.words[wid]
+        if wid in self.patches:
+            return max(0.0, w.start)
         prv = self._prev.get(wid)
         start = self.words[prv].end if prv is not None else 0.0
         return max(0.0, w.start - start) if (w.pause_before or prv is None) else 0.0
@@ -227,7 +247,9 @@ def _synth_room_tone(ctx: SourceContext, n: int, rng: np.random.Generator) -> np
     return out[:, :n]
 
 
-def _edge_is_speech(ctx: SourceContext, t: float) -> bool:
+def _edge_is_speech(ctx: SourceContext, t: float, wid: int | None = None) -> bool:
+    if wid is not None and ctx.is_patch(wid):
+        return False
     f = ctx.features.frame(t)
     lo, hi = max(0, f - 2), min(ctx.features.frames, f + 3)
     return bool(ctx.features.active[lo:hi].any())
@@ -273,7 +295,7 @@ def _pause_seconds(ctx: SourceContext, a: ZWord, b: ZWord, setting: JoinSetting,
 def _segment_gain(ctx: SourceContext, word_ids: tuple[int, ...], target: float | None, settings: EditSettings) -> float:
     if not settings.leveling or settings.mode == EditMode.PRECISE or target is None:
         return 0.0
-    phrases = {ctx.phrase_of[w] for w in word_ids}
+    phrases = {ctx.phrase_of[w] for w in word_ids if w in ctx.phrase_of}
     levels = [ctx.phrase_loudness[p] for p in phrases if p in ctx.phrase_loudness]
     if not levels:
         return 0.0
@@ -299,8 +321,8 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
     target = float(np.median(loud_values)) if loud_values else None
     gains = [_segment_gain(ctx, s.word_ids, target, settings) for s in segs]
 
-    def clamp_t(t: float) -> int:
-        return int(np.clip(round(t * sr), 0, src.shape[1]))
+    def clamp_t(t: float, audio: np.ndarray | None = None) -> int:
+        return int(np.clip(round(t * sr), 0, (src if audio is None else audio).shape[1]))
 
     src_mono = ctx.mono
     pieces: list[_Piece] = []
@@ -308,17 +330,18 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
 
     for k, seg in enumerate(segs):
         first, last = ctx.words[seg.word_ids[0]], ctx.words[seg.word_ids[-1]]
+        seg_src = ctx.source_audio(first.id)
         pre = 0.0 if first.continuous_start else min(PRE_MARGIN_S, ctx.gap_before(first.id) / 2)
         post = 0.0 if last.continuous_end else min(POST_MARGIN_S, ctx.gap_after(last.id) / 2)
         if k == 0:  # el primer tramo conserva lo que hubiera antes (respiración inicial incluida)
-            pre = min(ctx.gap_before(first.id), 0.6) if first.id == min(ctx.words) else pre
+            pre = min(ctx.gap_before(first.id), 0.6) if first.id == ctx.first_original else pre
         if k == len(segs) - 1:
-            post = min(ctx.gap_after(last.id), 1.0) if last.id == max(ctx.words) else max(post, 0.0)
-        a0, a1 = clamp_t(first.start - pre), clamp_t(last.end + post)
+            post = min(ctx.gap_after(last.id), 1.0) if last.id == ctx.last_original else max(post, 0.0)
+        a0, a1 = clamp_t(first.start - pre, seg_src), clamp_t(last.end + post, seg_src)
         # Cortes dentro de habla: en un cruce por cero (±3 ms) para que el fundido corto no chasquee.
-        if first.continuous_start and k > 0:
+        if first.continuous_start and k > 0 and not ctx.is_patch(first.id):
             a0 = zero_crossing_near(src_mono, a0, int(0.003 * sr))
-        if last.continuous_end and k < len(segs) - 1:
+        if last.continuous_end and k < len(segs) - 1 and not ctx.is_patch(last.id):
             a1 = zero_crossing_near(src_mono, a1, int(0.003 * sr))
         seg_words = [(w, ctx.words[w].start - (first.start - pre), ctx.words[w].end - (first.start - pre))
                      for w in seg.word_ids]
@@ -333,12 +356,13 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
             tail_avail = max(0.0, ctx.gap_after(a.id) - prev_post)
             head_avail = max(0.0, ctx.gap_before(b.id) - pre)
             continuous = pause == 0.0 and (
-                a.continuous_end or b.continuous_start or _edge_is_speech(ctx, a.end + prev_post)
-                or _edge_is_speech(ctx, b.start - pre)
+                a.continuous_end or b.continuous_start or _edge_is_speech(ctx, a.end + prev_post, a.id)
+                or _edge_is_speech(ctx, b.start - pre, b.id)
             )
             # Reparto de la pausa entre audio real (cola de A, cabeza de B) y tono de sala.
             want_breath = settings.keep_breaths and not precise
-            breath = breath_region(ctx.features, b.start - ctx.gap_before(b.id), b.start) if want_breath else None
+            breath = (breath_region(ctx.features, b.start - ctx.gap_before(b.id), b.start)
+                      if want_breath and not ctx.is_patch(b.id) else None)
             breath_len = (b.start - breath[0]) if breath else 0.0
             pause_body = max(0.0, pause - pre - prev_post)  # los márgenes ya cuentan como pausa
             t_head = min(head_avail, max(breath_len if breath_len <= pause_body + 0.05 else 0.0, pause_body * 0.5))
@@ -368,21 +392,22 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
             # La cola de A sigue a su tramo (contigua, sin fundido); luego tono de sala; luego cabeza de B.
             if t_tail > 0:
                 tail0 = pieces[-1].src_end
-                piece = src[:, tail0 : clamp_t(tail0 / sr + t_tail)].astype(np.float32)
+                a_src = ctx.source_audio(a.id)
+                piece = a_src[:, tail0 : clamp_t(tail0 / sr + t_tail, a_src)].astype(np.float32)
                 pieces.append(_Piece(piece, 0, g_prev))
             if fill_audio.shape[1] > 0:
                 pieces.append(_Piece(fill_audio, min(xf, fill_audio.shape[1] // 2), g_fill))
             joins_meta.append((a.id, b.id, pause, xf_s * 1000, continuous, len(pieces)))
             if t_head > 0:
-                h0 = clamp_t(b.start - pre - t_head)
-                head = src[:, h0:a0].astype(np.float32)
+                h0 = clamp_t(b.start - pre - t_head, seg_src)
+                head = seg_src[:, h0:a0].astype(np.float32)
                 pieces.append(_Piece(head, min(xf, head.shape[1] // 2), g_next))
                 seg_fade = 0
             else:
                 seg_fade = xf
         else:
             seg_fade = 0
-        body = src[:, a0:a1].astype(np.float32)
+        body = seg_src[:, a0:a1].astype(np.float32)
         pieces.append(_Piece(body, min(seg_fade, body.shape[1] // 2), gains[k], seg_words, a1))
 
     # Ensamblado con fundidos y ganancias (las ganancias se rampan dentro de los fundidos).

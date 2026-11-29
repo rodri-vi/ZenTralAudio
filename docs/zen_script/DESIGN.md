@@ -116,3 +116,22 @@ generación sintética (no se presentará como disponible).
 * **Almacenamiento:** `<datos>/voice_profiles/<id>/` con permisos 0700/0600; nada sale del Mac.
   El proyecto Zen Script guarda el `voice_profile_id` usado.
 * Crear desde el audio transcrito o desde archivos; elegir, renombrar y eliminar.
+
+## 6. Voice Patch (implementado)
+
+* **Regrabar:** micrófono por defecto (48 kHz mono, máx. 20 s); la app declara
+  `NSMicrophoneUsageDescription`. Se recorta a la voz, se iguala y se integra.
+* **Reutilizar:** busca la misma palabra/expresión en la transcripción y puntúa confianza, límites
+  limpios, posición en la frase (entonación) y nivel respecto al destino; se escucha antes de usar.
+* **Generar:** Chatterbox Multilingual en `runtimes/voice-python` (CPU; en MPS es más lento). Se
+  genera la corrección dentro de su contexto (hasta 3 palabras antes y 2 después, sin cruzar frases)
+  y se recorta con la alineación fonética. Semilla variable para «Otra versión».
+* **Integración** (`engine/voice/patch.py`): recorte, timbre (FIR fase lineal hacia la huella del
+  entorno, 70 %), sala (si el original es más reverberante), nivel de voz igual al de alrededor y
+  tono de sala de la grabación si el fragmento es más limpio. Fundidos y pausas los pone el motor
+  de Zen Script (la pausa original antes/después del fragmento sustituido se conserva).
+* **No destructivo:** el fragmento es una palabra virtual con su audio en
+  `<proyecto>.assets/patch_<id>.wav`; el proyecto lo lista con tipo, perfil, ajustes aplicados,
+  marca de agua y `synthetic: true` si es generado. Deshacer devuelve el original intacto.
+* **Pendiente:** control explícito de duración y prosodia (time-stretch) — hoy la duración la
+  decide el modelo dentro del contexto; no se ha medido la naturalidad con oyentes.

@@ -156,6 +156,9 @@ app = BUNDLE(
         "NSHumanReadableCopyright": "ZenTralAudio - MIT License",
         # La interfaz usa su propio tema oscuro.
         "NSRequiresAquaSystemAppearance": False,
+        # Zen Script / Voice Patch: regrabar una corrección con el micrófono.
+        "NSMicrophoneUsageDescription": "ZenTralAudio usa el micrófono solo cuando pulsas «Grabar» para regrabar "
+        "una palabra o frase en Zen Script. El audio se queda en tu Mac.",
         "CFBundleDocumentTypes": [
             {
                 "CFBundleTypeName": "Audio",

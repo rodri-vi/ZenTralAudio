@@ -158,6 +158,32 @@ Medido con DNSMOS (Microsoft, 1–5) sobre una grabación real de 34 s:
 Es lento en CPU (≈5× la duración del audio en un M1; la GPU de Apple no admite una de sus
 operaciones) y usa ~3,5 GB de RAM: está pensado para el resultado final.
 
+### Zen Script (edición de voz desde el texto)
+
+Pestaña **ZEN SCRIPT**: transcribe la grabación, ajusta cada palabra a la señal (y con alineación
+fonética, si está instalada) y permite editar el audio desde el texto de forma no destructiva:
+eliminar, recuperar, mover, duplicar, dividir, unir, ajustar pausas, quitar muletillas, acortar
+silencios y corregir la transcripción sin tocar el audio. Cada unión se construye con audio real
+(cola de sala y respiración), tono de sala de la propia grabación, fundidos adaptativos y nivelación
+por frase, y se revisa automáticamente (saltos de nivel, clics, cortes dentro de habla continua).
+Modos **Preciso / Natural / Profesional**. El proyecto se guarda solo y se recupera al reabrir el archivo.
+
+**Voice Profile / Voice Patch.** Perfiles de voz creados solo con autorización expresa (queda
+registrada) para corregir lo que se dijo mal de tres maneras: regrabando con el micrófono,
+reutilizando la misma palabra dicha en otro momento o generándola con el perfil (castellano e inglés;
+en catalán no hay generación). Lo generado se crea dentro de su frase, se recorta con la alineación,
+se iguala en nivel, timbre, sala y ruido, lleva marca de agua inaudible y queda marcado como sintético.
+
+| Componente | Modelo | Licencia | Instalación |
+| :--- | :--- | :--- | :--- |
+| Transcripción | Whisper small (faster-whisper) | MIT | `setup_macos.sh --with-transcription` |
+| Alineación fonética | wav2vec2 XLS-R es / en / ca | Apache-2.0 | incluida en `--with-transcription` |
+| Generación de voz | Chatterbox Multilingual (Resemble AI) | MIT | `setup_macos.sh --with-voice-patch` |
+
+Rendimiento medido en un MacBook Pro M1 de 8 GB: análisis de 32 min en 2,2 s; render con 101 cortes
+en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB); generación ~9× tiempo real en CPU (una
+corrección corta tarda ~20–60 s, pico ~3,6 GB). Diseño y decisiones: `docs/zen_script/`.
+
 ### Herramientas
 
 - **Diagnóstico automático**: al cargar un audio, una barra muestra la nota de calidad (1–5,

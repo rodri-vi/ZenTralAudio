@@ -73,6 +73,7 @@ class Token:
     moved: bool = False
     fixed: bool = False
     warn: bool = False
+    patch: str | None = None  # "recorded" | "reused" | "generated"
 
 
 class EditTimeline(QWidget):
@@ -154,6 +155,7 @@ class ZenScriptTab(QWidget):
     snapshot_requested = Signal(str)
     export_text_requested = Signal(str)  # "txt" | "srt"
     voice_profiles_requested = Signal()
+    replace_requested = Signal(int, int, int)  # posiciones [i0, i1), pestaña (0 regrabar, 1 reutilizar, 2 generar)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -259,12 +261,14 @@ class ZenScriptTab(QWidget):
         patch_lbl.setObjectName("SecondaryText")
         patch.addWidget(patch_lbl)
         self._patch_buttons = []
-        for text, tip in (("Regrabar con micrófono", "Graba la palabra o frase correcta con tu voz."),
-                          ("Buscar palabra original", "Reutiliza la misma palabra dicha en otro momento."),
-                          ("Generar con perfil vocal", "Genera la corrección con tu perfil de voz autorizado.")):
+        for i, (text, tip) in enumerate((
+                ("Regrabar con micrófono", "Graba la palabra o frase correcta con tu voz."),
+                ("Buscar palabra original", "Reutiliza la misma palabra dicha en otro momento de la grabación."),
+                ("Generar con perfil vocal", "Genera la corrección con un perfil de voz autorizado."))):
             b = QPushButton(text)
             b.setEnabled(False)
-            b.setToolTip(tip + "\nDisponible en la fase Voice Patch (todavía no implementada).")
+            b.setToolTip(tip + "\nSelecciona primero en el texto lo que se dijo mal.")
+            b.clicked.connect(lambda _=False, tab=i: self._replace(tab))
             patch.addWidget(b)
             self._patch_buttons.append(b)
         patch.addStretch(1)
@@ -457,6 +461,11 @@ class ZenScriptTab(QWidget):
             style = f"color:{Palette.TEXT_PRIMARY};text-decoration:none;"
             if tok.position is None:
                 style = f"color:{Palette.TEXT_SECONDARY};text-decoration:line-through;"
+            elif tok.patch == "generated":
+                style = f"color:{Palette.ACCENT_PRIMARY};font-style:italic;text-decoration:none;"
+                text = f"✦{text}"
+            elif tok.patch:
+                style = f"color:{Palette.WARNING};text-decoration:none;"
             elif tok.moved:
                 style = f"color:{Palette.ACCENT_SECONDARY};text-decoration:none;"
             if tok.fixed:
@@ -593,6 +602,11 @@ class ZenScriptTab(QWidget):
         if sel:
             self.join_requested.emit(sel[1] - 1)
 
+    def _replace(self, tab: int) -> None:
+        sel = self._selected_positions()
+        if sel:
+            self.replace_requested.emit(sel[0], sel[1], tab)
+
     def _on_compare(self, original: bool) -> None:
         self._compare_btn.setText("Escuchando: original" if original else "Escuchando: editado")
         self.compare_toggled.emit(original)
@@ -636,5 +650,7 @@ class ZenScriptTab(QWidget):
         self._split_btn.setEnabled(sel is not None)
         self._join_btn.setEnabled(sel is not None)
         self._compare_btn.setEnabled(has_words)
+        for b in self._patch_buttons:
+            b.setEnabled(sel is not None)
         for b in (self._snapshot_btn, self._txt_btn, self._srt_btn):
             b.setEnabled(has_words)
