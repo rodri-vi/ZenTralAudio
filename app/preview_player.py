@@ -173,7 +173,7 @@ class PreviewPlayer(QFrame):
         self._loudness_chk.setChecked(True)
         self._loudness_chk.setToolTip("Iguala el volumen percibido al comparar Original y Procesado.")
         self._loudness_chk.toggled.connect(self.loudness_match_toggled.emit)
-        self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 16)
+        self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 36)
 
         controls_row.addWidget(self._btn_a)
         controls_row.addWidget(self._btn_b)

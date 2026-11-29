@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 import soundfile as sf
@@ -154,6 +155,49 @@ def run_in_isolated_subprocess(
             raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó audio de salida.")
         out_data, out_sr = sf.read(str(out_wav), dtype="float32", always_2d=True)
         return AudioBuffer(samples=out_data.T, sample_rate=int(out_sr))
+
+
+TRANSCRIBE_RUNTIME_DIRNAME = "transcribe-python"
+
+
+def run_isolated_json_task(
+    python_exe: Path,
+    worker_script: Path,
+    buffer: AudioBuffer,
+    model_id: str,
+    weights_dir: Path,
+    params: dict[str, Any],
+    *,
+    cancel_token: CancellationToken | None = None,
+    progress_cb: Callable[[float], None] | None = None,
+    timeout_seconds: float = 3600.0,
+) -> dict[str, Any]:
+    """Como run_in_isolated_subprocess, pero el worker devuelve un JSON (p. ej. transcripción)."""
+    if not python_exe.is_file():
+        raise ModelInferenceError(f"Runtime aislado no encontrado: {python_exe}")
+    command = [str(python_exe), str(worker_script)]
+    with tempfile.TemporaryDirectory(prefix=f"zentral_iso_{model_id}_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        in_wav = tmp / "input.wav"
+        out_json = tmp / "output.json"
+        sf.write(str(in_wav), buffer.samples.T, buffer.sample_rate, subtype="FLOAT", format="WAV")
+        req = IsolatedRunRequest(
+            model_id=model_id,
+            input_wav=str(in_wav),
+            output_wav=str(out_json),
+            weights_dir=str(weights_dir),
+            device="cpu",
+            params=params,
+        )
+        worker = _get_persistent_worker(command, weights_dir)
+        if worker is None:
+            _run_one_shot(command, req, tmp, weights_dir, model_id, cancel_token, timeout_seconds)
+        else:
+            worker.request(req.to_json_dict(), cancel_token=cancel_token, timeout=timeout_seconds,
+                           progress_cb=progress_cb)
+        if not out_json.is_file():
+            raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó resultado.")
+        return json.loads(out_json.read_text(encoding="utf-8"))
 
 
 def _run_one_shot(
@@ -321,6 +365,7 @@ class PersistentWorker:
         *,
         cancel_token: CancellationToken | None,
         timeout: float,
+        progress_cb: Callable[[float], None] | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             if self._idle_timer is not None:
@@ -369,6 +414,10 @@ class PersistentWorker:
                     message = json.loads(line[len(RESPONSE_PREFIX) :])
                     if message.get("event") == "ready":
                         self._ready = True
+                        continue
+                    if message.get("event") == "progress":
+                        if progress_cb is not None and message.get("request_id") == request_id:
+                            progress_cb(float(message.get("fraction", 0.0)))
                         continue
                     if message.get("request_id") != request_id:
                         continue

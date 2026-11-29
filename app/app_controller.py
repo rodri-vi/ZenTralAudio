@@ -128,6 +128,8 @@ class AppController(QObject):
     _sig_diagnostics_ready = Signal(object, object, object)  # (report, quality, samples)
     _sig_quality_after = Signal(object, object)  # (score, rendered)
     _sig_match_profile_ready = Signal(object)
+    _sig_transcript_ready = Signal(object, object, object)  # (words, info, samples)
+    _sig_edit_ready = Signal(object, object, object)  # (edited samples, cuts, words)
     _sig_job_progress = Signal(bool, str, float)
     _sig_job_error = Signal(str)
     _sig_export_done = Signal(str)
@@ -184,6 +186,10 @@ class AppController(QObject):
         self._render_generation = 0
         self._last_diagnostics: Any = None
         self._match_profile: dict[str, Any] | None = None
+        self.text_tab: Any = None
+        self._transcript_words: list[Any] = []
+        self._edit_undo: list[tuple[np.ndarray, dict[str, Any], list[Any]]] = []
+        self._applying_edit = False
         self._applied_full_generation = -1
 
         self._ui_timer = QTimer(self)
@@ -377,6 +383,16 @@ class AppController(QObject):
         self._source_meta = meta
         self.config_manager.add_recent_file(self._source_path)
 
+        if self.text_tab is not None:
+            if self._applying_edit:
+                self.text_tab.set_audio_available(True, str(meta.get("filename", "")), keep_transcript=True)
+            else:
+                self._edit_undo.clear()
+                self._transcript_words = []
+                self.text_tab.set_audio_available(True, str(meta.get("filename", "")))
+                self.text_tab.set_undo_available(False)
+            self._refresh_transcription_status()
+
         # Detener la reproducción anterior: el stream se abre a la frecuencia del
         # audio y debe recrearse si el nuevo archivo usa otra (si no, sonaría a
         # velocidad y tono incorrectos).
@@ -454,6 +470,11 @@ class AppController(QObject):
             self._playback.playing = False
 
         self.restoration_tab.set_audio_cleared()
+        if self.text_tab is not None:
+            self._edit_undo.clear()
+            self._transcript_words = []
+            self.text_tab.set_audio_available(False)
+            self.text_tab.set_undo_available(False)
         self.restoration_tab.waveform.set_audio(None, 0, "")
         self.restoration_tab.spectrogram.set_spectrogram(None, 0.0, 0)
         self.preview_player.clear_audio()
@@ -630,6 +651,124 @@ class AppController(QObject):
         self.restoration_tab.advanced_panel.set_values(self._advanced_values)
         self.restoration_tab.set_match_reference(None)
         self._schedule_preview_render()
+
+    # ------------------------------------------------------------------ edición por texto
+
+    def attach_text_tab(self, tab: Any) -> None:
+        self.text_tab = tab
+        tab.transcribe_requested.connect(self._transcribe)
+        tab.seek_requested.connect(self._seek_from_text)
+        tab.apply_edit_requested.connect(self._apply_text_edit)
+        tab.undo_requested.connect(self._undo_text_edit)
+        self._sig_transcript_ready.connect(self._on_transcript_ready)
+        self._sig_edit_ready.connect(self._on_edit_ready)
+        self._refresh_transcription_status()
+
+    def _refresh_transcription_status(self) -> None:
+        from models.transcriber import availability
+
+        ok, detail = availability(self.paths)
+        if self.text_tab is not None:
+            self.text_tab.set_engine_status(ok, detail)
+
+    def _seek_from_text(self, seconds: float) -> None:
+        self.seek(max(0.0, seconds - 0.05))
+
+    def _transcribe(self, language: str | None) -> None:
+        from models.transcriber import transcribe
+
+        with self._pb_lock:
+            samples = self._playback.samples_original
+            sr = self._playback.sample_rate
+        if samples is None:
+            return
+        self.text_tab.set_busy("Transcribiendo en tu Mac...")
+        self._sig_job_progress.emit(True, "Transcribiendo...", 0.0)
+
+        def _job(ctx: JobContext) -> tuple[Any, Any, np.ndarray]:
+            words, info = transcribe(
+                AudioBuffer(samples=samples, sample_rate=sr),
+                self.paths,
+                language=language,
+                cancel_token=ctx.token,
+                progress_cb=lambda f: self._sig_job_progress.emit(True, f"Transcribiendo... {int(f * 100)} %", f),
+            )
+            return words, info, samples
+
+        self.job_manager.submit(
+            "transcribe",
+            _job,
+            group_key="transcribe",
+            on_completed=lambda out: self._sig_transcript_ready.emit(*out),
+            on_failed=lambda exc: self._sig_job_error.emit(str(exc)),
+            on_cancelled=lambda: self._sig_job_progress.emit(False, "Transcripción cancelada", 0.0),
+        )
+
+    def _on_transcript_ready(self, words: list[Any], info: dict[str, Any], samples: np.ndarray) -> None:
+        with self._pb_lock:
+            if self._playback.samples_original is not samples:
+                return
+            sr = self._playback.sample_rate
+        self._transcript_words = list(words)
+        self.text_tab.set_transcript(words, samples.shape[1] / float(sr), info.get("language"))
+        self._sig_job_progress.emit(False, f"Transcripción lista ({len(words)} palabras)", 1.0)
+
+    def _apply_text_edit(self, cuts: list[tuple[float, float]]) -> None:
+        from engine.edit.transcript import apply_cuts, remap_words
+
+        with self._pb_lock:
+            samples = self._playback.samples_original
+            sr = self._playback.sample_rate
+        if samples is None or not cuts:
+            return
+        words = list(self._transcript_words)
+        self._sig_job_progress.emit(True, "Aplicando la edición...", -1.0)
+        self.job_manager.submit(
+            "text_edit",
+            lambda ctx: (apply_cuts(samples, sr, cuts), cuts, remap_words(words, cuts)),
+            group_key="text_edit",
+            on_completed=lambda out: self._sig_edit_ready.emit(*out),
+            on_failed=lambda exc: self._sig_job_error.emit(str(exc)),
+        )
+
+    def _load_edited(self, samples: np.ndarray, meta: dict[str, Any]) -> None:
+        self._applying_edit = True
+        try:
+            self._apply_loaded_audio(samples, meta)
+        finally:
+            self._applying_edit = False
+
+    def _on_edit_ready(self, edited: np.ndarray, cuts: list[tuple[float, float]], words: list[Any]) -> None:
+        with self._pb_lock:
+            original = self._playback.samples_original
+            sr = self._playback.sample_rate
+        if original is None:
+            return
+        self._edit_undo.append((original, dict(self._source_meta), list(self._transcript_words)))
+        meta = dict(self._source_meta)
+        name = str(meta.get("filename", "audio"))
+        if "(editado)" not in name:
+            meta["filename"] = f"{Path(name).stem} (editado){Path(name).suffix}"
+        meta["duration_s"] = edited.shape[1] / float(sr)
+        removed = original.shape[1] / float(sr) - meta["duration_s"]
+        self._load_edited(edited, meta)
+        self._transcript_words = list(words)
+        self.text_tab.set_transcript(words, meta["duration_s"], None)
+        self.text_tab.set_undo_available(True)
+        self.preview_player.set_processing_state(
+            False, f"Edición aplicada: {removed:.1f} s menos".replace(".", ","), 1.0
+        )
+
+    def _undo_text_edit(self) -> None:
+        if not self._edit_undo:
+            return
+        samples, meta, words = self._edit_undo.pop()
+        self._load_edited(samples, meta)
+        self._transcript_words = list(words)
+        sr = int(meta.get("sample_rate", 48000))
+        self.text_tab.set_transcript(words, samples.shape[1] / float(sr), None)
+        self.text_tab.set_undo_available(bool(self._edit_undo))
+        self.preview_player.set_processing_state(False, "Edición deshecha", 1.0)
 
     def _submit_preview_window(
         self, original: np.ndarray, sr: int, state: dict[str, Any], generation: int
@@ -1099,6 +1238,8 @@ class AppController(QObject):
                     frames = max(frames, self._playback.selection_frames[0])
             pos_s = frames / sr
         rms, peaks = self._current_levels()
+        if self.text_tab is not None and playing:
+            self.text_tab.set_playhead(pos_s)
         self.preview_player.set_position(pos_s)
         self.restoration_tab.waveform.set_position(pos_s)
         self.restoration_tab.spectrogram.set_position(pos_s)

@@ -1,0 +1,7 @@
+# Runtime aislado para la edición por texto (transcripción local con Whisper).
+# Se instala en <datos>/runtimes/transcribe-python con scripts/setup_macos.sh --with-transcription.
+# faster-whisper (MIT) + CTranslate2: en Apple Silicon, int8 en CPU (≈5× tiempo real con
+# Whisper small, igual de rápido que el backend MPS experimental y más estable).
+faster-whisper==1.2.1
+soundfile>=0.12
+soxr>=0.5

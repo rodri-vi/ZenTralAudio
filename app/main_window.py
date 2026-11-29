@@ -91,13 +91,17 @@ class MainWindow(QMainWindow):
         header_layout.addWidget(self._export_btn)
         root_layout.addWidget(header)
 
-        # Exactamente DOS pestañas principales
+        # Pestañas principales: restauración, ambientes y edición por texto
         self.tabs = QTabWidget()
         self.tabs.setObjectName("MainTabs")
         self.restoration_tab = RestorationTab()
         self.environment_tab = EnvironmentTab()
         self.tabs.addTab(self.restoration_tab, "RESTAURACIÓN IA")
         self.tabs.addTab(self.environment_tab, "AMBIENTES ACÚSTICOS")
+        from app.text_edit_tab import TextEditTab
+
+        self.text_edit_tab = TextEditTab()
+        self.tabs.addTab(self.text_edit_tab, "EDICIÓN POR TEXTO")
         root_layout.addWidget(self.tabs, stretch=1)
 
         # Reproductor permanente inferior visible en ambas pestañas
@@ -120,6 +124,8 @@ class MainWindow(QMainWindow):
         self._resources_btn.clicked.connect(self.controller.open_resource_manager)
         self._settings_btn.clicked.connect(self.controller.open_settings)
         self._export_btn.clicked.connect(self.controller.open_export_dialog)
+
+        self.controller.attach_text_tab(self.text_edit_tab)
 
         from app.magic_folder import MagicFolderController
 
