@@ -99,10 +99,12 @@ class PipelineConfig:
 
     def voice_stage_cache_key(self, source_hash: str) -> str:
         """Clave del resultado vocal al 100 %, independiente de la intensidad Dry/Wet."""
+        # Igualación de voces y sonoridad de salida se aplican después de la etapa
+        # vocal: cambiarlos no debe obligar a repetir la IA ni el DSP.
         dsp_params = {
             key: value
             for key, value in self.advanced_params.items()
-            if not str(key).startswith("model_") and key != "device"
+            if not str(key).startswith(("model_", "match_", "loudnorm_")) and key != "device"
         }
         payload = {
             "source_hash": source_hash,

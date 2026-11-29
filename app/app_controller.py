@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QInputDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
 from app.dialogs.export_dialog import ExportDialog, ExportRequest
 from app.dialogs.model_manager_dialog import ModelManagerDialog
@@ -79,6 +79,11 @@ def build_dsp_parameter_schema() -> list[UIParamDefinition]:
         UIParamDefinition("vocal_saturation", "Saturación armónica suave", "Tratamiento vocal", "float", 0.0, 0.0, 1.0, 0.05, 2, "", "Añade calidez analógica controlada."),
         UIParamDefinition("dereverb_amount", "Reducción de reverberación DSP", "Tratamiento espacial", "float", 0.0, 0.0, 1.0, 0.05, 2, "", "Reduce cola reverberante leve mediante envolvente."),
         UIParamDefinition("stereo_width", "Anchura estéreo", "Tratamiento espacial", "float", 1.0, 0.0, 2.0, 0.05, 2, "", "0 = mono, 1 = original, >1 = más amplio."),
+        UIParamDefinition("match_enabled", "Igualar con la voz de referencia", "Igualar voces", "bool", False, tooltip="Elige la referencia con «Elegir voz de referencia...» en el panel principal."),
+        UIParamDefinition("match_amount", "Cantidad de igualación", "Igualar voces", "float", 1.0, 0.0, 1.0, 0.05, 2, "", "1 = mismo timbre que la referencia; valores menores lo acercan parcialmente."),
+        UIParamDefinition("match_tone", "Igualar timbre", "Igualar voces", "bool", True, tooltip="Ecualización de fase lineal hacia el timbre de la referencia (±12 dB como máximo)."),
+        UIParamDefinition("match_loudness", "Igualar volumen", "Igualar voces", "bool", True, tooltip="Misma sonoridad integrada (LUFS) que la referencia."),
+        UIParamDefinition("match_room", "Igualar sala (añadir reverberación)", "Igualar voces", "bool", False, tooltip="Añade sala si la referencia es más reverberante (aproximado; nunca la quita)."),
         UIParamDefinition("loudnorm_enabled", "Normalizar sonoridad (LUFS)", "Salida", "bool", False, tooltip="Ajusta el volumen final a una sonoridad integrada fija (ITU-R BS.1770)."),
         UIParamDefinition("loudnorm_target", "Sonoridad objetivo", "Salida", "float", -16.0, -24.0, -12.0, 1.0, 0, "LUFS", "−16 LUFS: estándar de podcast. −14: más fuerte (streaming). −23: broadcast (EBU R128)."),
     ]
@@ -122,6 +127,7 @@ class AppController(QObject):
     _sig_render_ready = Signal(object)
     _sig_diagnostics_ready = Signal(object, object, object)  # (report, quality, samples)
     _sig_quality_after = Signal(object, object)  # (score, rendered)
+    _sig_match_profile_ready = Signal(object)
     _sig_job_progress = Signal(bool, str, float)
     _sig_job_error = Signal(str)
     _sig_export_done = Signal(str)
@@ -177,6 +183,7 @@ class AppController(QObject):
         self._sd_stream: Any = None
         self._render_generation = 0
         self._last_diagnostics: Any = None
+        self._match_profile: dict[str, Any] | None = None
         self._applied_full_generation = -1
 
         self._ui_timer = QTimer(self)
@@ -209,6 +216,9 @@ class AppController(QObject):
         self._sig_diagnostics_ready.connect(self._apply_diagnostics)
         self._sig_quality_after.connect(self._apply_quality_after)
         self.restoration_tab.diagnostics.apply_recommendation_requested.connect(self._apply_recommendation)
+        self.restoration_tab.match_reference_requested.connect(self._choose_match_reference)
+        self.restoration_tab.match_clear_requested.connect(self._clear_match_reference)
+        self._sig_match_profile_ready.connect(self._apply_match_profile)
         self._sig_job_progress.connect(self.preview_player.set_processing_state)
         self._sig_job_error.connect(self._on_render_error)
         self._sig_export_done.connect(self._on_export_done)
@@ -570,6 +580,57 @@ class AppController(QObject):
             self._apply_preset_resolution(preset_id)
         self.preview_player.set_processing_state(True, "Aplicando la recomendación del diagnóstico...", 0.05)
 
+    # ------------------------------------------------------------------ igualar voces
+
+    def _choose_match_reference(self) -> None:
+        start_dir = self.config_manager.settings.last_open_dir or str(Path.home())
+        path, _ = QFileDialog.getOpenFileName(
+            self.restoration_tab,
+            "Elegir la voz de referencia",
+            start_dir,
+            "Audio (*.wav *.flac *.mp3 *.m4a *.aac *.aif *.aiff *.ogg);;Todos los archivos (*)",
+        )
+        if not path:
+            return
+        self.preview_player.set_processing_state(True, "Midiendo la voz de referencia...", -1.0)
+
+        def _job(ctx: JobContext) -> dict[str, Any]:
+            from engine.dsp.voice_match import voice_profile
+
+            buf, _meta = load_audio(path, paths=self.paths, config=self.config_manager.settings,
+                                    cancel_token=ctx.token)
+            return voice_profile(buf, name=Path(path).name)
+
+        self.job_manager.submit(
+            "match_reference",
+            _job,
+            group_key="match_reference",
+            on_completed=lambda profile: self._sig_match_profile_ready.emit(profile),
+            on_failed=lambda exc: self._sig_job_error.emit(
+                exc.format_for_user() if isinstance(exc, ZenTralAudioError) else str(exc)
+            ),
+        )
+
+    def _apply_match_profile(self, profile: dict[str, Any]) -> None:
+        self._match_profile = profile
+        parts = []
+        if profile.get("lufs") is not None:
+            parts.append(f"{profile['lufs']:.0f} LUFS")
+        if profile.get("rt60") is not None:
+            parts.append(f"sala {profile['rt60']:.1f} s".replace(".", ","))
+        self.restoration_tab.set_match_reference(str(profile.get("name") or "Referencia"), " · ".join(parts))
+        self._advanced_values["match_enabled"] = True
+        self.restoration_tab.advanced_panel.set_values(self._advanced_values)
+        self.preview_player.set_processing_state(False, "Voz de referencia lista", 1.0)
+        self._schedule_preview_render()
+
+    def _clear_match_reference(self) -> None:
+        self._match_profile = None
+        self._advanced_values["match_enabled"] = False
+        self.restoration_tab.advanced_panel.set_values(self._advanced_values)
+        self.restoration_tab.set_match_reference(None)
+        self._schedule_preview_render()
+
     def _submit_preview_window(
         self, original: np.ndarray, sr: int, state: dict[str, Any], generation: int
     ) -> None:
@@ -671,6 +732,8 @@ class AppController(QObject):
         env_flag = self._env_enabled if include_environment is None else include_environment
         adv = dict(self._advanced_values)
         adv["device"] = self.config_manager.settings.preferred_device
+        if self._match_profile is not None:
+            adv["match_profile"] = self._match_profile
         return {
             "model_id": self._selected_model_id,
             "preset_id": self._selected_preset_id,
