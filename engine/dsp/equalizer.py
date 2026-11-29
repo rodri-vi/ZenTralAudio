@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 
 import numpy as np
@@ -48,6 +49,38 @@ def _highshelf_sos(freq: float, gain_db: float, q: float, sample_rate: int) -> n
     return np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]], dtype=np.float64)
 
 
+# Con fase cero (sosfiltfilt) cada filtro se aplica dos veces (ida y vuelta): la magnitud
+# se eleva al cuadrado. Para que los dB y las frecuencias de corte signifiquen lo que dicen,
+# los filtros pensados para fase cero se diseñan con la mitad de ganancia y con la
+# frecuencia de corte compensada (−3 dB exactos en la frecuencia indicada).
+ZERO_PHASE_GAIN_FACTOR = 0.5
+
+
+@functools.lru_cache(maxsize=64)
+def zero_phase_butter(order: int, freq: float, btype: str, sample_rate: int) -> np.ndarray:
+    """Butterworth para fase cero con −3 dB en ``freq`` tras la ida y vuelta."""
+    from scipy.signal import sosfreqz
+
+    nyquist = sample_rate * 0.5
+    k = (math.sqrt(2.0) - 1.0) ** (1.0 / (2 * order))  # analógico: (|H|²)² = ½ en freq
+    fc = freq / k if btype == "lowpass" else freq * k
+    # Ajuste fino digital (la transformación bilineal deforma los agudos): bisección sobre fc.
+    lo, hi = (freq, nyquist * 0.98) if btype == "lowpass" else (10.0, freq)
+    fc = min(max(fc, lo), hi)
+    for _ in range(30):
+        sos = butter(order, fc / nyquist, btype=btype, output="sos")
+        mag2 = abs(sosfreqz(sos, worN=[freq], fs=sample_rate)[1][0]) ** 2
+        if abs(mag2 - 1 / math.sqrt(2.0)) < 1e-4:
+            break
+        too_much = mag2 < 1 / math.sqrt(2.0)  # atenúa demasiado en freq
+        if btype == "lowpass":
+            lo, hi = (fc, hi) if too_much else (lo, fc)
+        else:
+            lo, hi = (lo, fc) if too_much else (fc, hi)
+        fc = (lo + hi) / 2
+    return butter(order, fc / nyquist, btype=btype, output="sos")
+
+
 def apply_sos_safe(samples: np.ndarray, sos: np.ndarray, *, zero_phase: bool = True) -> np.ndarray:
     """Aplica filtro SOS evitando errores de padding en señales muy cortas."""
     n = samples.shape[1]
@@ -75,13 +108,13 @@ def apply_equalizer(
     sos_sections: list[np.ndarray] = []
 
     if hp_freq > 22.0 and hp_freq < nyquist * 0.85:
-        sos_sections.append(butter(2, hp_freq / nyquist, btype="highpass", output="sos"))
+        sos_sections.append(zero_phase_butter(2, hp_freq, "highpass", sr))
 
     if lp_freq < nyquist * 0.96 and lp_freq > max(150.0, hp_freq * 1.5):
-        sos_sections.append(butter(2, lp_freq / nyquist, btype="lowpass", output="sos"))
+        sos_sections.append(zero_phase_butter(2, lp_freq, "lowpass", sr))
 
     if abs(mid_gain_db) >= 0.05:
-        sos_sections.append(_peaking_sos(mid_freq, mid_gain_db, mid_q, sr))
+        sos_sections.append(_peaking_sos(mid_freq, mid_gain_db * ZERO_PHASE_GAIN_FACTOR, mid_q, sr))
 
     if extra_bands:
         for band in extra_bands:
@@ -92,7 +125,7 @@ def apply_equalizer(
                 sos_sections.append(
                     _peaking_sos(
                         float(band.get("freq", 1000.0)),
-                        gain,
+                        gain * ZERO_PHASE_GAIN_FACTOR,
                         float(band.get("q", 1.0)),
                         sr,
                     )

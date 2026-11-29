@@ -8,7 +8,12 @@ import numpy as np
 from scipy.signal import butter, lfilter, sosfilt
 
 from engine.audio_types import AudioBuffer
-from engine.dsp.equalizer import _highshelf_sos, _peaking_sos, apply_sos_safe
+from engine.dsp.equalizer import (
+    ZERO_PHASE_GAIN_FACTOR,
+    _highshelf_sos,
+    _peaking_sos,
+    apply_sos_safe,
+)
 
 
 def apply_vocal_treatment(
@@ -26,9 +31,9 @@ def apply_vocal_treatment(
     # 1. Presencia (3.5 kHz) y claridad (9.5 kHz)
     sos_list: list[np.ndarray] = []
     if abs(presence_db) >= 0.05 and sr > 8000:
-        sos_list.append(_peaking_sos(3500.0, presence_db, 1.0, sr))
+        sos_list.append(_peaking_sos(3500.0, presence_db * ZERO_PHASE_GAIN_FACTOR, 1.0, sr))
     if abs(clarity_db) >= 0.05 and sr > 22000:
-        sos_list.append(_highshelf_sos(9500.0, clarity_db, 0.707, sr))
+        sos_list.append(_highshelf_sos(9500.0, clarity_db * ZERO_PHASE_GAIN_FACTOR, 0.707, sr))
 
     if sos_list:
         x = apply_sos_safe(x, np.vstack(sos_list), zero_phase=True).astype(np.float64)

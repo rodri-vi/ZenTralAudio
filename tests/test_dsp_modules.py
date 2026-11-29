@@ -59,3 +59,25 @@ def test_safety_limiter_prevents_clipping() -> None:
     ceiling_lin = 10.0 ** (-1.0 / 20.0)
     assert float(np.max(np.abs(limited.samples))) <= ceiling_lin + 1e-5
     assert np.all(np.isfinite(limited.samples))
+
+
+@pytest.mark.unit
+def test_zero_phase_eq_gains_and_cutoffs_mean_what_they_say() -> None:
+    """Con fase cero el filtro se aplica dos veces: +6 dB deben ser +6 dB, no +12 dB."""
+    from engine.dsp.equalizer import apply_equalizer
+    from engine.dsp.vocal_treatment import apply_vocal_treatment
+
+    sr = 48000
+    t = np.arange(sr) / sr
+
+    def gain_at(f: float, fn) -> float:  # noqa: ANN001
+        x = (0.1 * np.sin(2 * np.pi * f * t)).astype(np.float32)[None, :]
+        y = fn(AudioBuffer(samples=x, sample_rate=sr)).samples
+        core = slice(sr // 4, 3 * sr // 4)
+        return float(20 * np.log10(np.std(y[:, core]) / np.std(x[:, core])))
+
+    assert gain_at(2500, lambda b: apply_equalizer(b, hp_freq=20, lp_freq=24000, mid_gain_db=6.0)) == \
+        pytest.approx(6.0, abs=0.3)
+    assert gain_at(80, lambda b: apply_equalizer(b, hp_freq=80, lp_freq=24000)) == pytest.approx(-3.0, abs=0.4)
+    assert gain_at(8000, lambda b: apply_equalizer(b, hp_freq=20, lp_freq=8000)) == pytest.approx(-3.0, abs=0.4)
+    assert gain_at(3500, lambda b: apply_vocal_treatment(b, presence_db=3.0)) == pytest.approx(3.0, abs=0.3)
