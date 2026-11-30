@@ -75,6 +75,8 @@ class ZenScriptSession:
         self.fingerprint = fingerprint
         self.settings = EditSettings()
         self.voice_profile_id: str | None = None  # perfil de voz autorizado usado en este proyecto
+        self._rewrite: set[int] = set()
+        self.recovered: list[str] = []  # fragmentos dañados del proyecto que han vuelto a lo que se dijo
         self.patch_meta: dict[int, dict[str, Any]] = {}  # Voice Patch: fragmentos añadidos
         self.context: SourceContext = build_context(samples, sample_rate, self.words, features)
         self.history = History(EditState(order=[w.id for w in self.words]))
@@ -129,6 +131,8 @@ class ZenScriptSession:
 
         if audio.shape[0] != self.samples.shape[0]:
             raise ValueError("El fragmento debe tener los mismos canales que la grabación.")
+        if not np.all(np.isfinite(audio)):
+            raise ValueError("El fragmento contiene audio dañado.")
         wid = PATCH_ID_BASE + len(self.patch_meta)
         dur = audio.shape[1] / self.sample_rate
         if span is not None:
@@ -159,6 +163,15 @@ class ZenScriptSession:
         }
         self._cache = None
         return wid
+
+    def _said_instead(self, meta: dict[str, Any]) -> np.ndarray:
+        """Audio original de lo que un fragmento sustituye (para recuperar proyectos dañados)."""
+        ids = [w for w in (meta.get("details") or {}).get("replaces") or [] if w in self.by_id]
+        if not ids:
+            return np.zeros((self.samples.shape[0], int(0.1 * self.sample_rate)), dtype=np.float32)
+        a, b = self.by_id[ids[0]].start, self.by_id[ids[-1]].end
+        self.recovered.append(str(meta.get("text", "")))
+        return self.samples[:, int(a * self.sample_rate) : int(b * self.sample_rate)].astype(np.float32)
 
     def is_synthetic(self, word_id: int) -> bool:
         return bool(self.patch_meta.get(word_id, {}).get("synthetic"))
@@ -206,8 +219,9 @@ class ZenScriptSession:
 
             for wid in self.patch_meta:
                 target = assets / f"patch_{wid}.wav"
-                if not target.is_file():
+                if wid in self._rewrite or not target.is_file():
                     sf.write(str(target), self.context.patches[wid].T, self.sample_rate, subtype="FLOAT")
+            self._rewrite.clear()
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(path)
@@ -231,10 +245,17 @@ class ZenScriptSession:
 
             assets = assets_dir_for(Path(path))
             for meta in data["patches"]:
-                audio, sr = sf.read(str(assets / meta["file"]), dtype="float32", always_2d=True)
+                try:
+                    audio = sf.read(str(assets / meta["file"]), dtype="float32", always_2d=True)[0].T
+                except (OSError, RuntimeError):
+                    audio = np.full((samples.shape[0], 1), np.nan, dtype=np.float32)
                 edges = PatchEdges(**meta["edges"]) if meta.get("edges") else None
                 span = tuple(meta["span"]) if meta.get("span") else None
-                wid = session.add_patch(audio.T, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
+                if not np.all(np.isfinite(audio)):  # fragmento dañado o perdido: suena lo que se dijo en su lugar
+                    audio, edges, span = session._said_instead(meta), None, None
+                    meta = dict(meta, kind="reused", synthetic=False)
+                    session._rewrite.add(int(meta["id"]))
+                wid = session.add_patch(audio, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
                                         profile_id=meta.get("profile_id"), details=meta.get("details"),
                                         edges=edges, span=span)
                 if wid != int(meta["id"]):

@@ -46,7 +46,7 @@ def _envelope(samples: np.ndarray, bins: int = 600) -> list[float]:
         return []
     step = max(1, samples.shape[1] // bins)
     n = step * (samples.shape[1] // step)
-    env = np.abs(samples[:, :n]).max(axis=0).reshape(-1, step).max(axis=1)
+    env = np.nan_to_num(np.abs(samples[:, :n]).max(axis=0), posinf=0.0).reshape(-1, step).max(axis=1)
     return (env / (env.max() + 1e-9)).tolist()
 
 
@@ -206,7 +206,12 @@ class ZenScriptController(QObject):
             path = project_path_for(projects, Path(source["path"]), fp)
             if not path.is_file():
                 return None
-            return ZenScriptSession.load(path, samples, sr), "Proyecto Zen Script recuperado: puedes seguir editando."
+            session = ZenScriptSession.load(path, samples, sr)
+            msg = "Proyecto Zen Script recuperado: puedes seguir editando."
+            if session.recovered:
+                words = "», «".join(session.recovered)
+                msg += f" El audio de «{words}» estaba dañado y ha vuelto a lo que se dijo: cámbialo otra vez."
+            return session, msg
 
         def _done(out: Any) -> None:
             if out is not None:

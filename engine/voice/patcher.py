@@ -360,6 +360,10 @@ class _Cut:
     right_start: float  # s del original donde sigue el audio de la derecha
 
 
+def _original(ctx: Any, wid: int | None) -> Any:
+    return ctx.words.get(wid) if wid is not None and not ctx.is_patch(wid) else None
+
+
 def plan_cut(session: Any, spot: EditSpot, rep: TakeReport) -> _Cut:
     """Qué parte de la toma se usa y con qué instantes del original se corresponde."""
     from models.voice_ai import LATENT_S
@@ -372,8 +376,9 @@ def plan_cut(session: Any, spot: EditSpot, rep: TakeReport) -> _Cut:
     right = [w for w in rep.words[rep.n_new :]]
     first = ctx.words[spot.ids[0]] if spot.ids else None
     last = ctx.words[spot.ids[-1]] if spot.ids else None
-    left_w = ctx.words.get(spot.left_id) if spot.left_id is not None else None
-    right_w = ctx.words.get(spot.right_id) if spot.right_id is not None else None
+    # Los tiempos de un fragmento son los suyos, no los del original: como vecino no sirven de referencia.
+    left_w = _original(ctx, spot.left_id)
+    right_w = _original(ctx, spot.right_id)
     dur_src = ctx.duration
 
     # --- por la izquierda
@@ -595,6 +600,8 @@ def build_patch(paths: Any, session: Any, spot: EditSpot, rep: TakeReport, *, ca
     if has_mark:
         audio = audio + (marked - audio) * _inside(audio.shape[0], sr, start, end)
     audio = _to_channels(audio, session, cut)
+    if not np.all(np.isfinite(audio)):
+        raise RuntimeError("El fragmento generado no es válido. Prueba otra vez.")
     details = {
         "calibration_db": round(eq_gain, 2), "background_db": round(noise_db, 1) or None, "level_fix_db": round(level_fix, 2), "lead_s": round(edges.lead, 3), "tail_s": round(edges.tail, 3),
         "similarity": None if rep.similarity is None else round(rep.similarity, 3), "heard": rep.heard,
@@ -647,7 +654,10 @@ def _to_channels(x: np.ndarray, session: Any, cut: _Cut) -> np.ndarray:
         return x[None, :].astype(np.float32)
     sr = session.sample_rate
     a = max(0, int((cut.left_end - 2.0) * sr))
-    ctx = session.samples[:, a : int((cut.right_start + 2.0) * sr)]
+    b = int((max(cut.right_start, cut.left_end) + 2.0) * sr)
+    ctx = session.samples[:, a:b]
+    if ctx.shape[1] < int(0.1 * sr):  # sin audio de alrededor: todos los canales iguales
+        return np.repeat(x[None, :], ch, axis=0).astype(np.float32)
     mono_rms = float(np.sqrt(np.mean(ctx.mean(axis=0) ** 2))) + 1e-9
     gains = np.clip(np.sqrt(np.mean(ctx**2, axis=1)) / mono_rms, 0.1, 4.0)
     return (x[None, :] * gains[:, None]).astype(np.float32)

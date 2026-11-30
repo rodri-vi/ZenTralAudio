@@ -526,6 +526,8 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
             word_times.append((wid, (start + t0 * sr) / sr, (start + t1 * sr) / sr))
         pos = start + n
 
+    if not np.all(np.isfinite(out)):  # nunca debe llegar audio no válido al reproductor ni al archivo
+        out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
     peak = float(np.max(np.abs(out))) if out.size else 0.0
     if peak > 0.995:
         from engine.audio_types import AudioBuffer

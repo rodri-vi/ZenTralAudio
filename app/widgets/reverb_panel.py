@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLay
 
 from app.theme import Palette
 from app.widgets.knob import KnobControl
+from app.widgets.safe_paint import safe_paint
 
 DEEP_COPPER = Palette.DEEP_COPPER
 
@@ -83,6 +84,7 @@ class KnobSection(QFrame):
         self.grid.setVerticalSpacing(0)
         layout.addLayout(self.grid, stretch=1)
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -160,6 +162,7 @@ class ReverbPanel(QFrame):
             f'<span style="color:{Palette.TEXT_SECONDARY}">{room_text}</span>'
         )
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.knob import KnobControl
+from app.widgets.safe_paint import safe_paint
 from engine.dsp.channel_strip import DEFAULTS, PRESETS, eq_response, normalized, preset_params
 
 DEEP_COPPER = Palette.DEEP_COPPER
@@ -189,6 +190,7 @@ class PowerSection(QFrame):
             self.power.setStyleSheet(f"QPushButton {{ color: {c}; background: {Palette.POWER_BG}; border: 1px solid {c};"
                                      " border-radius: 11px; padding: 0; font-size: 12px; }")
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -215,6 +217,7 @@ class EqCurve(QWidget):
         self._active = active
         self.update()
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -264,6 +267,7 @@ class EqCurve(QWidget):
 class StripPanel(QFrame):
     """Fondo del «plugin» (degradado cálido como la reverb)."""
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)

@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QRadial
 from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
+from app.widgets.safe_paint import safe_paint
 
 # Trazo de onda del logotipo (resources/icons/zentralaudio.svg, lienzo de 128 px).
 _LOGO_WAVE = [(26, 64), (38, 64), (44, 42), (52, 88), (60, 28), (68, 98), (76, 40), (84, 78), (90, 64), (102, 64)]
@@ -63,6 +64,7 @@ class BrandBackground(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self._tile = pattern_tile()
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         rect = QRectF(self.rect())

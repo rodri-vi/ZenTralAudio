@@ -12,6 +12,7 @@ edición, separados a propósito:
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -45,6 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.theme import Palette
+from app.widgets.safe_paint import safe_paint
 from app.widgets.transcript_view import TranscriptView
 from engine.edit.transcript import DEFAULT_FILLERS
 
@@ -150,6 +152,7 @@ class EditTimeline(QWidget):
         if self._duration > 0:
             self.seek_requested.emit(max(0.0, event.position().x() / max(1, self.width()) * self._duration))
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
@@ -166,7 +169,7 @@ class EditTimeline(QWidget):
         p.setPen(QPen(Palette.qcolor(Palette.ACCENT_PRIMARY, 200), 1))
         for i, v in enumerate(self._env):
             x = r.left() + i / n * w
-            h = v * (r.height() / 2 - 4)
+            h = min(1.0, v) * (r.height() / 2 - 4) if math.isfinite(v) else 0.0
             p.drawLine(int(x), int(mid - h), int(x), int(mid + h))
         for t, warn in self._joins:
             x = r.left() + t / self._duration * w

@@ -10,6 +10,7 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent, QMouseEvent, QPainter, QP
 from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
+from app.widgets.safe_paint import safe_paint
 
 
 class WaveformWidget(QWidget):
@@ -205,6 +206,7 @@ class WaveformWidget(QWidget):
         painter.end()
         return pixmap
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
