@@ -142,6 +142,36 @@ QTabWidget#MainTabs > QTabBar::tab:hover:!selected {
     background-color: #1C1C1C;
 }
 
+/* Pestañas dentro de ventanas de diálogo (p. ej. «Reemplazar lo dicho»): panel sólido,
+   si no Qt deja el panel sin pintar y sale negro en el tema claro. */
+QDialog QTabWidget::pane {
+    background-color: #1A1A1A;
+    border: 1px solid #363636;
+    border-radius: 6px;
+    top: -1px;
+}
+
+QDialog QTabBar::tab {
+    background-color: #141414;
+    color: #A89E8A;
+    border: 1px solid #363636;
+    border-bottom: none;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    padding: 7px 16px;
+    margin-right: 3px;
+}
+
+QDialog QTabBar::tab:selected {
+    background-color: #1A1A1A;
+    color: #F5EFE1;
+    border-top: 2px solid #D4AF37;
+}
+
+QDialog QTabBar::tab:hover:!selected {
+    color: #F5EFE1;
+}
+
 /* Botones */
 QPushButton, QToolButton {
     background-color: #222222;
