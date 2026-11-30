@@ -659,7 +659,7 @@ class VoiceController(QObject):
     def _register(self, patch: Any, request: VoiceRequest) -> int:
         s = self.session
         profile = self.profile()
-        details = dict(patch.details, engine="VoxCPM2", watermark=None, profile=profile.name if profile else None)
+        details = dict(patch.details, engine="VoxCPM2", profile=profile.name if profile else None)
         return s.add_patch(patch.audio, request.text, kind="generated", synthetic=True,
                            profile_id=s.voice_profile_id, details=details, edges=patch.edges,
                            span=(patch.start, patch.end))

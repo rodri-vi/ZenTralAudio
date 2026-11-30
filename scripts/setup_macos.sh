@@ -6,8 +6,10 @@
 #   scripts/setup_macos.sh --with-enhance      # + Studio Enhance (estilo Adobe Podcast, ~1,5 GB)
 #   scripts/setup_macos.sh --with-transcription # + Zen Script (transcripción ~0,5 GB y alineación
 #                                                #   fonética es/en/ca ~3,8 GB; requiere --with-ai)
-#   scripts/setup_macos.sh --with-voice-patch   # + Voice Patch: generar correcciones con voz autorizada
-#                                                #   (Chatterbox Multilingual, MIT, ~3 GB + runtime ~1 GB)
+#   scripts/setup_macos.sh --with-voice-ai      # + perfil de voz con IA y cambiar lo dicho (VoxCPM2, 48 kHz,
+#                                                #   Apache-2.0, ~3,3 GB + runtime ~0,5 GB; solo Apple Silicon)
+#   scripts/setup_macos.sh --with-voice-patch   # + generador de voz anterior (Chatterbox Multilingual, MIT,
+#                                                #   ~3 GB + runtime ~1 GB), para Mac con Intel
 #   scripts/setup_macos.sh --import-models DIR # copia pesos ya descargados (models_data)
 #
 # - Usa uv (instalado desde PyPI en el usuario si falta) para obtener Python 3.11
@@ -23,15 +25,17 @@ WITH_AI=0
 WITH_ENHANCE=0
 WITH_TRANSCRIPTION=0
 WITH_VOICE=0
+WITH_VOICE_AI=0
 IMPORT_FROM=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-ai) WITH_AI=1 ;;
     --with-enhance) WITH_AI=1; WITH_ENHANCE=1 ;;
     --with-transcription) WITH_TRANSCRIPTION=1; WITH_AI=1 ;;
+    --with-voice-ai) WITH_VOICE_AI=1; WITH_TRANSCRIPTION=1; WITH_AI=1 ;;
     --with-voice-patch) WITH_VOICE=1; WITH_TRANSCRIPTION=1; WITH_AI=1 ;;
     --import-models) IMPORT_FROM="${2:?Falta la carpeta models_data}"; shift ;;
-    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,18p "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -121,6 +125,21 @@ if [[ $WITH_VOICE -eq 1 ]]; then
   "$UV" pip install --python "$VRT/bin/python" -r "$ROOT/requirements-voice-runtime.txt"
   echo "▶ Generador de voz (Chatterbox Multilingual, MIT, verificado con SHA-256)"
   "$VRT/bin/python" "$ROOT/scripts/download_voice_model.py" "$DATA/models_data"
+fi
+
+if [[ $WITH_VOICE_AI -eq 1 ]]; then
+  if [[ "$ARCH" != "arm64" ]]; then
+    echo "⚠️  La voz con IA necesita un Mac con chip de Apple: se omite (usa --with-voice-patch)."
+  else
+    MRT="$DATA/runtimes/voice-mlx-python"
+    if [[ ! -x "$MRT/bin/python" ]]; then
+      echo "▶ Creando runtime de voz con IA en $MRT"
+      "$UV" venv --python 3.11 "$MRT"
+    fi
+    "$UV" pip install --python "$MRT/bin/python" --exclude-newer 2026-11-16 -r "$ROOT/requirements-voice-ai-runtime.txt"
+    echo "▶ Modelos de voz con IA (VoxCPM2, WeSpeaker y PerTh, verificados con SHA-256)"
+    "$ROOT/.venv/bin/python" "$ROOT/scripts/download_voice_ai.py" "$DATA/models_data"
+  fi
 fi
 
 if [[ -n "$IMPORT_FROM" ]]; then

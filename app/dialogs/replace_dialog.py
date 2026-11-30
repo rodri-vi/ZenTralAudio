@@ -358,7 +358,7 @@ class ReplaceDialog(QDialog):
                 self._use()
             return
         if not self.replace_btn.isEnabled():
-            if self.create_btn.isVisible() and self.create_btn.isEnabled():
+            if not self.create_btn.isHidden() and self.create_btn.isEnabled():
                 self._create_profile()
             return
         self.replace_requested.emit(self.value())

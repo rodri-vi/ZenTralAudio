@@ -11,6 +11,7 @@
    (``PatchEdges``): no se unen dos sonidos distintos.
 5. **Calibrar**: como el códec también reconstruye audio que ya se conoce, la diferencia de
    timbre y nivel entre esa reconstrucción y el original se mide y se corrige en el fragmento.
+6. **Marcar**: lo nuevo lleva una marca de agua inaudible y queda registrado como sintético.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from engine.audio_types import AudioBuffer
-from engine.voice import prosody
+from engine.voice import prosody, watermark
 from engine.voice.spot import EditSpot
 from engine.zenscript.render import PatchEdges
 
@@ -520,13 +521,19 @@ def build_patch(paths: Any, session: Any, spot: EditSpot, rep: TakeReport, *, ca
     end = edges.lead + min((rep.end_new - cut.f0 * LATENT_S) + 0.03, n_gen / sr)
     level_fix = _level_fix(session, spot, audio[int(start * sr) : int(end * sr)])
     if level_fix:
-        audio = audio * _level_ramp(audio.shape[0], sr, start, end, level_fix)
+        audio = audio * (10 ** (level_fix * _inside(audio.shape[0], sr, start, end) / 20)).astype(np.float32)
+    # Marca de agua inaudible solo en lo nuevo: los extremos son audio de las vecinas.
+    marked = watermark.embed(paths, audio, sr)
+    has_mark = marked is not audio
+    if has_mark:
+        audio = audio + (marked - audio) * _inside(audio.shape[0], sr, start, end)
     audio = _to_channels(audio, session, cut)
     details = {
         "calibration_db": round(eq_gain, 2), "level_fix_db": round(level_fix, 2), "lead_s": round(edges.lead, 3), "tail_s": round(edges.tail, 3),
         "similarity": None if rep.similarity is None else round(rep.similarity, 3), "heard": rep.heard,
         "pronunciation": round(rep.align, 3), "score": round(rep.score, 3), "seed": rep.take.seed,
         "duration_s": round(audio.shape[1] / sr, 3), "replaces": list(spot.ids),
+        "watermark": "PerTh" if has_mark else None,
     }
     return Patch(audio, edges, start, max(end, start + 0.05), rep, details)
 
@@ -556,13 +563,12 @@ def _level_fix(session: Any, spot: EditSpot, new: np.ndarray) -> float:
     return float(np.clip(np.sign(diff) * extra, -LEVEL_MAX_FIX_DB, LEVEL_MAX_FIX_DB))
 
 
-def _level_ramp(n: int, sr: int, start: float, end: float, gain_db: float, ramp_s: float = 0.06) -> np.ndarray:
-    """Ganancia que vale 0 dB en los extremos (son audio de las vecinas) y ``gain_db`` en lo nuevo."""
+def _inside(n: int, sr: int, start: float, end: float, ramp_s: float = 0.06) -> np.ndarray:
+    """1 en lo nuevo y 0 en los extremos (audio de las vecinas), con rampas suaves."""
     t = np.arange(n) / sr
     up = np.clip((t - (start - ramp_s)) / ramp_s, 0.0, 1.0)
     down = np.clip(((end + ramp_s) - t) / ramp_s, 0.0, 1.0)
-    shape = 0.5 - 0.5 * np.cos(np.pi * np.minimum(up, down))
-    return (10 ** (gain_db * shape / 20)).astype(np.float32)
+    return (0.5 - 0.5 * np.cos(np.pi * np.minimum(up, down))).astype(np.float32)
 
 
 def _to_channels(x: np.ndarray, session: Any, cut: _Cut) -> np.ndarray:

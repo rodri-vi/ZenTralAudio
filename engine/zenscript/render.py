@@ -238,10 +238,20 @@ def _equal_power(n: int) -> tuple[np.ndarray, np.ndarray]:
     return np.cos(t), np.sin(t)
 
 
-def _linked_fade(a: np.ndarray, b: np.ndarray, sr: int) -> np.ndarray:
-    """Funde dos versiones del mismo sonido sin que baje la energía a mitad.
+def _keep_power(a: np.ndarray, b: np.ndarray, wa: np.ndarray, wb: np.ndarray) -> np.ndarray:
+    """``a·wa + b·wb`` con la energía constante, sea cual sea el parecido entre los dos."""
+    num = np.sum(a * b, axis=1, keepdims=True)
+    den = np.sqrt(np.sum(a * a, axis=1, keepdims=True) * np.sum(b * b, axis=1, keepdims=True)) + 1e-12
+    rho = np.clip(num / den, 0.0, 1.0)
+    norm = np.sqrt(wa**2 + wb**2 + 2.0 * rho * wa * wb)
+    return (a * wa + b * wb) / norm
 
-    Los graves y medios están en fase (fundido lineal); los agudos no (igual potencia).
+
+def _linked_fade(a: np.ndarray, b: np.ndarray, sr: int) -> np.ndarray:
+    """Funde dos versiones del mismo sonido sin que baje ni suba la energía a mitad.
+
+    Graves y medios van casi en fase y los agudos no: se funden por separado, cada uno según
+    lo que se parecen de verdad.
     """
     n = a.shape[1]
     t = np.linspace(0.0, 1.0, n, dtype=np.float32)
@@ -250,12 +260,11 @@ def _linked_fade(a: np.ndarray, b: np.ndarray, sr: int) -> np.ndarray:
     from scipy.signal import butter, sosfiltfilt
 
     sos = butter(2, min(0.95, 3500.0 / (sr / 2)), output="sos")
-    pad = min(n - 1, 3 * 15)
-    la = sosfiltfilt(sos, a, axis=1, padlen=pad).astype(np.float32)
-    lb = sosfiltfilt(sos, b, axis=1, padlen=pad).astype(np.float32)
-    low = la * (1 - t) + lb * t
-    high = (a - la) * np.cos(t * np.pi / 2) + (b - lb) * np.sin(t * np.pi / 2)
-    return low + high
+    pad = min(n - 1, 45)
+    la = sosfiltfilt(sos, a, axis=1, padlen=pad)
+    lb = sosfiltfilt(sos, b, axis=1, padlen=pad)
+    out = _keep_power(la, lb, 1 - t, t) + _keep_power(a - la, b - lb, 1 - t, t)
+    return out.astype(np.float32)
 
 
 def _synth_room_tone(ctx: SourceContext, n: int, rng: np.random.Generator) -> np.ndarray:
