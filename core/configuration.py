@@ -46,6 +46,8 @@ class AppSettings:
     ui_theme: str = "dark"
     # Pestaña DINÁMICA Y EQ: últimos ajustes de la tira de canal de la voz.
     channel_strip: dict[str, Any] = field(default_factory=dict)
+    # Perfil de voz: quién confirmó la última autorización (para no volver a escribirlo).
+    voice_confirmed_by: str = ""
 
     def validate(self) -> None:
         """Valida invariantes de configuración antes de usar o persistir."""

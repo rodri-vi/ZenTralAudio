@@ -5,8 +5,8 @@ controlador (app/zen_script_controller.py) hacen el trabajo. Tres tipos de
 edición, separados a propósito:
 - «Corregir texto»: arregla la transcripción; el audio NO cambia.
 - Eliminar / mover / duplicar / pausas: cambian el audio (siempre deshacible).
-- «Reemplazar lo dicho» (Voice Patch): regrabar, reutilizar o generar; llega
-  en una fase posterior y aquí aparece desactivado.
+- «Cambiar lo dicho»: doble clic en una palabra o en lo seleccionado; con el perfil de
+  voz creado desde el propio audio, buscando la palabra o regrabándola.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import html
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QRectF, Qt, QUrl, Signal
+from PySide6.QtCore import QPoint, QRectF, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QColor,
     QKeySequence,
@@ -35,9 +35,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMenu,
+    QProgressBar,
     QPushButton,
     QSlider,
-    QTextBrowser,
     QTextEdit,
     QToolButton,
     QVBoxLayout,
@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.theme import Palette
+from app.widgets.transcript_view import TranscriptView
 from engine.edit.transcript import DEFAULT_FILLERS
 
 LANGUAGES = [("Automático", None), ("Español", "es"), ("Català", "ca"), ("English", "en")]
@@ -74,6 +75,51 @@ class Token:
     fixed: bool = False
     warn: bool = False
     patch: str | None = None  # "recorded" | "reused" | "generated"
+    pending: bool = False  # se está generando su sustituto
+
+
+class VoiceResultBar(QFrame):
+    """Resultado del último cambio: escucharlo, probar otra versión, comparar o deshacer."""
+
+    listen_requested = Signal()
+    another_requested = Signal()
+    original_requested = Signal()
+    undo_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("PanelSecondary")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 5, 10, 5)
+        self.label = QLabel("")
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        self.label.setWordWrap(True)
+        row.addWidget(self.label, stretch=1)
+        self.listen_btn = QPushButton("▶ Escuchar")
+        self.listen_btn.setToolTip("Reproduce la frase con el cambio.")
+        self.original_btn = QPushButton("Original")
+        self.original_btn.setToolTip("Reproduce la misma frase tal como se grabó.")
+        self.another_btn = QPushButton("Otra versión")
+        self.another_btn.setToolTip("Cambia a la siguiente versión ya generada o genera más.")
+        self.undo_btn = QPushButton("Deshacer")
+        self.close_btn = QToolButton()
+        self.close_btn.setText("✕")
+        self.close_btn.setToolTip("Cerrar este aviso (el cambio se conserva).")
+        for btn, signal in ((self.listen_btn, self.listen_requested), (self.original_btn, self.original_requested),
+                            (self.another_btn, self.another_requested), (self.undo_btn, self.undo_requested)):
+            btn.clicked.connect(signal.emit)
+            row.addWidget(btn)
+        self.close_btn.clicked.connect(self.hide)
+        row.addWidget(self.close_btn)
+        self.hide()
+
+    def show_result(self, text: str, detail: str, *, warn: bool = False, synthetic: bool = True) -> None:
+        color = Palette.WARNING if warn else Palette.ACCENT_PRIMARY
+        mark = "✦ " if synthetic else ""
+        extra = f" <span style='color:{Palette.TEXT_SECONDARY}'>· {html.escape(detail)}</span>" if detail else ""
+        self.label.setText(f"<b style='color:{color}'>{mark}«{html.escape(text)}»</b>{extra}")
+        self.another_btn.setVisible(synthetic)
+        self.show()
 
 
 class EditTimeline(QWidget):
@@ -154,8 +200,11 @@ class ZenScriptTab(QWidget):
     settings_changed = Signal(dict)
     snapshot_requested = Signal(str)
     export_text_requested = Signal(str)  # "txt" | "srt"
-    voice_profiles_requested = Signal()
-    replace_requested = Signal(int, int, int)  # posiciones [i0, i1), pestaña (0 regrabar, 1 reutilizar, 2 generar)
+    voice_profiles_requested = Signal()  # gestionar perfiles
+    create_profile_requested = Signal()  # crear el perfil con el audio cargado
+    profile_sample_requested = Signal()  # escuchar la muestra del perfil
+    voice_cancel_requested = Signal()
+    replace_requested = Signal(int, int, str)  # posiciones [i0, i1) y camino: "voice" | "reuse" | "record"
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -164,6 +213,7 @@ class ZenScriptTab(QWidget):
         self._current = -1
         self._has_clip = False
         self._audio_ok = False
+        self._voice_busy = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
@@ -251,27 +301,43 @@ class ZenScriptTab(QWidget):
             bar.addWidget(w)
         root.addLayout(bar)
 
-        # --- Voice Patch (fase posterior: visible pero desactivado)
+        # --- voz: perfil y cambiar lo dicho
         patch = QHBoxLayout()
-        self._profile_btn = QPushButton("Perfil de voz: ninguno")
-        self._profile_btn.setToolTip("Perfiles de voz autorizados para corregir lo dicho (Voice Profile).")
-        self._profile_btn.clicked.connect(self.voice_profiles_requested.emit)
-        patch.addWidget(self._profile_btn)
-        patch_lbl = QLabel("Reemplazar lo dicho:")
-        patch_lbl.setObjectName("SecondaryText")
-        patch.addWidget(patch_lbl)
-        self._patch_buttons = []
-        for i, (text, tip) in enumerate((
-                ("Regrabar con micrófono", "Graba la palabra o frase correcta con tu voz."),
-                ("Buscar palabra original", "Reutiliza la misma palabra dicha en otro momento de la grabación."),
-                ("Generar con perfil vocal", "Genera la corrección con un perfil de voz autorizado."))):
-            b = QPushButton(text)
-            b.setEnabled(False)
-            b.setToolTip(tip + "\nSelecciona primero en el texto lo que se dijo mal.")
-            b.clicked.connect(lambda _=False, tab=i: self._replace(tab))
-            patch.addWidget(b)
-            self._patch_buttons.append(b)
-        patch.addStretch(1)
+        patch.setSpacing(6)
+        self._create_profile_btn = QPushButton("Crear perfil de voz")
+        self._create_profile_btn.setObjectName("PrimaryButton")
+        self._create_profile_btn.setToolTip(
+            "Aprende la voz de esta grabación con IA, en tu Mac y sin conexión.\n"
+            "Después, doble clic en una palabra para cambiar lo que se dijo con esa misma voz.")
+        self._create_profile_btn.clicked.connect(self.create_profile_requested.emit)
+        self._profile_btn = QToolButton()
+        self._profile_btn.setText("Perfil de voz: ninguno")
+        self._profile_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._profile_btn.setToolTip("Perfil de voz que se usa para cambiar lo dicho.")
+        profile_menu = QMenu(self._profile_btn)
+        self._sample_action = profile_menu.addAction("Escuchar una muestra", self.profile_sample_requested.emit)
+        profile_menu.addAction("Crear otra vez con este audio…", self.create_profile_requested.emit)
+        profile_menu.addAction("Cambiar o gestionar perfiles…", self.voice_profiles_requested.emit)
+        self._profile_btn.setMenu(profile_menu)
+        self._profile_btn.setVisible(False)
+        self._change_btn = QPushButton("Cambiar lo dicho…")
+        self._change_btn.setToolTip("Cambia lo que se dijo en lo seleccionado (también con doble clic o Intro).")
+        self._change_btn.clicked.connect(lambda: self._replace("voice"))
+        self._voice_progress = QProgressBar()
+        self._voice_progress.setFixedWidth(140)
+        self._voice_progress.setTextVisible(False)
+        self._voice_progress.setVisible(False)
+        self._voice_status = QLabel("Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo.")
+        self._voice_status.setObjectName("SecondaryText")
+        self._voice_status.setMinimumWidth(80)
+        self._voice_cancel = QToolButton()
+        self._voice_cancel.setText("Cancelar")
+        self._voice_cancel.setVisible(False)
+        self._voice_cancel.clicked.connect(self.voice_cancel_requested.emit)
+        for w in (self._create_profile_btn, self._profile_btn, self._change_btn, self._voice_progress):
+            patch.addWidget(w)
+        patch.addWidget(self._voice_status, stretch=1)
+        patch.addWidget(self._voice_cancel)
         self._fillers_btn = QPushButton("Quitar muletillas")
         self._fillers_btn.clicked.connect(lambda: self.fillers_requested.emit(self._filler_list()))
         self._silence_btn = QPushButton("Acortar silencios")
@@ -333,14 +399,15 @@ class ZenScriptTab(QWidget):
         self._adv_btn.toggled.connect(self._adv.setVisible)
         root.addWidget(self._adv)
 
+        # --- resultado del último cambio
+        self.result_bar = VoiceResultBar()
+        root.addWidget(self.result_bar)
+
         # --- texto
-        self._text = QTextBrowser()
-        self._text.setOpenLinks(False)
-        self._text.setOpenExternalLinks(False)
-        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
-                                           | Qt.TextInteractionFlag.LinksAccessibleByMouse
-                                           | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        self._text = TranscriptView()
         self._text.anchorClicked.connect(self._on_anchor)
+        self._text.edit_requested.connect(self._on_edit_requested)
+        self._text.menu_requested.connect(self._show_menu)
         self._text.setStyleSheet(f"font-size: 16px; background: {Palette.BG_MAIN};")
         self._text.selectionChanged.connect(self._refresh_buttons)
         root.addWidget(self._text, stretch=1)
@@ -413,8 +480,31 @@ class ZenScriptTab(QWidget):
         else:
             self._warnings.setPlaceholderText("Sin avisos en las uniones")
 
-    def set_profile_name(self, name: str | None) -> None:
-        self._profile_btn.setText(f"Perfil de voz: {name}" if name else "Perfil de voz: ninguno")
+    def set_profile_name(self, name: str | None, detail: str = "", *, has_sample: bool = False) -> None:
+        self._profile_btn.setText(f"✦ Voz: {name} ▾" if name else "Perfil de voz: ninguno")
+        self._profile_btn.setToolTip("Perfil de voz que se usa para cambiar lo dicho." + (f"\n{detail}" if detail else ""))
+        self._profile_btn.setVisible(name is not None)
+        self._create_profile_btn.setVisible(name is None)
+        self._sample_action.setEnabled(has_sample)
+
+    def set_voice_progress(self, message: str | None, fraction: float = -1.0) -> None:
+        """Trabajo de voz en curso (``None``: terminado). ``fraction`` < 0: sin porcentaje."""
+        busy = message is not None
+        self._voice_busy = busy
+        self._voice_progress.setVisible(busy)
+        self._voice_cancel.setVisible(busy)
+        self._voice_status.setText(message if busy else
+                                   "Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo.")
+        self._voice_status.setToolTip(message or "")
+        if busy:
+            self._voice_progress.setRange(0, 0 if fraction < 0 else 100)
+            if fraction >= 0:
+                self._voice_progress.setValue(int(round(fraction * 100)))
+        self._refresh_buttons()
+
+    def set_voice_message(self, message: str) -> None:
+        self._voice_status.setText(message)
+        self._voice_status.setToolTip(message)
 
     def set_summary(self, text: str) -> None:
         self._summary.setText(text)
@@ -468,6 +558,9 @@ class ZenScriptTab(QWidget):
                 style = f"color:{Palette.WARNING};text-decoration:none;"
             elif tok.moved:
                 style = f"color:{Palette.ACCENT_SECONDARY};text-decoration:none;"
+            if tok.pending:
+                style = f"color:{Palette.ACCENT_SECONDARY};font-style:italic;text-decoration:none;"
+                text = f"{text}…"
             if tok.fixed:
                 style += f"border-bottom:1px solid {Palette.ACCENT_PRIMARY};font-style:italic;"
             if tok.warn:
@@ -520,6 +613,13 @@ class ZenScriptTab(QWidget):
             a, b = cur.selectionStart(), cur.selectionEnd()
             return [i for i, (s, e) in enumerate(self._spans) if s < b and e > a]
         return [self._clicked] if getattr(self, "_clicked", None) is not None else []
+
+    def language(self) -> str | None:
+        """Idioma elegido para transcribir (``None``: automático)."""
+        return self._lang.currentData()
+
+    def selected_positions(self) -> tuple[int, int] | None:
+        return self._selected_positions() if self._tokens else None
 
     def _selected_positions(self) -> tuple[int, int] | None:
         pos = [self._tokens[i].position for i in self.selected_tokens() if self._tokens[i].position is not None]
@@ -602,10 +702,42 @@ class ZenScriptTab(QWidget):
         if sel:
             self.join_requested.emit(sel[1] - 1)
 
-    def _replace(self, tab: int) -> None:
+    def _replace(self, method: str) -> None:
         sel = self._selected_positions()
         if sel:
-            self.replace_requested.emit(sel[0], sel[1], tab)
+            self.replace_requested.emit(sel[0], sel[1], method)
+
+    def _on_edit_requested(self, start: int, end: int) -> None:
+        """Doble clic o Intro: cambiar la palabra (``start == end``) o todo lo seleccionado."""
+        if start == end:
+            idx = [i for i, (a, b) in enumerate(self._spans) if a <= start <= b]
+        else:
+            idx = [i for i, (a, b) in enumerate(self._spans) if a < end and b > start]
+        if not idx:
+            return
+        self._clicked = idx[0]
+        pos = [self._tokens[i].position for i in idx if self._tokens[i].position is not None]
+        if not pos:
+            self.set_status("Esa palabra está eliminada: usa «Recuperar» para volver a tenerla.")
+            return
+        if any(self._tokens[i].pending for i in idx):
+            self.set_status("Ese cambio se está generando todavía.")
+            return
+        self.replace_requested.emit(min(pos), max(pos) + 1, "voice")
+
+    def _show_menu(self, where: QPoint) -> None:
+        menu = QMenu(self)
+        sel = self._selected_positions()
+        change = menu.addAction("Cambiar lo dicho…", lambda: self._replace("voice"))
+        reuse = menu.addAction("Buscar palabra original…", lambda: self._replace("reuse"))
+        record = menu.addAction("Regrabar con micrófono…", lambda: self._replace("record"))
+        for act in (change, reuse, record):
+            act.setEnabled(sel is not None)
+        menu.addSeparator()
+        menu.addAction("Corregir solo el texto…", self._fix_text).setEnabled(bool(self.selected_tokens()))
+        menu.addAction("Eliminar", self._delete).setEnabled(sel is not None)
+        menu.addAction("Recuperar", self._restore).setEnabled(bool(self._selected_deleted_ids()))
+        menu.exec(where)
 
     def _on_compare(self, original: bool) -> None:
         self._compare_btn.setText("Escuchando: original" if original else "Escuchando: editado")
@@ -650,7 +782,7 @@ class ZenScriptTab(QWidget):
         self._split_btn.setEnabled(sel is not None)
         self._join_btn.setEnabled(sel is not None)
         self._compare_btn.setEnabled(has_words)
-        for b in self._patch_buttons:
-            b.setEnabled(sel is not None)
+        self._change_btn.setEnabled(sel is not None)
+        self._create_profile_btn.setEnabled(self._audio_ok and not self._voice_busy)
         for b in (self._snapshot_btn, self._txt_btn, self._srt_btn):
             b.setEnabled(has_words)

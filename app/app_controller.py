@@ -202,6 +202,8 @@ class AppController(QObject):
         self._match_profile: dict[str, Any] | None = None
         self.zen_script: Any = None
         self._applying_edit = False
+        self._preview_held = False  # la voz con IA está trabajando
+        self._preview_waiting = False
         self._applied_full_generation = -1
 
         self._ui_timer = QTimer(self)
@@ -450,7 +452,8 @@ class AppController(QObject):
         self.preview_player.set_audio_loaded(float(meta["duration_s"]), enabled=True)
         self.preview_player.set_selection_range(None, None)
         self.preview_player.set_processing_state(False, f"Listo ({meta['filename']})", 1.0)
-        self._start_diagnostics(samples, int(meta["sample_rate"]), str(meta.get("codec_name") or ""))
+        if not self._applying_edit:  # una edición de Zen Script es la misma grabación: el diagnóstico vale
+            self._start_diagnostics(samples, int(meta["sample_rate"]), str(meta.get("codec_name") or ""))
         self._schedule_preview_render()
 
     def cancel_active_processing(self) -> None:
@@ -504,6 +507,21 @@ class AppController(QObject):
         self.source_changed.emit(None)
         logger.info("Audio quitado de la sesión.")
 
+    def hold_preview(self) -> None:
+        """Aplaza el render completo mientras la IA de voz trabaja (compiten por CPU y memoria).
+
+        La previsualización rápida alrededor del cursor sigue funcionando.
+        """
+        self._preview_held = True
+        if self.job_manager.cancel_group("preview_render"):
+            self._preview_waiting = True
+
+    def release_preview(self) -> None:
+        self._preview_held = False
+        if self._preview_waiting:
+            self._preview_waiting = False
+            self._schedule_preview_render()
+
     def _schedule_preview_render(self) -> None:
         if self._preview_render_timer.isActive():
             self._preview_render_timer.stop()
@@ -521,6 +539,10 @@ class AppController(QObject):
         generation = self._render_generation
         self._sig_job_progress.emit(True, "Renderizando previsualización...", 0.05)
         self._submit_preview_window(original, sr, state_snapshot, generation)
+        if self._preview_held and original.shape[1] >= PROGRESSIVE_MIN_SECONDS * sr:
+            self._preview_waiting = True  # el completo, cuando termine la voz
+            self._sig_job_progress.emit(False, "Previsualización completa en espera de la voz con IA", 1.0)
+            return
         self.job_manager.submit(
             "preview_render",
             lambda ctx: (
@@ -575,8 +597,10 @@ class AppController(QObject):
 
     def _apply_diagnostics(self, report: Any, quality: Any, samples: np.ndarray) -> None:
         with self._pb_lock:
-            if self._playback.samples_original is not samples:
-                return  # resultado de un audio anterior
+            current = self._playback.samples_original is samples
+        # Con ediciones de Zen Script suena otra versión de la misma grabación: el diagnóstico sirve.
+        if not current and not (self.zen_script is not None and self.zen_script.is_source(samples)):
+            return  # resultado de un audio anterior
         model_id = self._recommendation_available(report.recommendation.model_id)
         if model_id != report.recommendation.model_id:
             report.recommendation.reasons.append(

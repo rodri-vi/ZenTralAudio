@@ -26,6 +26,8 @@ datas = [
     # Script del runtime IA aislado (se ejecuta con el intérprete del runtime, no
     # con el de la app, por eso debe existir como archivo real dentro del bundle).
     (str(ROOT / "models" / "isolated_runners" / "worker_entry.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "voxcpm_infer.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "ctc_check_mlx.py"), "models/isolated_runners"),
     # Sustituto de DeepSpeed para Resemble Enhance (lo importa el worker IA).
     (str(ROOT / "models" / "isolated_runners" / "stubs"), "models/isolated_runners/stubs"),
 ]

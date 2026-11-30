@@ -12,7 +12,12 @@ from typing import Any
 
 import numpy as np
 
-from core.exceptions import ModelInferenceError, ModelLoadError, ModelNotInstalledError
+from core.exceptions import (
+    JobCancelledError,
+    ModelInferenceError,
+    ModelLoadError,
+    ModelNotInstalledError,
+)
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -312,5 +317,7 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
             if out_np.ndim == 1:
                 out_np = out_np[np.newaxis, :]
             return AudioBuffer(samples=out_np[:, : buffer.num_samples], sample_rate=48000)
+        except JobCancelledError:
+            raise  # cancelar no es un fallo del modelo
         except Exception as exc:
             raise ModelInferenceError("Fallo durante la inferencia con DeepFilterNet3.", details=str(exc)) from exc

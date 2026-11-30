@@ -20,7 +20,7 @@ import numpy as np
 from engine.zenscript.analysis import Features, compute_features, refine_boundaries
 from engine.zenscript.model import EditSettings, EditState, ZWord, segments_of
 from engine.zenscript.operations import History
-from engine.zenscript.render import RenderResult, SourceContext, build_context, render
+from engine.zenscript.render import PatchEdges, RenderResult, SourceContext, build_context, render
 
 PROJECT_VERSION = 1
 PATCH_ID_BASE = 1_000_000  # ids de las palabras virtuales de Voice Patch
@@ -118,26 +118,44 @@ class ZenScriptSession:
         return out
 
     def add_patch(self, audio: np.ndarray, text: str, *, kind: str, synthetic: bool,
-                  profile_id: str | None = None, details: dict[str, Any] | None = None) -> int:
-        """Registra un fragmento ya integrado (mismos canales y frecuencia que el original)."""
+                  profile_id: str | None = None, details: dict[str, Any] | None = None,
+                  edges: PatchEdges | None = None, span: tuple[float, float] | None = None) -> int:
+        """Registra un fragmento ya integrado (mismos canales y frecuencia que el original).
+
+        ``edges``: sus extremos repiten sonidos del original y se funden ahí. ``span``: dónde
+        suena lo nuevo dentro del fragmento (si no, se detecta por energía).
+        """
         from engine.zenscript.analysis import compute_features
 
         if audio.shape[0] != self.samples.shape[0]:
             raise ValueError("El fragmento debe tener los mismos canales que la grabación.")
         wid = PATCH_ID_BASE + len(self.patch_meta)
-        feat = compute_features(audio, self.sample_rate)
-        idx = np.flatnonzero(feat.active)
         dur = audio.shape[1] / self.sample_rate
-        start = float(idx[0] * feat.hop / self.sample_rate) if idx.size else 0.0
-        end = float((idx[-1] + 1) * feat.hop / self.sample_rate) if idx.size else dur
+        if span is not None:
+            start, end = max(0.0, float(span[0])), min(dur, float(span[1]))
+        else:
+            feat = compute_features(audio, self.sample_rate)
+            idx = np.flatnonzero(feat.active)
+            start = float(idx[0] * feat.hop / self.sample_rate) if idx.size else 0.0
+            end = float((idx[-1] + 1) * feat.hop / self.sample_rate) if idx.size else dur
         word = ZWord(id=wid, text=text, start=start, end=max(end, start + 0.05), confidence=1.0,
                      pause_before=True, pause_after=True)
         self.by_id[wid] = word
         self.context.words[wid] = word
         self.context.patches[wid] = audio.astype(np.float32)
+        if edges is not None:
+            self.context.edges[wid] = edges
+        # La nivelación por frase trata el fragmento como parte de la frase en la que está.
+        replaced = [w for w in (details or {}).get("replaces") or [] if w in self.context.phrase_of]
+        anchors = replaced or [w for w in ((edges.left_id, edges.right_id) if edges else ())
+                               if w in self.context.phrase_of]
+        if anchors and edges is not None:
+            self.context.phrase_of[wid] = self.context.phrase_of[anchors[0]]
         self.patch_meta[wid] = {
             "id": wid, "text": text, "kind": kind, "synthetic": bool(synthetic), "profile_id": profile_id,
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "details": details or {},
+            "edges": asdict(edges) if edges is not None else None,
+            "span": [start, end] if span is not None else None,
         }
         self._cache = None
         return wid
@@ -214,8 +232,11 @@ class ZenScriptSession:
             assets = assets_dir_for(Path(path))
             for meta in data["patches"]:
                 audio, sr = sf.read(str(assets / meta["file"]), dtype="float32", always_2d=True)
+                edges = PatchEdges(**meta["edges"]) if meta.get("edges") else None
+                span = tuple(meta["span"]) if meta.get("span") else None
                 wid = session.add_patch(audio.T, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
-                                        profile_id=meta.get("profile_id"), details=meta.get("details"))
+                                        profile_id=meta.get("profile_id"), details=meta.get("details"),
+                                        edges=edges, span=span)
                 if wid != int(meta["id"]):
                     raise ValueError("Proyecto dañado: los fragmentos de Voice Patch no coinciden.")
                 session.patch_meta[wid]["created_at"] = meta.get("created_at", "")

@@ -1,11 +1,14 @@
 """Voice Profile: perfil de voz AUTORIZADO de un hablante.
 
 Qué guarda (y por qué):
-- Fragmentos de referencia de su voz real (los mejores 20–40 s: habla activa,
-  sin saturación, poco ruido). Son lo que necesita cualquier sistema de
-  corrección: los modelos generativos (p. ej. Chatterbox) calculan su propia
-  huella de voz a partir de audio de referencia; un «embedding» sin modelo
-  generativo no sirve para sintetizar nada.
+- Fragmentos de referencia de su voz real (habla activa, sin saturación, poco
+  ruido). Son lo que necesita cualquier modelo generativo: calcula su propia
+  representación de la voz a partir de audio; un «embedding» sin modelo
+  generativo no sirve para sintetizar nada. Los perfiles creados con IA
+  (``engine.voice.creator``) traen la referencia que mejor resultado dio al probarla.
+- Huella de hablante (256 números): no genera nada, solo mide parecido. Sirve para
+  puntuar lo generado y avisar si en ese punto habla otra persona.
+- Calidad medida al crearlo y una muestra para escucharlo.
 - Medidas de la voz: timbre (curva por tercios de octava), tono (F0 mediano y
   rango), velocidad (palabras/s), sonoridad y sala. Sirven para integrar las
   correcciones (nivel, timbre, ritmo) y para elegir palabras reutilizables.
@@ -37,6 +40,8 @@ TARGET_SR = 24000  # suficiente para voz y es lo que usan los modelos de clonaci
 MIN_REFERENCE_S = 10.0
 IDEAL_REFERENCE_S = 30.0
 MAX_REFERENCE_S = 45.0
+MAX_AI_REFERENCE_S = 90.0
+SAMPLE_FILE = "muestra.wav"
 CONSENT_TEXT = (
     "Confirmo que esta voz es la mía o que su titular me ha autorizado expresamente a crear y usar "
     "un perfil de voz para corregir sus propias grabaciones. Las partes generadas quedarán marcadas "
@@ -64,6 +69,18 @@ class VoiceProfile:
     created_at: str = ""
     updated_at: str = ""
     version: int = PROFILE_VERSION
+    engine: str = ""  # modelo con el que se creó y probó (vacío: perfil antiguo, sin optimizar)
+    quality: dict[str, Any] = field(default_factory=dict)
+    embedding: list[float] = field(default_factory=list)
+    sample: str | None = None
+
+    @property
+    def summary(self) -> str:
+        """Frase corta para la interfaz: parecido medido."""
+        q = self.quality
+        if not q.get("ratio"):
+            return f"{self.reference_seconds:.0f} s de referencia"
+        return f"parecido {q['ratio'] * 100:.0f} % ({q.get('grade', '')})"
 
     @property
     def reference_seconds(self) -> float:
@@ -240,7 +257,10 @@ class ProfileStore:
 
     def create(self, *, name: str, speaker: str, confirmed_by: str, relationship: str, consent_given: bool,
                segments: list[tuple[np.ndarray, int, str]], language: str | None = None,
-               words: int | None = None, speech_seconds: float | None = None) -> VoiceProfile:
+               words: int | None = None, speech_seconds: float | None = None, engine: str = "",
+               quality: dict[str, Any] | None = None, embedding: np.ndarray | None = None,
+               sample: tuple[np.ndarray, int] | None = None,
+               max_seconds: float = MAX_REFERENCE_S) -> VoiceProfile:
         """``segments``: (audio [canales, muestras], frecuencia, origen). Exige autorización expresa."""
         if not consent_given:
             raise PermissionError("Sin la confirmación expresa de autorización no se puede crear un perfil de voz.")
@@ -268,7 +288,7 @@ class ProfileStore:
         folder.mkdir()
         os.chmod(folder, 0o700)
         clips = []
-        budget = MAX_REFERENCE_S * TARGET_SR
+        budget = max_seconds * TARGET_SR
         for i, (audio, source) in enumerate(clips_audio):
             if budget <= 0:
                 break
@@ -285,10 +305,40 @@ class ProfileStore:
             id=pid, name=name.strip(), language=language,
             consent=Consent(CONSENT_TEXT, speaker.strip(), confirmed_by.strip(), now, relationship),
             clips=clips, stats=voice_stats(all_audio, TARGET_SR, words=words, speech_seconds=speech_seconds),
-            created_at=now, updated_at=now,
+            created_at=now, updated_at=now, engine=engine, quality=dict(quality or {}),
+            embedding=[round(float(v), 5) for v in embedding] if embedding is not None else [],
         )
+        if sample is not None:
+            target = folder / SAMPLE_FILE
+            sf.write(str(target), np.asarray(sample[0], dtype=np.float32), int(sample[1]), subtype="PCM_16")
+            os.chmod(target, 0o600)
+            profile.sample = SAMPLE_FILE
         self._write(profile)
         return profile
+
+    def sample_path(self, profile: VoiceProfile) -> Path | None:
+        if not profile.sample:
+            return None
+        path = self.root / profile.id / profile.sample
+        return path if path.is_file() else None
+
+    def voice_audio(self, profile: VoiceProfile) -> np.ndarray:
+        """Referencia del perfil para el modelo: mono a 16 kHz, nivel fijo, tramos unidos con fundidos."""
+        from engine.voice.patcher import mono16, to_model_level
+
+        fade = int(0.01 * TARGET_SR)
+        ramp = np.linspace(0.0, 1.0, fade, dtype=np.float32)
+        parts = []
+        for path in self.clip_paths(profile):
+            x = sf.read(str(path), dtype="float32", always_2d=True)[0].mean(axis=1)
+            if x.shape[0] > 4 * fade:
+                x[:fade] *= ramp
+                x[-fade:] *= ramp[::-1]
+                parts.append(x)
+        if not parts:
+            raise ValueError("El perfil de voz no tiene audio de referencia.")
+        joined, _ = to_model_level(np.concatenate(parts), TARGET_SR)
+        return mono16(joined[None, :], TARGET_SR).samples[0]
 
     def rename(self, profile_id: str, new_name: str) -> VoiceProfile:
         profile = self.get(profile_id)

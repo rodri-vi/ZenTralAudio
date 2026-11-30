@@ -4,6 +4,7 @@
   ORIGINAL; cada edición se vuelve a renderizar en segundo plano y el
   resultado se carga como audio de trabajo de la app (la restauración IA y
   los ambientes se aplican después, como a cualquier audio).
+- Lo relacionado con la voz (perfil, cambiar lo dicho) está en ``app.voice_controller``.
 - El proyecto se guarda solo (``projects/<nombre>-<huella>.zenscript.json``)
   y se recupera al volver a abrir el mismo archivo.
 """
@@ -43,8 +44,6 @@ class ZenScriptController(QObject):
     _sig_session = Signal(object, str)  # (sesión, mensaje)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
     _sig_failed = Signal(str)
-    _sig_profile_done = Signal(object)  # VoiceProfile o Exception
-    _sig_generated = Signal(object)  # Generated o Exception
 
     def __init__(self, app_controller: Any, tab: Any) -> None:
         super().__init__(app_controller)
@@ -64,11 +63,12 @@ class ZenScriptController(QObject):
         self._sig_session.connect(self._on_session)
         self._sig_rendered.connect(self._on_rendered)
         self._sig_failed.connect(self._on_failed)
-        self._sig_profile_done.connect(self._on_profile_done)
-        self._sig_generated.connect(self._on_generated)
         self._replace_dialog: Any = None
-        self._replace_range: tuple[int, int] | None = None
         self._profiles_dialog: Any = None
+        self._after_render: list[Any] = []  # acciones que esperan al audio editado
+        from app.voice_controller import VoiceController
+
+        self.voice = VoiceController(self)
         self._connect_tab()
         self.refresh_engine_status()
 
@@ -98,6 +98,9 @@ class ZenScriptController(QObject):
         t.snapshot_requested.connect(self._snapshot)
         t.export_text_requested.connect(self._export_text)
         t.voice_profiles_requested.connect(self.open_voice_profiles)
+        t.create_profile_requested.connect(self.voice.create_profile)
+        t.profile_sample_requested.connect(self.voice.play_sample)
+        t.voice_cancel_requested.connect(self.voice.cancel)
         t.replace_requested.connect(self.open_replace)
 
     def refresh_engine_status(self) -> None:
@@ -114,6 +117,8 @@ class ZenScriptController(QObject):
             return
         self.session = None
         self._result = None
+        self._after_render.clear()
+        self.voice.reset()
         self._clipboard = None
         self._listening_original = False
         self.tab.set_compare(False)
@@ -125,8 +130,14 @@ class ZenScriptController(QObject):
         self.refresh_engine_status()
         self._try_recover_project()
 
+    def is_source(self, samples: np.ndarray) -> bool:
+        """¿Es ``samples`` el audio original sobre el que se está editando?"""
+        return self._source_samples is samples
+
     def on_cleared(self) -> None:
         self.session = None
+        self._after_render.clear()
+        self.voice.reset()
         self._source = None
         self._source_samples = None
         self._result = None
@@ -240,13 +251,14 @@ class ZenScriptController(QObject):
         self.session = session
         self.tab.set_language_fillers(session.language)
         self.tab.apply_settings(session.settings.to_dict())
-        self._refresh_profile_label()
         self._refresh_view(message)
         self.ctrl._sig_job_progress.emit(False, message, 1.0)  # noqa: SLF001
         if session.state.order != [w.id for w in session.words] or session.history.can_undo():
             self._schedule_render()  # proyecto recuperado con ediciones: se vuelve a generar el audio
+        self.voice.on_session_ready()
 
     def _on_failed(self, message: str) -> None:
+        self.voice.on_session_failed(message)
         self.tab.set_status(message)
         self.tab.set_audio_available(self._source is not None)
         self.ctrl._sig_job_error.emit(message)  # noqa: SLF001
@@ -340,25 +352,13 @@ class ZenScriptController(QObject):
 
     # ------------------------------------------------------------------ perfiles de voz
 
-    def _profile_store(self) -> Any:
-        from engine.voice.profile import ProfileStore, profiles_dir
-
-        return ProfileStore(profiles_dir(self.ctrl.paths))
-
-    def _refresh_profile_label(self) -> None:
-        name = None
-        if self.session and self.session.voice_profile_id:
-            p = self._profile_store().get(self.session.voice_profile_id)
-            name = p.name if p else None
-        self.tab.set_profile_name(name)
-
     def open_voice_profiles(self) -> None:
         from app.dialogs.voice_profiles_dialog import VoiceProfilesDialog
 
         dlg = VoiceProfilesDialog(
-            self._profile_store(),
+            self.voice.store(),
             current_id=self.session.voice_profile_id if self.session else None,
-            create_from_current=self._create_profile_from_session if self.session else None,
+            create_from_current=self.voice.start_profile if self._source else None,
             create_from_files=self._create_profile_from_files,
             parent=self.tab.window(),
         )
@@ -372,62 +372,13 @@ class ZenScriptController(QObject):
             self.tab.set_status("Transcribe primero un audio para asociarle un perfil de voz.")
             return
         self.session.voice_profile_id = profile_id
-        self._refresh_profile_label()
+        self.voice.refresh_profile()
         self._autosave()
 
-    def _create_profile_from_session(self, values: dict[str, Any]) -> None:
-        from engine.voice.profile import select_reference_segments
-
-        s = self.session
-        if s is None:
-            return
-        samples, sr = s.samples, s.sample_rate
-        words = [(w.start, w.end) for w in s.words]
-        name = str((self._source or {}).get("filename", "audio"))
-        store = self._profile_store()
-
-        def _job(ctx: Any) -> Any:
-            segs = select_reference_segments(samples, sr)
-            n_words = sum(1 for a, b in words for s0, s1 in segs if a >= s0 and b <= s1)
-            speech = sum(s1 - s0 for s0, s1 in segs)
-            return store.create(segments=[(samples[:, int(a * sr):int(b * sr)], sr, name) for a, b in segs],
-                                language=s.language, words=n_words, speech_seconds=speech, **values)
-
-        self.ctrl.job_manager.submit("voice_profile", _job, group_key="voice_profile",
-                                     on_completed=self._sig_profile_done.emit, on_failed=self._sig_profile_done.emit)
-
     def _create_profile_from_files(self, files: list[str], values: dict[str, Any]) -> None:
-        from engine.audio_io import load_audio
-        from engine.voice.profile import select_reference_segments
+        self.voice.start_profile_from_files(files, values)
 
-        store = self._profile_store()
-        paths = self.ctrl.paths
-
-        def _job(ctx: Any) -> Any:
-            segments = []
-            for f in files:
-                buf, _ = load_audio(Path(f), paths=paths, cancel_token=ctx.token)
-                for a, b in select_reference_segments(buf.samples, buf.sample_rate):
-                    segments.append((buf.samples[:, int(a * buf.sample_rate):int(b * buf.sample_rate)],
-                                     buf.sample_rate, Path(f).name))
-            return store.create(segments=segments, **values)
-
-        self.ctrl.job_manager.submit("voice_profile", _job, group_key="voice_profile",
-                                     on_completed=self._sig_profile_done.emit, on_failed=self._sig_profile_done.emit)
-
-    def _on_profile_done(self, outcome: Any) -> None:
-        dlg = self._profiles_dialog
-        if isinstance(outcome, Exception):
-            msg = str(outcome)
-            if dlg is not None:
-                dlg.on_failed(msg)
-            else:
-                self.tab.set_status(msg)
-            return
-        if dlg is not None:
-            dlg.on_created(outcome)
-
-    # ------------------------------------------------------------------ Voice Patch
+    # ------------------------------------------------------------------ cambiar lo dicho
 
     def _play_clip(self, audio: np.ndarray, sr: int) -> None:
         import sounddevice as sd
@@ -438,28 +389,78 @@ class ZenScriptController(QObject):
         except Exception as exc:
             self.tab.set_status(f"No se pudo reproducir la vista previa: {exc}")
 
-    def open_replace(self, i0: int, i1: int, tab_index: int) -> None:
+    def when_rendered(self, action: Any) -> None:
+        """Ejecuta ``action`` cuando el audio editado esté al día (ya, si lo está)."""
+        if self._result is not None and not self._render_timer.isActive() \
+                and self.session is not None and self.session._cache is not None \
+                and self.session._cache[0] == self.session._key():  # noqa: SLF001
+            action()
+        else:
+            self._after_render.append(action)
+
+    def open_replace(self, i0: int, i1: int, method: str = "voice") -> None:
+        """Doble clic en el texto: qué debería decir y cómo conseguirlo."""
         from app.dialogs.replace_dialog import ReplaceDialog
-        from models.voice_generator import availability as gen_availability
 
         s = self.session
         if s is None:
             return
         ids = s.state.order[i0:i1]
         original = " ".join(s.text_of(w) for w in ids)
-        profile = self._profile_store().get(s.voice_profile_id) if s.voice_profile_id else None
+        patched = [w for w in ids if s.context.is_patch(w)]
+        spoken = None
+        if patched:
+            words = []
+            for w in ids:
+                base = s.patch_meta[w]["details"].get("replaces") or [] if s.context.is_patch(w) else [w]
+                words += [s.by_id[x].text for x in base if x in s.by_id]
+            spoken = " ".join(words) or "(nada: se añadió)"
+        profile = self.voice.profile()
         dlg = ReplaceDialog(original_text=original, language=s.language,
                             profile_name=profile.name if profile else None,
-                            generation_status=gen_availability(self.ctrl.paths, s.language),
-                            play=self._play_clip, parent=self.tab.window())
-        dlg.tabs.setCurrentIndex(tab_index)
+                            profile_detail=profile.summary if profile else "",
+                            generation_status=self.voice.availability(), play=self._play_clip,
+                            can_restore=bool(patched), spoken_text=spoken, parent=self.tab.window())
+        dlg.set_method(method)
         dlg.search_requested.connect(lambda text: self._search_reuse(dlg, text, i0, i1))
-        dlg.generate_requested.connect(lambda text, seed: self._generate(text, seed, i0, i1))
         dlg.accepted_patch.connect(lambda cand: self.apply_patch(cand, i0, i1))
+        dlg.replace_requested.connect(lambda text: self.voice.request_change(i0, i1, text))
+        dlg.text_only_requested.connect(lambda text: self._fix_texts(i0, i1, text))
+        dlg.restore_requested.connect(lambda: self.voice.restore(i0, i1))
+        dlg.create_profile_requested.connect(lambda text: self._profile_then_change(i0, i1, text))
+        dlg.change_profile_requested.connect(lambda: self._change_profile_from(dlg))
         self._replace_dialog = dlg
-        self._replace_range = (i0, i1)
+        if method == "voice":
+            self.voice.warm()
         dlg.exec()
         self._replace_dialog = None
+
+    def _profile_then_change(self, i0: int, i1: int, text: str) -> None:
+        self.voice.request_change(i0, i1, text)  # queda en espera hasta que haya perfil
+        s = self.session
+        ids = [w for w in s.state.order[i0:i1] if not s.context.is_patch(w)] if s else []
+        hint = (s.by_id[ids[0]].start, s.by_id[ids[-1]].end) if s and ids else None
+        self.voice.create_profile(hint)
+
+    def _change_profile_from(self, dlg: Any) -> None:
+        self.open_voice_profiles()
+        profile = self.voice.profile()
+        dlg.set_profile(profile.name if profile else None, profile.summary if profile else "")
+
+    def _fix_texts(self, i0: int, i1: int, text: str) -> None:
+        """Corrige solo la transcripción: reparte el texto nuevo entre las palabras seleccionadas."""
+        from engine.voice.textdiff import distribute
+
+        s = self.session
+        if s is None:
+            return
+        ids = list(s.state.order[i0:i1])
+        pieces = distribute([s.text_of(w) for w in ids], text)
+        state = s.state
+        for wid, piece in zip(ids, pieces, strict=True):
+            if piece != s.text_of(wid):
+                state = fix_text(state, wid, piece)
+        self._edit("Corregir texto", lambda _st: state, audio_changes=False)
 
     def _search_reuse(self, dlg: Any, text: str, i0: int, i1: int) -> None:
         from engine.voice.patch import find_reuse_candidates
@@ -483,49 +484,6 @@ class ZenScriptController(QObject):
             items.append({"label": f"a los {c.start:.1f} s".replace(".", ","), "reasons": list(c.reasons),
                           "audio": s.samples[:, a:b].mean(axis=0), "sr": sr, "ids": list(c.word_ids)})
         dlg.set_reuse_candidates(items)
-
-    def _generate(self, text: str, seed: int, i0: int, i1: int) -> None:
-        from models.voice_generator import generate_correction
-
-        s = self.session
-        if s is None or not s.voice_profile_id:
-            return
-        store = self._profile_store()
-        profile = store.get(s.voice_profile_id)
-        if profile is None:
-            self._sig_generated.emit(RuntimeError("El perfil de voz del proyecto ya no existe."))
-            return
-        order = s.state.order
-        before = [s.text_of(w) for w in order[max(0, i0 - 3):i0]]
-        after = [s.text_of(w) for w in order[i1:i1 + 2]]
-        # El contexto no cruza el final de una frase anterior.
-        while before and before[0].strip().endswith((".", "?", "!")):
-            before.pop(0)
-        for k, w in enumerate(before[:-1]):
-            if w.strip().endswith((".", "?", "!")):
-                before = before[k + 1:]
-                break
-        clips = store.clip_paths(profile)
-        language = s.language or "es"
-        paths = self.ctrl.paths
-
-        def _job(ctx: Any) -> Any:
-            return generate_correction(paths, clip_paths=clips, language=language, new_text=text,
-                                       before_words=before, after_words=after, seed=seed, cancel_token=ctx.token)
-
-        self.ctrl.job_manager.submit("voice_generate", _job, group_key="voice_generate",
-                                     on_completed=self._sig_generated.emit, on_failed=self._sig_generated.emit)
-
-    def _on_generated(self, outcome: Any) -> None:
-        dlg = self._replace_dialog
-        if dlg is None:
-            return
-        if isinstance(outcome, Exception):
-            dlg.on_generation_failed(str(outcome))
-        else:
-            note = (f"Generado dentro de «{outcome.full_text}» y recortado"
-                    if outcome.cut_by_alignment else "Generado")
-            dlg.on_generated(outcome.audio, outcome.sample_rate, note + ". Escúchalo antes de usarlo.")
 
     def apply_patch(self, cand: dict[str, Any], i0: int, i1: int) -> None:
         from engine.voice.patch import conform, context_window, integrate
@@ -569,6 +527,7 @@ class ZenScriptController(QObject):
         """Al cerrar la ventana: ningún render pendiente debe lanzarse con el pool ya cerrado."""
         self._closing = True
         self._render_timer.stop()
+        self.voice.shutdown()
 
     def _render_now(self) -> None:
         if self.session is None or self._closing:
@@ -594,6 +553,7 @@ class ZenScriptController(QObject):
             return  # obsoleto: ya hubo otra edición
         session._cache = (key, result)  # noqa: SLF001
         self._result = result
+        waiting, self._after_render = self._after_render, []
         if not self._listening_original:
             self._load_into_app(result.samples, edited=True)
         self._refresh_view(None)
@@ -602,6 +562,8 @@ class ZenScriptController(QObject):
         self.ctrl._sig_job_progress.emit(  # noqa: SLF001
             False, f"Audio editado listo ({sign}{abs(removed):.1f} s)".replace(".", ","), 1.0)
         self._autosave()
+        for action in waiting:
+            action()
 
     def _load_into_app(self, samples: np.ndarray, *, edited: bool) -> None:
         if not self._source:
@@ -635,9 +597,12 @@ class ZenScriptController(QObject):
         warn_words = set()
         if self._result is not None:
             warn_words = {j.before_word for j in self._result.joins if j.warnings}
+        pending = self.voice.pending_ids()
+        replaced = {w for meta in s.patch_meta.values() if meta["id"] in present
+                    for w in (meta["details"].get("replaces") or [])}
         deleted_after: dict[int | None, list[int]] = {}
         for w in s.words:
-            if w.id in present:
+            if w.id in present or w.id in replaced:  # lo sustituido no está «eliminado»
                 continue
             anchor = max((p for p in present if p < w.id), default=None)
             deleted_after.setdefault(anchor, []).append(w.id)
@@ -645,7 +610,8 @@ class ZenScriptController(QObject):
         seen: set[int] = set()
         for pos, wid in enumerate(order):
             tokens.append(Token(wid, pos, s.text_of(wid), moved=wid in moved, fixed=wid in s.state.text_fixes,
-                                warn=wid in warn_words, patch=s.patch_meta.get(wid, {}).get("kind")))
+                                warn=wid in warn_words, patch=s.patch_meta.get(wid, {}).get("kind"),
+                                pending=wid in pending))
             if wid not in seen:
                 seen.add(wid)
                 tokens += [Token(d, None, s.text_of(d)) for d in deleted_after.get(wid, [])]
@@ -669,11 +635,16 @@ class ZenScriptController(QObject):
             self.tab.set_warnings([(j.position_s, w) for j in result.joins for w in j.warnings])
         elif self._listening_original:
             self.tab.set_warnings([])
-        deleted = len(s.deleted_ids())
+        present = set(s.state.order)
+        replaced = {w for m in s.patch_meta.values() if m["id"] in present
+                    for w in (m["details"].get("replaces") or [])}
+        changed = sum(1 for w in present if s.context.is_patch(w))
+        deleted = len([w for w in s.deleted_ids() if w not in replaced])
         dur0 = s.samples.shape[1] / s.sample_rate
         dur1 = result.samples.shape[1] / result.sample_rate if result is not None else dur0
         self.tab.set_summary(
-            f"{len(s.state.order)} palabras · {deleted} eliminadas · {len(s.state.text_fixes)} correcciones de texto · "
+            f"{len(s.state.order)} palabras · {deleted} eliminadas · {changed} cambios de voz · "
+            f"{len(s.state.text_fixes)} correcciones de texto · "
             f"{dur0:.1f} s → {dur1:.1f} s".replace(".", ",")
         )
 

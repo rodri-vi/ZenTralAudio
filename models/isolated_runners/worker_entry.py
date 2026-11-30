@@ -142,6 +142,8 @@ def _unload_current() -> None:
             torch.mps.empty_cache()
     except Exception:
         pass
+    if "mlx.core" in sys.modules:
+        sys.modules["mlx.core"].clear_cache()
     if workdir:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -422,27 +424,78 @@ def _align_tokens(text: str, vocab: dict[str, int]) -> list[int]:
     return out
 
 
-def _run_align(req: dict[str, Any]) -> None:
-    """Entrada: audio 16 kHz y palabras con tiempos aproximados. Salida: tiempos alineados."""
-    import numpy as np
+def _read_mono16(path: str) -> Any:
     import soundfile as sf
-    import torch
-    import torchaudio.functional as F  # type: ignore[import-not-found]
 
-    params = req.get("params") or {}
-    words = params["words"]
-    bundle = _load_aligner(Path(req["weights_dir"]))
-    model, processor, device = bundle["model"], bundle["processor"], bundle["device"]
-    vocab = processor.tokenizer.get_vocab()
-    blank = processor.tokenizer.pad_token_id
-    sep = vocab.get("|")
-    audio, sr = sf.read(req["input_wav"], dtype="float32", always_2d=True)
+    audio, sr = sf.read(path, dtype="float32", always_2d=True)
     x = audio.mean(axis=1)
     if sr != 16000:
         import soxr
 
         x = soxr.resample(x, sr, 16000)
-        sr = 16000
+    return x
+
+
+def _align_segment(bundle: dict[str, Any], seg: Any, texts: list[str], offset: float,
+                   *, want_text: bool = False) -> tuple[list[dict[str, Any] | None], str]:
+    """Alinea ``texts`` (palabras seguidas) en ``seg`` (mono, 16 kHz). Opcional: lo que oye el modelo."""
+    import numpy as np
+    import torch
+    import torchaudio.functional as F  # type: ignore[import-not-found]
+
+    model, processor, device = bundle["model"], bundle["processor"], bundle["device"]
+    vocab = processor.tokenizer.get_vocab()
+    blank = processor.tokenizer.pad_token_id
+    sep = vocab.get("|")
+    out: list[dict[str, Any] | None] = [None] * len(texts)
+    if seg.shape[0] < 1600:
+        return out, ""
+    targets, owner = [], []
+    for k, text in enumerate(texts):
+        toks = _align_tokens(text, vocab)
+        if not toks:
+            continue
+        if targets and sep is not None:
+            targets.append(sep)
+            owner.append(-1)
+        targets += toks
+        owner += [k] * len(toks)
+    if not targets and not want_text:
+        return out, ""
+    inputs = processor(seg, sampling_rate=16000, return_tensors="pt")
+    with torch.inference_mode():
+        logits = model(inputs.input_values.to(device)).logits.float().cpu()
+    heard = processor.batch_decode(torch.argmax(logits, dim=-1))[0] if want_text else ""
+    emission = torch.log_softmax(logits, dim=-1)
+    frames = emission.shape[1]
+    if not targets or frames < len(targets):
+        return out, heard
+    ratio = (seg.shape[0] / 16000) / frames
+    aligned, scores = F.forced_align(emission, torch.tensor([targets], dtype=torch.int32), blank=blank)
+    for span, k in zip(F.merge_tokens(aligned[0], scores[0].exp()), owner, strict=False):
+        if k < 0:
+            continue
+        start, end = offset + span.start * ratio, offset + span.end * ratio
+        cur = out[k]
+        if cur is None:
+            out[k] = {"start": start, "end": end, "scores": [float(span.score)]}
+        else:
+            cur["end"] = end
+            cur["scores"].append(float(span.score))
+    final: list[dict[str, Any] | None] = []
+    for r in out:
+        final.append(None if r is None else {"start": round(r["start"], 4), "end": round(r["end"], 4),
+                                             "score": round(float(np.mean(r["scores"])), 4)})
+    return final, heard
+
+
+def _run_align(req: dict[str, Any]) -> None:
+    """Entrada: audio 16 kHz y palabras con tiempos aproximados. Salida: tiempos alineados."""
+    params = req.get("params") or {}
+    words = params["words"]
+    bundle = _load_aligner(Path(req["weights_dir"]))
+    x = _read_mono16(req["input_wav"])
+    sr = 16000
     n = len(words)
     result: list[dict[str, Any] | None] = [None] * n
     # Bloques cortos, cortados entre palabras (acota la memoria del modelo).
@@ -457,49 +510,24 @@ def _run_align(req: dict[str, Any]) -> None:
         t0 = max(0.0, words[i]["start"] - 0.35)
         t1 = min(len(x) / sr, words[j]["end"] + 0.35)
         seg = x[int(t0 * sr) : int(t1 * sr)]
-        if seg.shape[0] < 1600:
-            continue
-        targets, owner = [], []
-        for k in range(i, j + 1):
-            toks = _align_tokens(words[k]["text"], vocab)
-            if not toks:
-                continue
-            if targets and sep is not None:
-                targets.append(sep)
-                owner.append(-1)
-            targets += toks
-            owner += [k] * len(toks)
-        if not targets:
-            continue
-        inputs = processor(seg, sampling_rate=sr, return_tensors="pt")
-        with torch.inference_mode():
-            logits = model(inputs.input_values.to(device)).logits.float().cpu()
-        emission = torch.log_softmax(logits, dim=-1)
-        frames = emission.shape[1]
-        if frames < len(targets):
-            continue
-        ratio = (seg.shape[0] / sr) / frames
-        aligned, scores = F.forced_align(emission, torch.tensor([targets], dtype=torch.int32), blank=blank)
-        spans = F.merge_tokens(aligned[0], scores[0].exp())
-        for span, k in zip(spans, owner, strict=False):
-            if k < 0:
-                continue
-            s, e = t0 + span.start * ratio, t0 + span.end * ratio
-            cur = result[k]
-            if cur is None:
-                result[k] = {"start": s, "end": e, "scores": [float(span.score)]}
-            else:
-                cur["end"] = e
-                cur["scores"].append(float(span.score))
+        aligned, _ = _align_segment(bundle, seg, [w["text"] for w in words[i : j + 1]], t0)
+        result[i : j + 1] = aligned
         _respond({"event": "progress", "request_id": req.get("request_id"), "fraction": (c + 1) / len(chunks)})
+    Path(req["output_wav"]).write_text(json.dumps({"words": result, "device": bundle["device"]}), encoding="utf-8")
+
+
+def _run_align_many(req: dict[str, Any]) -> None:
+    """Varios audios cortos con su texto: tiempos por palabra y lo que el modelo oye en cada uno."""
+    params = req.get("params") or {}
+    bundle = _load_aligner(Path(req["weights_dir"]))
+    items = params["items"]  # [{"input": nombre, "words": [texto, ...]}]
     out = []
-    for r in result:
-        if r is None:
-            out.append(None)
-        else:
-            out.append({"start": round(r["start"], 4), "end": round(r["end"], 4),
-                        "score": round(float(np.mean(r["scores"])), 4)})
-    Path(req["output_wav"]).write_text(json.dumps({"words": out, "device": device}), encoding="utf-8")
+    for k, item in enumerate(items):
+        words, heard = _align_segment(bundle, _read_mono16(params["inputs"][item["input"]]), item["words"], 0.0,
+                                      want_text=True)
+        out.append({"input": item["input"], "words": words, "heard": heard})
+        _respond({"event": "progress", "request_id": req.get("request_id"), "fraction": (k + 1) / len(items)})
+    Path(req["output_wav"]).write_text(json.dumps({"items": out}, ensure_ascii=False), encoding="utf-8")
 
 
 # --------------------------------------------------------------------------------------
@@ -540,14 +568,39 @@ def _run_voice_generate(req: dict[str, Any]) -> None:
     sf.write(req["output_wav"], wav.squeeze(0).cpu().numpy(), model.sr, subtype="FLOAT")
 
 
+# --------------------------------------------------------------------------------------
+# Perfil de voz con IA: VoxCPM2 8-bit en Apple Silicon (MLX, Apache-2.0)
+# --------------------------------------------------------------------------------------
+
+
+def _run_voxcpm(req: dict[str, Any]) -> None:
+    """Genera una o varias versiones; salida: JSON con los WAV creados en ``params.out_dir``."""
+    import voxcpm_infer  # mismo directorio que este script
+
+    key = f"voxcpm:{req['weights_dir']}"
+    if _LOADED["key"] != key:
+        _unload_current()
+        _LOADED.update({"key": key, "model": voxcpm_infer.load(Path(req["weights_dir"])), "workdir": None})
+    result = voxcpm_infer.run(
+        _LOADED["model"],
+        req,
+        progress=lambda f: _respond({"event": "progress", "request_id": req.get("request_id"), "fraction": f}),
+    )
+    Path(req["output_wav"]).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
     if model_id == "transcribe":
         _run_transcribe(req)
     elif model_id == "align":
         _run_align(req)
+    elif model_id == "align_many":
+        _run_align_many(req)
     elif model_id == "voice_generate":
         _run_voice_generate(req)
+    elif model_id == "voxcpm":
+        _run_voxcpm(req)
     elif model_id == "voicefixer":
         _run_voicefixer(req)
     elif model_id == "resemble_enhance":
