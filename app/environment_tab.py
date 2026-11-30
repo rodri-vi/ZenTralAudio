@@ -243,6 +243,19 @@ class EnvironmentTab(QWidget):
             room = "Sala simulada por el motor: todas las perillas modelan el espacio."
         self.reverb_panel.set_description(env_name, env_id, room)
 
+    def set_environment(self, enabled: bool, env_id: str, master_volume: float) -> None:
+        """Muestra un estado sin avisar de cambios (proyecto abierto o valores de serie)."""
+        for widget, apply in (
+            (self._enable_env_chk, lambda: self._enable_env_chk.setChecked(enabled)),
+            (self._env_combo, lambda: self._env_combo.setCurrentIndex(max(0, self._env_combo.findData(env_id)))),
+            (self._master_vol_slider, lambda: self._master_vol_slider.setValue(int(round(master_volume * 100)))),
+        ):
+            widget.blockSignals(True)
+            apply()
+            widget.blockSignals(False)
+        self._master_vol_lbl.setText(f"{int(round(master_volume * 100))} %")
+        self._refresh_description()
+
     def set_acoustic_values(self, values: dict[str, float]) -> None:
         self._syncing = True
         try:

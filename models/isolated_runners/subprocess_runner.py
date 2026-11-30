@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import soundfile as sf
 
 from core.exceptions import JobCancelledError, ModelInferenceError
@@ -198,6 +199,65 @@ def run_isolated_json_task(
         if not out_json.is_file():
             raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó resultado.")
         return json.loads(out_json.read_text(encoding="utf-8"))
+
+
+def run_isolated_files_task(
+    python_exe: Path,
+    worker_script: Path,
+    inputs: dict[str, AudioBuffer],
+    model_id: str,
+    weights_dir: Path,
+    params: dict[str, Any],
+    *,
+    arrays: dict[str, np.ndarray] | None = None,
+    cancel_token: CancellationToken | None = None,
+    progress_cb: Callable[[float], None] | None = None,
+    timeout_seconds: float = 1800.0,
+) -> tuple[dict[str, Any], dict[str, AudioBuffer], dict[str, np.ndarray]]:
+    """Varias entradas y varias salidas (audio o matrices) en una sola petición.
+
+    El worker recibe las rutas en ``params["inputs"]`` (WAV) y ``params["arrays"]`` (NPY),
+    escribe lo que quiera en ``params["out_dir"]`` y devuelve un JSON. Aquí se leen todas las
+    salidas antes de borrar la carpeta temporal.
+    """
+    if not python_exe.is_file():
+        raise ModelInferenceError(f"Runtime aislado no encontrado: {python_exe}")
+    command = [str(python_exe), str(worker_script)]
+    with tempfile.TemporaryDirectory(prefix=f"zentral_iso_{model_id}_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        out_dir = tmp / "out"
+        out_dir.mkdir()
+        paths: dict[str, str] = {}
+        for name, buffer in inputs.items():
+            paths[name] = str(tmp / f"{name}.wav")
+            sf.write(paths[name], buffer.samples.T, buffer.sample_rate, subtype="FLOAT", format="WAV")
+        array_paths: dict[str, str] = {}
+        for name, value in (arrays or {}).items():
+            array_paths[name] = str(tmp / f"{name}.npy")
+            np.save(array_paths[name], value)
+        out_json = tmp / "output.json"
+        req = IsolatedRunRequest(
+            model_id=model_id,
+            input_wav=next(iter(paths.values()), ""),
+            output_wav=str(out_json),
+            weights_dir=str(weights_dir),
+            device="auto",
+            params={**params, "inputs": paths, "arrays": array_paths, "out_dir": str(out_dir)},
+        )
+        worker = _get_persistent_worker(command, weights_dir)
+        if worker is None:
+            _run_one_shot(command, req, tmp, weights_dir, model_id, cancel_token, timeout_seconds)
+        else:
+            worker.request(req.to_json_dict(), cancel_token=cancel_token, timeout=timeout_seconds,
+                           progress_cb=progress_cb)
+        if not out_json.is_file():
+            raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó resultado.")
+        audio: dict[str, AudioBuffer] = {}
+        for wav in sorted(out_dir.glob("*.wav")):
+            data, sr = sf.read(str(wav), dtype="float32", always_2d=True)
+            audio[wav.name] = AudioBuffer(samples=data.T, sample_rate=int(sr))
+        out_arrays = {npy.name: np.load(npy) for npy in sorted(out_dir.glob("*.npy"))}
+        return json.loads(out_json.read_text(encoding="utf-8")), audio, out_arrays
 
 
 def _run_one_shot(

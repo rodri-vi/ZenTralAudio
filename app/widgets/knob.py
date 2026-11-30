@@ -19,6 +19,7 @@ from PySide6.QtGui import QColor, QConicalGradient, QFont, QPainter, QPen, QRadi
 from PySide6.QtWidgets import QAbstractSlider, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from app.theme import Palette
+from app.widgets.safe_paint import safe_paint
 
 START_DEG = 225.0  # posición del mínimo (abajo a la izquierda)
 SWEEP_DEG = 270.0  # recorrido total hasta el máximo (abajo a la derecha)
@@ -98,6 +99,7 @@ class Knob(QAbstractSlider):
     def _angle_for(self, fraction: float) -> float:
         return START_DEG - SWEEP_DEG * fraction
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)

@@ -1,0 +1,12 @@
+# Runtime aislado de la voz con IA (VoxCPM2 en la GPU de Apple). Solo Apple Silicon.
+# Se instala en <datos>/runtimes/voice-mlx-python con versiones publicadas antes del 16-11-2026.
+mlx==0.32.4
+mlx-metal==0.32.4
+mlx-audio==0.6.5
+transformers==5.23.0
+tokenizers==0.23.3
+numpy==2.4.6
+scipy==1.17.1
+safetensors==0.8.0
+huggingface-hub==2.4.0
+sentencepiece==0.2.3

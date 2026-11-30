@@ -26,6 +26,9 @@ datas = [
     # Script del runtime IA aislado (se ejecuta con el intérprete del runtime, no
     # con el de la app, por eso debe existir como archivo real dentro del bundle).
     (str(ROOT / "models" / "isolated_runners" / "worker_entry.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "voxcpm_infer.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "ctc_check_mlx.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "edge_search.py"), "models/isolated_runners"),
     # Sustituto de DeepSpeed para Resemble Enhance (lo importa el worker IA).
     (str(ROOT / "models" / "isolated_runners" / "stubs"), "models/isolated_runners/stubs"),
 ]
@@ -56,6 +59,7 @@ hiddenimports += collect_submodules("presets")
 hiddenimports += collect_submodules("app")
 hiddenimports += collect_submodules("scipy.signal")
 hiddenimports += collect_submodules("scipy.ndimage")
+hiddenimports += collect_submodules("scipy.cluster")
 
 # DeepFilterNet solo se instala en el entorno de compilación Offline AI.
 if importlib.util.find_spec("df") is not None:
@@ -172,6 +176,20 @@ app = BUNDLE(
                     "public.aiff-audio",
                     "public.mpeg-4-audio",
                 ],
+            },
+            {
+                "CFBundleTypeName": "Proyecto de ZenTralAudio",
+                "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Owner",
+                "LSItemContentTypes": ["com.zentralaudio.project"],
+            },
+        ],
+        "UTExportedTypeDeclarations": [
+            {
+                "UTTypeIdentifier": "com.zentralaudio.project",
+                "UTTypeDescription": "Proyecto de ZenTralAudio",
+                "UTTypeConformsTo": ["public.data"],
+                "UTTypeTagSpecification": {"public.filename-extension": ["zentral"]},
             }
         ],
     },

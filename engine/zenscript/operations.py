@@ -115,6 +115,42 @@ def replace(state: EditState, i0: int, i1: int, patch_id: int, before: JoinSetti
     return new
 
 
+def insert_patch(state: EditState, position: int, patch_id: int, before: JoinSetting,
+                 after: JoinSetting) -> EditState:
+    """Añade un fragmento nuevo delante de ``position`` sin quitar nada."""
+    new = state.copy()
+    position = max(0, min(len(new.order), int(position)))
+    if 0 < position < len(new.order):
+        # Entre dos palabras seguidas del original ya no hay continuidad directa.
+        new.joins.pop((new.order[position - 1], new.order[position]), None)
+    new.order.insert(position, patch_id)
+    if position > 0:
+        new.joins[(new.order[position - 1], patch_id)] = before
+    if position + 1 < len(new.order):
+        new.joins[(patch_id, new.order[position + 1])] = after
+    return new
+
+
+def swap_patch(state: EditState, old_id: int, new_id: int) -> EditState:
+    """Cambia una versión de un fragmento por otra, con las mismas uniones a ambos lados."""
+    new = state.copy()
+    new.order = [new_id if w == old_id else w for w in new.order]
+    new.joins = {(new_id if a == old_id else a, new_id if b == old_id else b): j for (a, b), j in state.joins.items()}
+    return new
+
+
+def restore_original(state: EditState, patch_id: int, original_ids: Iterable[int]) -> EditState:
+    """Quita el fragmento y vuelve a poner lo que se dijo en la grabación."""
+    new = state.copy()
+    if patch_id not in new.order:
+        return new
+    pos = new.order.index(patch_id)
+    ids = [w for w in original_ids if w not in new.order]
+    new.order[pos : pos + 1] = ids
+    new.joins = {k: j for k, j in new.joins.items() if patch_id not in k}
+    return new
+
+
 def fix_text(state: EditState, word_id: int, text: str) -> EditState:
     """Corrige la transcripción (tipo A): cambia el texto, nunca el audio."""
     new = state.copy()

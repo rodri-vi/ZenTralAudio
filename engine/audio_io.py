@@ -364,8 +364,12 @@ def write_audio(
     paths: AppPaths | None = None,
     config: AppSettings | None = None,
     cancel_token: CancellationToken | None = None,
+    comment: str | None = None,
 ) -> AudioMetadata:
-    """Escribe el audio de forma atómica y verifica la integridad básica del archivo final."""
+    """Escribe el audio de forma atómica y verifica la integridad básica del archivo final.
+
+    ``comment`` queda en los metadatos del archivo (p. ej. que contiene voz generada).
+    """
     fmt = export_format.lower().strip()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_target = output_path.with_name(f".{output_path.stem}.tmp.{fmt}")
@@ -377,7 +381,7 @@ def write_audio(
         if fmt in ("wav", "flac"):
             subtype = _bit_depth_to_subtype(bit_depth, fmt)
             _write_pcm_in_blocks(buffer, tmp_target, subtype=subtype, sf_format="WAV" if fmt == "wav" else "FLAC",
-                                 cancel_token=cancel_token)
+                                 cancel_token=cancel_token, comment=comment)
         elif fmt == "mp3":
             safe_samples = np.clip(buffer.samples, -1.0, 1.0).astype(np.float32, copy=False)
             app_paths = paths or AppPaths.detect()
@@ -386,7 +390,7 @@ def write_audio(
             ffmpeg_error: str | None = None
             if ffmpeg is not None:
                 ffmpeg_error = _encode_mp3_with_ffmpeg(
-                    ffmpeg, safe_samples, buffer.sample_rate, tmp_target, mp3_bitrate_kbps, cancel_token
+                    ffmpeg, safe_samples, buffer.sample_rate, tmp_target, mp3_bitrate_kbps, cancel_token, comment
                 )
                 if ffmpeg_error is not None:
                     logger.warning("FFmpeg no pudo codificar MP3; usando libsndfile: %s", ffmpeg_error)
@@ -397,7 +401,7 @@ def write_audio(
                         details=ffmpeg_error or _FFMPEG_HINT,
                     )
                 tmp_target.unlink(missing_ok=True)
-                _encode_mp3_with_libsndfile(safe_samples, buffer.sample_rate, tmp_target, mp3_bitrate_kbps)
+                _encode_mp3_with_libsndfile(safe_samples, buffer.sample_rate, tmp_target, mp3_bitrate_kbps, comment)
         else:
             raise AudioFormatUnsupportedError(f"Formato de salida no soportado: '{export_format}'")
 
@@ -428,11 +432,13 @@ def tpdf_dither_to_int16(block: np.ndarray, rng: np.random.Generator) -> np.ndar
 
 
 def _write_pcm_in_blocks(buffer: AudioBuffer, target: Path, *, subtype: str, sf_format: str,
-                         cancel_token: CancellationToken | None) -> None:
+                         cancel_token: CancellationToken | None, comment: str | None = None) -> None:
     """Escribe WAV/FLAC por bloques (sin copias completas del audio) con dither a 16 bits."""
     rng = np.random.default_rng(_DITHER_SEED)
     with sf.SoundFile(str(target), mode="w", samplerate=buffer.sample_rate, channels=buffer.channels,
                       subtype=subtype, format=sf_format) as handle:
+        if comment:
+            handle.comment = comment
         for start in range(0, buffer.num_samples, WRITE_BLOCK_FRAMES):
             if cancel_token:
                 cancel_token.raise_if_cancelled()
@@ -485,6 +491,7 @@ def _encode_mp3_with_ffmpeg(
     target: Path,
     bitrate_kbps: int,
     cancel_token: CancellationToken | None,
+    comment: str | None = None,
 ) -> str | None:
     """Codifica con libmp3lame. Devuelve None si tuvo éxito o el motivo del fallo."""
     with tempfile.TemporaryDirectory(prefix="zentral_enc_") as tmp_dir:
@@ -494,7 +501,8 @@ def _encode_mp3_with_ffmpeg(
             cancel_token.raise_if_cancelled()
         cmd = [
             str(ffmpeg), "-y", "-v", "error", "-i", str(wav_in),
-            "-c:a", "libmp3lame", "-b:a", f"{int(bitrate_kbps)}k", "-f", "mp3", str(target),
+            "-c:a", "libmp3lame", "-b:a", f"{int(bitrate_kbps)}k",
+            *(["-metadata", f"comment={comment}"] if comment else []), "-f", "mp3", str(target),
         ]
         try:
             proc = _run_subprocess_cancellable(
@@ -508,7 +516,8 @@ def _encode_mp3_with_ffmpeg(
     return None
 
 
-def _encode_mp3_with_libsndfile(samples: np.ndarray, sample_rate: int, target: Path, bitrate_kbps: int) -> None:
+def _encode_mp3_with_libsndfile(samples: np.ndarray, sample_rate: int, target: Path, bitrate_kbps: int,
+                                comment: str | None = None) -> None:
     """Codificador MP3 integrado (LAME vía libsndfile), sin procesos externos."""
     if sample_rate not in (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000):
         raise AudioFormatUnsupportedError(
@@ -516,12 +525,8 @@ def _encode_mp3_with_libsndfile(samples: np.ndarray, sample_rate: int, target: P
         )
     # compression_level 0.0 = máxima calidad (320 kbps en CBR); 1.0 = mínima.
     level = max(0.0, min(1.0, (320.0 - float(bitrate_kbps)) / (320.0 - 32.0)))
-    sf.write(
-        str(target),
-        samples.T,
-        sample_rate,
-        format="MP3",
-        subtype="MPEG_LAYER_III",
-        compression_level=level,
-        bitrate_mode="CONSTANT",
-    )
+    with sf.SoundFile(str(target), mode="w", samplerate=sample_rate, channels=samples.shape[0], format="MP3",
+                      subtype="MPEG_LAYER_III", compression_level=level, bitrate_mode="CONSTANT") as handle:
+        if comment:
+            handle.comment = comment
+        handle.write(np.ascontiguousarray(samples.T))

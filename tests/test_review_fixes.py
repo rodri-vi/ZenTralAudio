@@ -143,8 +143,8 @@ def test_presets_are_deterministic_and_keep_the_reference_voice(monkeypatch: pyt
 
 
 @pytest.mark.unit
-def test_monitor_volume_reaches_125_percent_and_saves_once(monkeypatch: pytest.MonkeyPatch,
-                                                          portable_paths) -> None:
+def test_monitor_volume_reaches_125_percent_and_is_not_saved(monkeypatch: pytest.MonkeyPatch,
+                                                            portable_paths) -> None:
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
@@ -164,9 +164,8 @@ def test_monitor_volume_reaches_125_percent_and_saves_once(monkeypatch: pytest.M
         for v in (0.9, 1.0, 1.1, 1.2):
             ctrl._on_monitor_volume_changed(v)  # noqa: SLF001
         assert ctrl._playback.monitor_volume == pytest.approx(1.2)  # noqa: SLF001  antes: 1.0
-        assert saves == []  # se guarda al soltar, no en cada paso
         ctrl.shutdown()
-        assert saves == [1]
+        assert saves == []  # cada arranque empieza con el volumen de serie
     finally:
         win.close()
         jm.shutdown(wait=False)

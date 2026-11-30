@@ -19,6 +19,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
+from app.widgets.safe_paint import safe_paint
 from core.job_manager import CancellationToken
 
 
@@ -157,6 +158,7 @@ class SpectrogramWidget(QWidget):
                     return
         event.ignore()
 
+    @safe_paint
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         rect = self.rect()

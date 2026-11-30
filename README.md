@@ -177,23 +177,66 @@ eliminar, recuperar, mover, duplicar, dividir, unir, ajustar pausas, quitar mule
 silencios y corregir la transcripción sin tocar el audio. Cada unión se construye con audio real
 (cola de sala y respiración), tono de sala de la propia grabación, fundidos adaptativos y nivelación
 por frase, y se revisa automáticamente (saltos de nivel, clics, cortes dentro de habla continua).
-Modos **Preciso / Natural / Profesional**. El proyecto se guarda solo y se recupera al reabrir el archivo.
+Modos **Preciso / Natural / Profesional**. Las ediciones se guardan en un proyecto (ver abajo).
 
-**Voice Profile / Voice Patch.** Perfiles de voz creados solo con autorización expresa (queda
-registrada) para corregir lo que se dijo mal de tres maneras: regrabando con el micrófono,
-reutilizando la misma palabra dicha en otro momento o generándola con el perfil (castellano e inglés;
-en catalán no hay generación). Lo generado se crea dentro de su frase, se recorta con la alineación,
-se iguala en nivel, timbre, sala y ruido, lleva marca de agua inaudible y queda marcado como sintético.
+**Perfil de voz con IA y cambiar lo dicho.**
+
+1. **«Crear perfil de voz»** aprende la voz de la propia grabación, en tu Mac y sin conexión (un par de
+   minutos). Transcribe si hace falta, separa las voces si hablan varias personas, elige los tramos más
+   limpios y representativos, prueba varias referencias diciendo frases reales y se queda con la que más se
+   parece. El parecido que enseña es **medido**: el 100 % es lo que se parecen entre sí dos frases reales de esa
+   persona. Solo con autorización expresa, que queda registrada. Si la voz de otra grabación ya tiene perfil, se
+   reconoce sola.
+2. **Doble clic en una palabra** (o seleccionar una frase y doble clic dentro, o Intro) abre «Cambiar lo dicho». Se
+   escribe el texto nuevo y solo se vuelve a decir lo que cambia; el resto sigue siendo el audio original.
+   Quitar palabras no necesita generar nada y corregir una tilde o una mayúscula no toca el audio.
+3. **Se reemplaza solo** con el perfil de voz, en segundo plano: genera varias versiones continuando la frase
+   real (misma entonación, micrófono y sala), comprueba con un alineador fonético que dicen exactamente el
+   texto, elige la mejor y la empalma dentro del propio códec del modelo. Después: *Escuchar*, *Original*,
+   *Otra versión* y *Deshacer*.
+4. En el mismo cuadro se puede elegir **buscar la palabra original** en otro punto de la grabación o
+   **regrabarla con el micrófono**. Las uniones se eligen de oído: se prueban varios cortes a los dos lados y se
+   queda el que mejor se entiende, para que no asome ninguna letra de la palabra sustituida. Si iba enganchada a
+   la vecina («la agua»), también se buscan las dos juntas.
+
+Castellano e inglés; en catalán no hay generación (el modelo no lo incluye), pero sí las otras dos vías. Lo
+generado se ve marcado (✦), lleva marca de agua inaudible y queda registrado como sintético en el proyecto.
 
 | Componente | Modelo | Licencia | Instalación |
 | :--- | :--- | :--- | :--- |
 | Transcripción | Whisper small (faster-whisper) | MIT | `setup_macos.sh --with-transcription` |
 | Alineación fonética | wav2vec2 XLS-R es / en / ca | Apache-2.0 | incluida en `--with-transcription` |
-| Generación de voz | Chatterbox Multilingual (Resemble AI) | MIT | `setup_macos.sh --with-voice-patch` |
+| Voz con IA (48 kHz, Apple Silicon) | VoxCPM2 8-bit (OpenBMB, conversión MLX) | Apache-2.0 | `setup_macos.sh --with-voice-ai` |
+| Parecido entre voces | WeSpeaker ResNet34-LM | CC-BY-4.0 | incluido en `--with-voice-ai` |
+| Marca de agua | PerTh (Resemble AI) | MIT | incluida en `--with-voice-ai` |
+| Generador anterior (Mac con Intel) | Chatterbox Multilingual (Resemble AI) | MIT | `setup_macos.sh --with-voice-patch` |
 
 Rendimiento medido en un MacBook Pro M1 de 8 GB: análisis de 32 min en 2,2 s; render con 101 cortes
-en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB); generación ~9× tiempo real en CPU (una
-corrección corta tarda ~20–60 s, pico ~3,6 GB). Diseño y decisiones: `docs/zen_script/`.
+en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB). Voz con IA: crear un perfil de una grabación de 4 min,
+2–3 min; un cambio, 10–18 s (el primero, ~30 s porque carga el modelo); otra versión, 3–8 s; pico ~3,7 GB. Diseño, mediciones y
+decisiones: `docs/zen_script/`.
+
+### Proyectos
+
+El audio original **no se modifica nunca** y cada vez que se abre empieza de cero: sin ediciones y con los valores
+de serie. Para seguir otro día se guarda un proyecto (`.zentral`): **Proyecto ▾ > Guardar proyecto** (⌘S), y se
+retoma con **Abrir proyecto** (⇧⌘O), doble clic en el archivo o arrastrándolo a la ventana. Guarda los ajustes de todas
+las pestañas y las ediciones de Zen Script con su historial de deshacer; no incluye el audio original (si lo mueves, te
+pregunta dónde está). Al cerrar o abrir otra cosa con ediciones sin guardar, pregunta. Solo si el programa se
+cierra de golpe se ofrece recuperar el trabajo al volver a abrirlo. Las ediciones que versiones anteriores
+guardaban solas están en *Abrir proyecto reciente > Ediciones antiguas*.
+
+### Dinámica y EQ en tiempo real
+
+La pestaña **DINÁMICA Y EQ** se oye al momento: el ecualizador, la puerta, el expansor, el compresor y el limitador
+se aplican en el propio reproductor mientras mueves los mandos, y cada proceso enseña cuánto está reduciendo.
+Lo que se oye es lo que se exporta (diferencia medida: de −147 a −49 dB según el ajuste; ~0,1 ms por bloque de
+23 ms en un M1). Con ambiente o normalización de sonoridad, mientras mueves un mando se oye una aproximación y
+enseguida la versión definitiva, porque la sala y el volumen final van después de esta cadena.
+
+Cada vez que se abre el programa, los ajustes del sonido (modelo, preset, dinámica y EQ, ambiente, volumen de
+escucha) empiezan con los valores de serie. Se conservan el tema, el dispositivo de salida, las carpetas, los
+archivos recientes y los perfiles de voz.
 
 ### Herramientas
 

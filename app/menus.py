@@ -28,6 +28,7 @@ TAB_TITLES = ("Restauración IA", "Dinámica y EQ", "Ambientes acústicos", "Zen
 
 # Atajos que no son acciones de menú (los define la propia pestaña), para la ayuda.
 EXTRA_SHORTCUTS: list[tuple[str, str]] = [
+    ("Zen Script", "Cambiar lo dicho: doble clic en la palabra o en lo seleccionado (o Intro)"),
     ("Zen Script", "Eliminar lo seleccionado: Retroceso"),
     ("Zen Script", "Cortar / pegar bloque: ⌘X / ⌘V"),
     ("Zen Script", "Deshacer / rehacer: ⌘Z / ⇧⌘Z"),
@@ -82,6 +83,15 @@ class MainMenus:
         self.recent_menu = file_menu.addMenu("Abrir reciente")
         self.recent_menu.aboutToShow.connect(self._fill_recent)
         self._fill_recent()
+        file_menu.addSeparator()
+        self.open_project_action = self._add(file_menu, "Abrir proyecto…", window.project.open_dialog, "Ctrl+Shift+O")
+        self.recent_projects_menu = file_menu.addMenu("Abrir proyecto reciente")
+        self.recent_projects_menu.aboutToShow.connect(self._fill_recent_projects)
+        self._fill_recent_projects()
+        self.save_project_action = self._add(file_menu, "Guardar proyecto", window.project.save,
+                                             QKeySequence.StandardKey.Save)
+        self.save_project_as_action = self._add(file_menu, "Guardar proyecto como…", window.project.save_as,
+                                                "Ctrl+Shift+S")
         file_menu.addSeparator()
         self.export_action = self._add(file_menu, "Exportar…", ctrl.open_export_dialog, "Ctrl+E")
         self.clear_action = self._add(file_menu, "Quitar audio de la sesión", ctrl.clear_audio)
@@ -148,6 +158,38 @@ class MainMenus:
             action.triggered.connect(lambda _c=False, p=path: self.window.controller.load_audio_file(p))
         self.recent_menu.addSeparator()
         self.recent_menu.addAction("Borrar la lista", self._clear_recent)
+
+    def project_menu(self, parent: QWidget) -> QMenu:
+        """Menú del botón «Proyecto» de la cabecera (las mismas acciones que Archivo)."""
+        menu = QMenu(parent)
+        menu.addAction(self.save_project_action)
+        menu.addAction(self.save_project_as_action)
+        menu.addSeparator()
+        menu.addAction(self.open_project_action)
+        menu.addMenu(self.recent_projects_menu)
+        return menu
+
+    def _fill_recent_projects(self) -> None:
+        from engine.project import display_name
+
+        menu = self.recent_projects_menu
+        menu.clear()
+        project = self.window.project
+        existing = [p for p in self.window.config_manager.settings.recent_projects if Path(p).is_file()]
+        for path in existing:
+            action = menu.addAction(display_name(path))
+            action.setToolTip(path)
+            action.triggered.connect(lambda _c=False, p=path: project.open(Path(p)))
+        old = project.old_edits()
+        if old:
+            section = menu.addMenu("Ediciones antiguas (guardado automático)")
+            for path in old:
+                action = section.addAction(display_name(path))
+                action.setToolTip(str(path))
+                action.triggered.connect(lambda _c=False, p=path: project.open(p))
+        if not existing and not old:
+            empty = menu.addAction("(ninguno)")
+            empty.setEnabled(False)
 
     def _clear_recent(self) -> None:
         cfg = self.window.config_manager

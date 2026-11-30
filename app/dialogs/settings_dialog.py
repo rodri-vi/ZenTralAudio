@@ -208,7 +208,11 @@ def restart_application() -> None:
     import sys
 
     from PySide6.QtCore import QProcess
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMainWindow
+
+    for window in QApplication.topLevelWidgets():  # pregunta por lo no guardado; si se cancela, no se reinicia
+        if isinstance(window, QMainWindow) and window.isVisible() and not window.close():
+            return
 
     if getattr(sys, "frozen", False) and IS_MACOS:
         bundle = Path(sys.executable).resolve().parents[2]  # …/ZenTralAudio.app

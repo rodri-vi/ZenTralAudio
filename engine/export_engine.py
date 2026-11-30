@@ -30,11 +30,13 @@ def export_with_pipeline(
     *,
     source_path: Path | None = None,
     report: dict[str, Any] | None = None,
+    comment: str | None = None,
 ) -> Path:
     """Procesa y exporta el audio final garantizando paridad con la previsualización.
 
     Si se pasa ``report``, se rellena ``report["summary"]`` con la sonoridad y el pico
     real de lo exportado («−16,0 LUFS · −1,0 dBTP»), medidos aquí, en segundo plano.
+    ``comment`` se escribe en los metadatos (p. ej. que el audio lleva voz generada con IA).
     """
     output_path = Path(req.output_path)
     validate_export_target(
@@ -80,6 +82,7 @@ def export_with_pipeline(
         paths=paths,
         config=settings,
         cancel_token=token,
+        comment=comment,
     )
 
     if verified_meta.sample_rate != int(req.sample_rate) or verified_meta.channels != int(req.channels):

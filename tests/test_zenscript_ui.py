@@ -64,21 +64,20 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         deleted = [t for t in tab._tokens if t.position is None]  # noqa: SLF001
         assert [t.word_id for t in deleted] == [1]
 
-        project = zs._project_path()  # noqa: SLF001
-        assert project is not None and _wait(app, project.is_file)
+        # Nada se guarda solo: solo hay copia de seguridad por si el programa se cierra de golpe.
+        assert _wait(app, lambda: (win.project.backup_dir / "project.json").is_file())
+        assert win.project.has_changes() and not list(portable_paths.projects_dir.glob("*.zenscript.json"))
 
         tab.undo_requested.emit()
         assert _wait(app, lambda: zs.session.state.order == list(range(len(SPEECH))))
         tab.redo_requested.emit()
         assert _wait(app, lambda: 1 not in zs.session.state.order)
 
-        # Perfil de voz desde el audio cargado: con 6 s de voz no basta (mínimo 10 s) y se informa.
-        outcomes: list = []
-        zs._sig_profile_done.connect(outcomes.append)  # noqa: SLF001
-        zs._create_profile_from_session({"name": "Mi voz", "speaker": "Ana", "confirmed_by": "Ana",  # noqa: SLF001
-                                         "relationship": "self", "consent_given": True})
-        assert _wait(app, lambda: bool(outcomes))
-        assert isinstance(outcomes[0], ValueError) and "al menos" in str(outcomes[0])
+        # Perfil de voz desde el audio cargado: sin el medidor de voces instalado se informa y no se bloquea nada.
+        zs.voice.start_profile({"name": "Mi voz", "speaker": "Ana", "confirmed_by": "Ana",
+                                "relationship": "self", "consent_given": True})
+        assert _wait(app, lambda: not zs.voice._creating)  # noqa: SLF001
+        assert "medidor de voces" in tab._voice_status.text()  # noqa: SLF001
         zs._use_profile("perfil-inexistente")  # noqa: SLF001
         assert zs.session.voice_profile_id == "perfil-inexistente"
         assert tab._profile_btn.text() == "Perfil de voz: ninguno"  # noqa: SLF001  (no existe: no se muestra)
@@ -91,6 +90,7 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         rec = (0.2 * np.sin(2 * np.pi * 150 * t)).astype(np.float32)
         zs.apply_patch({"kind": "recorded", "audio": np.pad(rec, (4800, 4800)), "sr": 48000, "synthetic": False,
                         "text": "del"}, pos, pos + 1)
+        assert _wait(app, lambda: any(w >= 1_000_000 for w in zs.session.state.order))
         patch_ids = [w for w in zs.session.state.order if w >= 1_000_000]
         assert len(patch_ids) == 1 and 8 not in zs.session.state.order
         assert _wait(app, lambda: zs._result is not None  # noqa: SLF001

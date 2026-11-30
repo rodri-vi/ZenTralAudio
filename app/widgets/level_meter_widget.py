@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QMouseEvent, QPainter
 from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
+from app.widgets.safe_paint import safe_paint
 
 
 class LevelMeterWidget(QWidget):
@@ -60,6 +61,7 @@ class LevelMeterWidget(QWidget):
     def _db_to_ratio(self, db: float) -> float:
         return max(0.0, min(1.0, (db - self.MIN_DB) / (self.MAX_DB - self.MIN_DB)))
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

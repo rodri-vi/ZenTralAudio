@@ -96,10 +96,12 @@ def test_replace_dialog_hands_over_the_candidate(monkeypatch: pytest.MonkeyPatch
     played = []
     dlg = ReplaceDialog(original_text="de el", language="es", profile_name=None,
                         generation_status=(True, "ok"), play=lambda a, sr: played.append(sr))
-    assert not dlg.gen_btn.isEnabled()  # sin perfil no se puede generar
+    assert not dlg.replace_btn.isEnabled()  # sin perfil no se puede generar…
+    assert not dlg.create_btn.isHidden()  # …pero se ofrece crearlo
     got = []
     dlg.accepted_patch.connect(got.append)
-    dlg.text.setText("del")
+    dlg.set_method("record")
+    dlg.set_text("del")
     dlg.set_candidate({"kind": "recorded", "audio": np.zeros(4800, np.float32), "sr": 48000, "synthetic": False},
                       "Candidato: tu grabación")
     dlg.listen_btn.click()

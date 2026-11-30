@@ -20,7 +20,7 @@ import numpy as np
 from engine.zenscript.analysis import Features, compute_features, refine_boundaries
 from engine.zenscript.model import EditSettings, EditState, ZWord, segments_of
 from engine.zenscript.operations import History
-from engine.zenscript.render import RenderResult, SourceContext, build_context, render
+from engine.zenscript.render import PatchEdges, RenderResult, SourceContext, build_context, render
 
 PROJECT_VERSION = 1
 PATCH_ID_BASE = 1_000_000  # ids de las palabras virtuales de Voice Patch
@@ -75,6 +75,8 @@ class ZenScriptSession:
         self.fingerprint = fingerprint
         self.settings = EditSettings()
         self.voice_profile_id: str | None = None  # perfil de voz autorizado usado en este proyecto
+        self._rewrite: set[int] = set()
+        self.recovered: list[str] = []  # fragmentos dañados del proyecto que han vuelto a lo que se dijo
         self.patch_meta: dict[int, dict[str, Any]] = {}  # Voice Patch: fragmentos añadidos
         self.context: SourceContext = build_context(samples, sample_rate, self.words, features)
         self.history = History(EditState(order=[w.id for w in self.words]))
@@ -118,29 +120,58 @@ class ZenScriptSession:
         return out
 
     def add_patch(self, audio: np.ndarray, text: str, *, kind: str, synthetic: bool,
-                  profile_id: str | None = None, details: dict[str, Any] | None = None) -> int:
-        """Registra un fragmento ya integrado (mismos canales y frecuencia que el original)."""
+                  profile_id: str | None = None, details: dict[str, Any] | None = None,
+                  edges: PatchEdges | None = None, span: tuple[float, float] | None = None) -> int:
+        """Registra un fragmento ya integrado (mismos canales y frecuencia que el original).
+
+        ``edges``: sus extremos repiten sonidos del original y se funden ahí. ``span``: dónde
+        suena lo nuevo dentro del fragmento (si no, se detecta por energía).
+        """
         from engine.zenscript.analysis import compute_features
 
         if audio.shape[0] != self.samples.shape[0]:
             raise ValueError("El fragmento debe tener los mismos canales que la grabación.")
+        if not np.all(np.isfinite(audio)):
+            raise ValueError("El fragmento contiene audio dañado.")
         wid = PATCH_ID_BASE + len(self.patch_meta)
-        feat = compute_features(audio, self.sample_rate)
-        idx = np.flatnonzero(feat.active)
         dur = audio.shape[1] / self.sample_rate
-        start = float(idx[0] * feat.hop / self.sample_rate) if idx.size else 0.0
-        end = float((idx[-1] + 1) * feat.hop / self.sample_rate) if idx.size else dur
+        if span is not None:
+            start, end = max(0.0, float(span[0])), min(dur, float(span[1]))
+        else:
+            feat = compute_features(audio, self.sample_rate)
+            idx = np.flatnonzero(feat.active)
+            start = float(idx[0] * feat.hop / self.sample_rate) if idx.size else 0.0
+            end = float((idx[-1] + 1) * feat.hop / self.sample_rate) if idx.size else dur
         word = ZWord(id=wid, text=text, start=start, end=max(end, start + 0.05), confidence=1.0,
                      pause_before=True, pause_after=True)
         self.by_id[wid] = word
         self.context.words[wid] = word
         self.context.patches[wid] = audio.astype(np.float32)
+        if edges is not None:
+            self.context.edges[wid] = edges
+        # La nivelación por frase trata el fragmento como parte de la frase en la que está.
+        replaced = [w for w in (details or {}).get("replaces") or [] if w in self.context.phrase_of]
+        anchors = replaced or [w for w in ((edges.left_id, edges.right_id) if edges else ())
+                               if w in self.context.phrase_of]
+        if anchors and edges is not None:
+            self.context.phrase_of[wid] = self.context.phrase_of[anchors[0]]
         self.patch_meta[wid] = {
             "id": wid, "text": text, "kind": kind, "synthetic": bool(synthetic), "profile_id": profile_id,
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "details": details or {},
+            "edges": asdict(edges) if edges is not None else None,
+            "span": [start, end] if span is not None else None,
         }
         self._cache = None
         return wid
+
+    def _said_instead(self, meta: dict[str, Any]) -> np.ndarray:
+        """Audio original de lo que un fragmento sustituye (para recuperar proyectos dañados)."""
+        ids = [w for w in (meta.get("details") or {}).get("replaces") or [] if w in self.by_id]
+        if not ids:
+            return np.zeros((self.samples.shape[0], int(0.1 * self.sample_rate)), dtype=np.float32)
+        a, b = self.by_id[ids[0]].start, self.by_id[ids[-1]].end
+        self.recovered.append(str(meta.get("text", "")))
+        return self.samples[:, int(a * self.sample_rate) : int(b * self.sample_rate)].astype(np.float32)
 
     def is_synthetic(self, word_id: int) -> bool:
         return bool(self.patch_meta.get(word_id, {}).get("synthetic"))
@@ -188,8 +219,9 @@ class ZenScriptSession:
 
             for wid in self.patch_meta:
                 target = assets / f"patch_{wid}.wav"
-                if not target.is_file():
+                if wid in self._rewrite or not target.is_file():
                     sf.write(str(target), self.context.patches[wid].T, self.sample_rate, subtype="FLOAT")
+            self._rewrite.clear()
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(path)
@@ -213,9 +245,19 @@ class ZenScriptSession:
 
             assets = assets_dir_for(Path(path))
             for meta in data["patches"]:
-                audio, sr = sf.read(str(assets / meta["file"]), dtype="float32", always_2d=True)
-                wid = session.add_patch(audio.T, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
-                                        profile_id=meta.get("profile_id"), details=meta.get("details"))
+                try:
+                    audio = sf.read(str(assets / meta["file"]), dtype="float32", always_2d=True)[0].T
+                except (OSError, RuntimeError):
+                    audio = np.full((samples.shape[0], 1), np.nan, dtype=np.float32)
+                edges = PatchEdges(**meta["edges"]) if meta.get("edges") else None
+                span = tuple(meta["span"]) if meta.get("span") else None
+                if not np.all(np.isfinite(audio)):  # fragmento dañado o perdido: suena lo que se dijo en su lugar
+                    audio, edges, span = session._said_instead(meta), None, None
+                    meta = dict(meta, kind="reused", synthetic=False)
+                    session._rewrite.add(int(meta["id"]))
+                wid = session.add_patch(audio, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
+                                        profile_id=meta.get("profile_id"), details=meta.get("details"),
+                                        edges=edges, span=span)
                 if wid != int(meta["id"]):
                     raise ValueError("Proyecto dañado: los fragmentos de Voice Patch no coinciden.")
                 session.patch_meta[wid]["created_at"] = meta.get("created_at", "")

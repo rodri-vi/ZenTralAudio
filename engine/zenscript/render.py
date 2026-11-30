@@ -44,6 +44,23 @@ LEVEL_MAX_BOOST_DB = 4.0
 JUMP_WARN_DB = 3.0
 
 
+@dataclass(frozen=True)
+class PatchEdges:
+    """Cómo se funde un fragmento nuevo con el audio original de sus vecinas.
+
+    El fragmento trae en sus extremos los mismos sonidos que el original de al lado, así que
+    el fundido se hace dentro de un mismo sonido y no entre dos distintos. Solo vale mientras
+    las vecinas sean esas; si cambian, los extremos se recortan y se une como siempre.
+    """
+
+    left_id: int | None = None
+    left_src_end: float = 0.0  # s del original donde acaba el audio de la izquierda
+    lead: float = 0.0  # s del principio del fragmento que repiten el original (= fundido)
+    right_id: int | None = None
+    right_src_start: float = 0.0  # s del original donde empieza el audio de la derecha
+    tail: float = 0.0  # s del final del fragmento que repiten el original (= fundido)
+
+
 @dataclass
 class SourceContext:
     """Análisis reutilizable de la grabación original (se calcula una vez)."""
@@ -60,6 +77,7 @@ class SourceContext:
     _prev: dict[int, int] = field(default_factory=dict)
     # Voice Patch: palabra virtual → audio propio (regrabado, reutilizado o generado), ya integrado.
     patches: dict[int, np.ndarray] = field(default_factory=dict)
+    edges: dict[int, PatchEdges] = field(default_factory=dict)
 
     _mono: np.ndarray | None = None
 
@@ -89,6 +107,8 @@ class SourceContext:
 
     def gap_after(self, wid: int) -> float:
         w = self.words[wid]
+        if wid in self.edges:
+            return 0.0  # lo que sobra por ese lado es audio de la vecina, no una pausa
         if wid in self.patches:
             return max(0.0, self.patches[wid].shape[1] / self.sample_rate - w.end)
         nxt = self._next.get(wid)
@@ -97,6 +117,8 @@ class SourceContext:
 
     def gap_before(self, wid: int) -> float:
         w = self.words[wid]
+        if wid in self.edges:
+            return 0.0
         if wid in self.patches:
             return max(0.0, w.start)
         prv = self._prev.get(wid)
@@ -216,6 +238,35 @@ def _equal_power(n: int) -> tuple[np.ndarray, np.ndarray]:
     return np.cos(t), np.sin(t)
 
 
+def _keep_power(a: np.ndarray, b: np.ndarray, wa: np.ndarray, wb: np.ndarray) -> np.ndarray:
+    """``a·wa + b·wb`` con la energía constante, sea cual sea el parecido entre los dos."""
+    num = np.sum(a * b, axis=1, keepdims=True)
+    den = np.sqrt(np.sum(a * a, axis=1, keepdims=True) * np.sum(b * b, axis=1, keepdims=True)) + 1e-12
+    rho = np.clip(num / den, 0.0, 1.0)
+    norm = np.sqrt(wa**2 + wb**2 + 2.0 * rho * wa * wb)
+    return (a * wa + b * wb) / norm
+
+
+def _linked_fade(a: np.ndarray, b: np.ndarray, sr: int) -> np.ndarray:
+    """Funde dos versiones del mismo sonido sin que baje ni suba la energía a mitad.
+
+    Graves y medios van casi en fase y los agudos no: se funden por separado, cada uno según
+    lo que se parecen de verdad.
+    """
+    n = a.shape[1]
+    t = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    if n < 64:
+        return a * (1 - t) + b * t
+    from scipy.signal import butter, sosfiltfilt
+
+    sos = butter(2, min(0.95, 3500.0 / (sr / 2)), output="sos")
+    pad = min(n - 1, 45)
+    la = sosfiltfilt(sos, a, axis=1, padlen=pad)
+    lb = sosfiltfilt(sos, b, axis=1, padlen=pad)
+    out = _keep_power(la, lb, 1 - t, t) + _keep_power(a - la, b - lb, 1 - t, t)
+    return out.astype(np.float32)
+
+
 def _synth_room_tone(ctx: SourceContext, n: int, rng: np.random.Generator) -> np.ndarray:
     ch = ctx.samples.shape[0]
     if n <= 0:
@@ -262,6 +313,7 @@ class _Piece:
     gain_db: float
     words: list[tuple[int, float, float]] = field(default_factory=list)  # (id, ini, fin) relativos
     src_end: int = -1  # fin en el original (solo tramos de palabras)
+    linked: bool = False  # el fundido une el mismo sonido (fragmento con extremos del original)
 
 
 # --------------------------------------------------------------------------- render
@@ -324,6 +376,25 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
     def clamp_t(t: float, audio: np.ndarray | None = None) -> int:
         return int(np.clip(round(t * sr), 0, (src if audio is None else audio).shape[1]))
 
+    def linked_in(k: int) -> PatchEdges | None:
+        """Extremo izquierdo del tramo ``k`` unido a la vecina original prevista."""
+        wid = segs[k].word_ids[0]
+        e = ctx.edges.get(wid)
+        if e is None or k == 0 or e.lead <= 0:
+            return None
+        prev = segs[k - 1].word_ids[-1]
+        mode = state.joins.get((prev, wid), JoinSetting(settings.default_pause)).mode
+        return e if prev == e.left_id and not ctx.is_patch(prev) and mode == PauseMode.KEEP else None
+
+    def linked_out(k: int) -> PatchEdges | None:
+        wid = segs[k].word_ids[-1]
+        e = ctx.edges.get(wid)
+        if e is None or k + 1 >= len(segs) or e.tail <= 0:
+            return None
+        nxt = segs[k + 1].word_ids[0]
+        mode = state.joins.get((wid, nxt), JoinSetting(settings.default_pause)).mode
+        return e if nxt == e.right_id and not ctx.is_patch(nxt) and mode == PauseMode.KEEP else None
+
     src_mono = ctx.mono
     pieces: list[_Piece] = []
     joins_meta: list[tuple[int, int, float, float, bool, int]] = []  # (a, b, pausa, xf_ms, continuo, nº pieza)
@@ -343,10 +414,27 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
             a0 = zero_crossing_near(src_mono, a0, int(0.003 * sr))
         if last.continuous_end and k < len(segs) - 1 and not ctx.is_patch(last.id):
             a1 = zero_crossing_near(src_mono, a1, int(0.003 * sr))
-        seg_words = [(w, ctx.words[w].start - (first.start - pre), ctx.words[w].end - (first.start - pre))
-                     for w in seg.word_ids]
+        t0 = first.start - pre  # tiempo (en su audio) en que empieza el tramo
+        link_prev = linked_out(k - 1) if k > 0 else None  # la anterior es un fragmento que acaba en esta
+        link_self = linked_in(k)  # este es un fragmento que empieza en la anterior
+        if link_self is not None:
+            a0, t0 = 0, 0.0
+        if linked_out(k) is not None:
+            a1 = seg_src.shape[1]
+        if link_prev is not None:
+            a0, t0 = clamp_t(link_prev.right_src_start, seg_src), link_prev.right_src_start
+        link_next = linked_in(k + 1) if k + 1 < len(segs) else None
+        if link_next is not None:
+            a1 = clamp_t(link_next.left_src_end, seg_src)
+        seg_words = [(w, ctx.words[w].start - t0, ctx.words[w].end - t0) for w in seg.word_ids]
+        link = link_self or link_prev
 
-        if k > 0:
+        if link is not None:
+            # Fragmento nuevo: el fundido va dentro del sonido que comparten (ver PatchEdges).
+            prev_id = segs[k - 1].word_ids[-1]
+            seg_fade = int(round((link.lead if link is link_self else link.tail) * sr))
+            joins_meta.append((prev_id, first.id, 0.0, seg_fade / sr * 1000, False, len(pieces)))
+        elif k > 0:
             prev_seg = segs[k - 1]
             a = ctx.words[prev_seg.word_ids[-1]]
             b = first
@@ -408,7 +496,9 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
         else:
             seg_fade = 0
         body = seg_src[:, a0:a1].astype(np.float32)
-        pieces.append(_Piece(body, min(seg_fade, body.shape[1] // 2), gains[k], seg_words, a1))
+        fade = min(seg_fade, body.shape[1] - 1 if link is not None else body.shape[1] // 2,
+                   pieces[-1].audio.shape[1] if pieces else 0)
+        pieces.append(_Piece(body, max(0, fade), gains[k], seg_words, a1, linked=link is not None))
 
     # Ensamblado con fundidos y ganancias (las ganancias se rampan dentro de los fundidos).
     total = sum(p.audio.shape[1] - p.fade for p in pieces)
@@ -422,7 +512,10 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
         starts.append(start)
         audio = p.audio
         g = np.float32(10 ** (p.gain_db / 20))
-        if p.fade > 0:
+        if p.fade > 0 and p.linked:
+            out[:, start:pos] = _linked_fade(out[:, start:pos], audio[:, : p.fade] * g, sr)
+            out[:, pos : start + n] = audio[:, p.fade :] * g
+        elif p.fade > 0:
             fo, fi = _equal_power(p.fade)
             out[:, start:pos] *= fo
             out[:, start:pos] += audio[:, : p.fade] * fi * g
@@ -433,6 +526,8 @@ def render(ctx: SourceContext, state: EditState, settings: EditSettings, *, seed
             word_times.append((wid, (start + t0 * sr) / sr, (start + t1 * sr) / sr))
         pos = start + n
 
+    if not np.all(np.isfinite(out)):  # nunca debe llegar audio no válido al reproductor ni al archivo
+        out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
     peak = float(np.max(np.abs(out))) if out.size else 0.0
     if peak > 0.995:
         from engine.audio_types import AudioBuffer
@@ -485,7 +580,8 @@ def _validate(ctx: SourceContext, out: np.ndarray, sr: int, joins_meta, starts: 
         body_idx = next((i for i in range(piece_idx, len(pieces)) if pieces[i].words), None)
         prev_idx = next((i for i in range(piece_idx - 1, -1, -1) if pieces[i].words), None)
         jump = None
-        if body_idx is not None and prev_idx is not None:
+        linked = piece_idx < len(pieces) and pieces[piece_idx].linked
+        if body_idx is not None and prev_idx is not None and not linked:
             b_out = (starts[body_idx] + pieces[body_idx].words[0][1] * sr) / sr
             a_out = (starts[prev_idx] + pieces[prev_idx].words[-1][2] * sr) / sr
             before = _speech_level(out, sr, int((a_out - win) * sr), int(a_out * sr))
@@ -514,8 +610,9 @@ def _validate(ctx: SourceContext, out: np.ndarray, sr: int, joins_meta, starts: 
         fade = pieces[piece_idx].fade if piece_idx < len(pieces) else 0
         local = hp[max(0, at - r) : at + fade + r]
         ref = np.concatenate([hp[max(0, at - w) : max(0, at - g)], hp[at + fade + g : at + fade + w]])
-        click = bool(local.size and ref.size and local.max() > 3.0 * (np.percentile(ref, 99) + 1e-9)
-                     and local.max() > 0.005)
+        # En una unión enlazada el fundido une el mismo sonido: lo que haya ahí (p. ej. una «t») es suyo.
+        click = bool(not linked and local.size and ref.size
+                     and local.max() > 3.0 * (np.percentile(ref, 99) + 1e-9) and local.max() > 0.005)
         warnings = []
         when = f"{at / sr:.1f}".replace(".", ",")
         if jump is not None and abs(jump) > JUMP_WARN_DB:
