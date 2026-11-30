@@ -158,8 +158,8 @@ Tramos entre pausas → relación voz/ruido, saturación, seguridad de la transc
 (WeSpeaker, ONNX) → agrupación por voz (enlace medio, coseno 0,38) → referencias candidatas (30 s y 60 s) → cada
 una dice dos frases reales en su contexto → gana la de mayor parecido medio, con penalización por longitud. Parecido enseñado = medido / parecido natural entre frases reales.
 
-Con las tres voces de prueba: 91 %, 97 % y similar. Solo referencia < continuación < referencia + continuación
-(0,80 / 0,83 / 0,86 en la voz 1); más de 30 s de referencia casi no mejora.
+Con las tres voces de prueba (4 min cada una): 91 %, 96 % y 89 %, en 125–165 s. Solo referencia < continuación <
+referencia + continuación (0,80 / 0,83 / 0,86 en la voz 1); más de 30 s de referencia casi no mejora.
 
 ### Cambiar lo dicho
 * `textdiff.py`: qué cambia de verdad al oído (tildes de monosílabos y mayúsculas, no).
@@ -182,7 +182,23 @@ tiempos). Mientras la voz trabaja se aplaza la previsualización completa y el m
 de ~45 s a ~17 s.
 
 ### Medido (3 lectores de LibriVox, dominio público)
+Mismas 15 palabras vueltas a decir (se conoce la verdad: lo que la persona dijo), con el método anterior
+(Chatterbox + recorte + integración) y con el nuevo. Medianas:
+
+| | Anterior | Nuevo |
+| :--- | ---: | ---: |
+| Duración respecto a la real (error) | 46 % | 14 % |
+| Diferencia espectral | 8,4 dB | 7,1 dB |
+| Diferencia de tono | 1,1 st | 0,8 st |
+| Diferencia de nivel | 1,6 dB | 1,2 dB |
+| Agudos (11,5–15,5 kHz) respecto a la real | −43 dB | −3 dB |
+| Avisos por unión dudosa | 2 por cambio | 0 |
+| Tiempo por cambio | 41 s | 16 s |
+
 * 24 palabras vueltas a decir: error de letras de la frase final 0,041 frente a 0,039 del original.
 * 18 cambios por otras palabras: 0,048 frente a 0,042. Salto de tono en las uniones: 1,3 semitonos a la
   izquierda y 2,2 a la derecha (1,4 entre palabras seguidas reales).
+* En 9 cambios por otras palabras, el método anterior dio error de letras 0,065 y el nuevo 0,062; salto de tono
+  1,9 y 2,0; parecido de la palabra 0,63 y 0,64: ahí no hay diferencia medible.
+* Catalán (no incluido en el modelo): 0–20 % de error de letras y eses mal sonorizadas; no se ofrece.
 * No se ha hecho prueba de escucha con oyentes: son medidas objetivas.

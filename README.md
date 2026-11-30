@@ -210,8 +210,8 @@ generado se ve marcado (✦), lleva marca de agua inaudible y queda registrado c
 | Generador anterior (Mac con Intel) | Chatterbox Multilingual (Resemble AI) | MIT | `setup_macos.sh --with-voice-patch` |
 
 Rendimiento medido en un MacBook Pro M1 de 8 GB: análisis de 32 min en 2,2 s; render con 101 cortes
-en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB). Voz con IA: crear un perfil, 2,5–3,5 min; un cambio,
-~17 s (el primero, ~30 s porque carga el modelo); otra versión, ~3 s; pico ~3,7 GB. Diseño, mediciones y
+en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB). Voz con IA: crear un perfil de una grabación de 4 min,
+2–3 min; un cambio, 10–18 s (el primero, ~30 s porque carga el modelo); otra versión, 3–8 s; pico ~3,7 GB. Diseño, mediciones y
 decisiones: `docs/zen_script/`.
 
 ### Herramientas
