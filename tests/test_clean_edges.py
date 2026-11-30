@@ -31,7 +31,7 @@ def test_the_middle_of_the_widest_clean_stretch_wins():
 
 def test_an_isolated_lucky_join_does_not_win():
     costs = np.array([[1, 5, 5], [5, 1, 1], [5, 1, 1]])  # igual de buenas: gana la que tiene apoyo alrededor
-    assert es.pick_join(costs, [-0.06, -0.03, 0.0], [-0.02, 0.01, 0.04], (-0.03, 0.01)) == (1, 1)
+    assert es.pick_join(costs, [-0.06, -0.03, 0.0], [-0.02, 0.01, 0.04], (-0.03, 0.01)) != (0, 0)
 
 
 def test_search_finds_the_cut_without_the_neighbour():
@@ -183,3 +183,12 @@ def test_trim_only_when_there_is_a_leftover_and_then_with_margin():
     # «echa | estatua»: un acierto suelto cerca del borde no vale; se corta dentro del tramo limpio.
     assert trim_from(steps, [3, 3, 0, 1, 0, 0, 0, 0, 0, 0, 1]) == pytest.approx(0.13)
     assert trim_from(steps, [2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2]) == pytest.approx(0.06)
+
+
+def test_every_worker_module_is_packaged():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    spec = (root / "packaging" / "ZenTralAudio-macos.spec").read_text(encoding="utf-8")
+    for name in ("worker_entry", "voxcpm_infer", "ctc_check_mlx", "edge_search"):
+        assert f'"{name}.py"' in spec

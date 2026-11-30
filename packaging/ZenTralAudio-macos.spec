@@ -28,6 +28,7 @@ datas = [
     (str(ROOT / "models" / "isolated_runners" / "worker_entry.py"), "models/isolated_runners"),
     (str(ROOT / "models" / "isolated_runners" / "voxcpm_infer.py"), "models/isolated_runners"),
     (str(ROOT / "models" / "isolated_runners" / "ctc_check_mlx.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "edge_search.py"), "models/isolated_runners"),
     # Sustituto de DeepSpeed para Resemble Enhance (lo importa el worker IA).
     (str(ROOT / "models" / "isolated_runners" / "stubs"), "models/isolated_runners/stubs"),
 ]
