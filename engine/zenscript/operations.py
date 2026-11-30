@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from engine.edit.transcript import find_fillers
+from engine.zenscript import disfluency
 from engine.zenscript.model import EditState, JoinSetting, PauseMode, ZWord
 
 
@@ -158,13 +158,22 @@ def fix_text(state: EditState, word_id: int, text: str) -> EditState:
     return new
 
 
-def remove_fillers(state: EditState, words: dict[int, ZWord], fillers: list[str]) -> tuple[EditState, int]:
+def remove_fillers(state: EditState, words: dict[int, ZWord], fillers: list[str],
+                   language: str | None = None) -> tuple[EditState, int]:
     """Quita las muletillas presentes en el orden actual. Devuelve (estado, nº de palabras quitadas)."""
-    seq = [words[w] for w in state.order]
-    from engine.edit.transcript import Word
+    return _without(state, words, fillers, language, {disfluency.FILLER})
 
-    groups = find_fillers([Word(w.text, w.start, w.end) for w in seq], fillers)
-    positions = sorted({i for g in groups for i in g}, reverse=True)
+
+def remove_slips(state: EditState, words: dict[int, ZWord], language: str | None = None) -> tuple[EditState, int]:
+    """Quita lo que se dijo de más: repeticiones y palabras empezadas. Se queda la última vez que se dice."""
+    return _without(state, words, None, language, {disfluency.REPEAT, disfluency.STUTTER})
+
+
+def _without(state: EditState, words: dict[int, ZWord], fillers: Iterable[str] | None, language: str | None,
+             kinds: set[str]) -> tuple[EditState, int]:
+    said = disfluency.said(state.order, words, lambda w: state.text_fixes.get(w, words[w].text))
+    marks = disfluency.find(said, language, fillers)
+    positions = sorted((i for i, kind in marks.items() if kind in kinds), reverse=True)
     new = state.copy()
     for i in positions:
         del new.order[i]

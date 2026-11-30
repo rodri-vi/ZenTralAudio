@@ -548,3 +548,34 @@ def test_real_voice_profile_and_word_change(tmp_path: Path) -> None:
     assert patch.details["watermark"] == "PerTh"
     assert watermark.detect(paths, patch.audio[0], SR) > 0.8 > watermark.detect(paths, buf.samples[0, : 10 * SR], SR)
     assert patch.details["similarity"] is None or patch.details["similarity"] > 0.5
+
+
+@pytest.mark.real_models
+def test_real_literal_transcription(tmp_path: Path) -> None:
+    """Voz sintética de macOS (de nadie) que repite, se atasca y duda: queda escrito y marcado."""
+    from engine.zenscript import disfluency
+    from models import transcriber
+
+    paths = _real_paths()
+    if "es" not in transcriber.literal_languages(paths):
+        pytest.skip("Transcripción literal no instalada.")
+    text = ("Buenos días a todos. Hoy hemos hablado con, con varios profesores del centro. La verdad es que, bueno, que el "
+            "proyecto, eh, que el proyecto tiene un objetivo muy claro. Muchas gracias y hasta la próxima.")
+    buf = AudioBuffer(samples=_system_voice(tmp_path, text), sample_rate=SR)
+    words, info = transcriber.transcribe(buf, paths, language="es")
+    session = ZenScriptSession.from_transcription(buf.samples, SR, words, aligned=info["aligned"], language="es")
+    spoken = disfluency.said(session.state.order, session.by_id)
+    marks = disfluency.find(spoken, "es")
+    written = " ".join(w.text for w in spoken).lower()
+    assert "con, con" in written and "bueno" in written and "eh" in written
+    counts = disfluency.count(marks, spoken)
+    assert counts[disfluency.REPEAT] >= 2 and counts[disfluency.FILLER] >= 2
+    fluent = "El tren llegó a la estación a las cinco de la tarde y los viajeros bajaron despacio con sus maletas."
+    buf = AudioBuffer(samples=_system_voice(tmp_path, fluent), sample_rate=SR)
+    words, _info = transcriber.transcribe(buf, paths, language="es")
+    assert not disfluency.find(disfluency.said(range(len(words)), {i: ZWordLike(i, w) for i, w in enumerate(words)}), "es")
+
+
+class ZWordLike:
+    def __init__(self, i, w) -> None:  # noqa: ANN001
+        self.id, self.text, self.start, self.end, self.drawn = i, w.text, w.start, w.end, w.drawn

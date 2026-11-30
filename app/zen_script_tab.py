@@ -54,7 +54,7 @@ from PySide6.QtWidgets import (
 from app.theme import Palette
 from app.widgets.safe_paint import safe_paint
 from app.widgets.transcript_view import TranscriptView
-from engine.edit.transcript import DEFAULT_FILLERS
+from engine.edit.transcript import DEFAULT_FILLERS, DISCOURSE_FILLERS
 
 LANGUAGES = [("Automático", None), ("Español", "es"), ("Català", "ca"), ("English", "en")]
 MODES = [("Natural", "natural"), ("Preciso", "precise"), ("Profesional", "professional")]
@@ -84,6 +84,20 @@ class Token:
     warn: bool = False
     patch: str | None = None  # "recorded" | "reused" | "generated"
     pending: bool = False  # se está generando su sustituto
+    mark: str | None = None  # titubeo: "filler" | "repeat" | "stutter" | "drawn"
+
+
+# Cómo se ve cada titubeo: color del fondo y explicación al pasar el ratón.
+MARKS = {
+    "filler": ("#2FA39A", "Muletilla"),
+    "repeat": ("#7C6BD6", "Se repite justo después"),
+    "stutter": ("#E5533F", "Atasco: palabra empezada y no terminada"),
+    "drawn": ("#D4AF37", "Palabra arrastrada"),
+}
+
+
+def default_fillers(language: str) -> str:
+    return ", ".join([*DEFAULT_FILLERS[language], *DISCOURSE_FILLERS.get(language, [])])
 
 
 VOICE_HINT = ("Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo. "
@@ -162,8 +176,10 @@ class EditSettingsDialog(QDialog):
         self.timing.setRange(0, 100)
         self.timing.setValue(100)
         self.timing.setToolTip("Cuánto se adaptan las pausas al ritmo del hablante.")
-        self.fillers = QLineEdit(", ".join(DEFAULT_FILLERS["es"]))
-        self.fillers.setToolTip("Muletillas a quitar, separadas por comas.")
+        self.fillers = QLineEdit(default_fillers("es"))
+        self.fillers.setToolTip("Lo que se marca y se quita, separado por comas. Las que también son palabras normales\n"
+                                "(«bueno», «o sea»…) solo cuentan cuando van sueltas, entre comas o pausas.")
+        self.fillers.editingFinished.connect(self.changed.emit)
         self.max_silence = QDoubleSpinBox()
         self.max_silence.setRange(0.3, 10.0)
         self.max_silence.setValue(1.0)
@@ -238,9 +254,9 @@ class EditSettingsDialog(QDialog):
         self._show_mode()
 
     def set_language(self, language: str | None) -> None:
-        defaults = {", ".join(v) for v in DEFAULT_FILLERS.values()}
+        defaults = {default_fillers(code) for code in DEFAULT_FILLERS}
         if language in DEFAULT_FILLERS and self.fillers.text().strip() in defaults:
-            self.fillers.setText(", ".join(DEFAULT_FILLERS[language]))
+            self.fillers.setText(default_fillers(language))
 
     def silences(self) -> tuple[float, float]:
         return self.max_silence.value(), self.keep_silence.value()
@@ -323,6 +339,7 @@ class ZenScriptTab(QWidget):
     split_requested = Signal(int)
     join_requested = Signal(int)
     fillers_requested = Signal(list)
+    slips_requested = Signal()  # quitar repeticiones y atascos
     shorten_requested = Signal(float, float)
     undo_requested = Signal()
     redo_requested = Signal()
@@ -427,6 +444,15 @@ class ZenScriptTab(QWidget):
         self._text.selectionChanged.connect(self._refresh_buttons)
         root.addWidget(self._text, stretch=1)
 
+        # --- leyenda de titubeos
+        self._marks_label = QLabel("")
+        self._marks_label.setTextFormat(Qt.TextFormat.RichText)
+        self._marks_label.setObjectName("SecondaryText")
+        self._marks_label.setToolTip("Titubeos detectados. Se quitan con Editar > Quitar muletillas (⇧⌘M) y\n"
+                                     "Editar > Quitar repeticiones y atascos (⇧⌘R).")
+        self._marks_label.setVisible(False)
+        root.addWidget(self._marks_label)
+
         # --- línea de tiempo y avisos
         self.timeline = EditTimeline()
         self.timeline.seek_requested.connect(self.seek_requested.emit)
@@ -453,6 +479,7 @@ class ZenScriptTab(QWidget):
         self._transcribe_btn.setEnabled(available)
         if not available:
             self.set_tokens([], "")
+            self.set_marks({})
             self.timeline.set_data([], 0.0, [])
             self._status.setText("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión).")
         self._refresh_buttons()
@@ -535,6 +562,17 @@ class ZenScriptTab(QWidget):
     def set_language_fillers(self, language: str | None) -> None:
         self._dialog.set_language(language)
 
+    def filler_list(self) -> list[str]:
+        return self._dialog.filler_list()
+
+    def set_marks(self, counts: dict[str, int]) -> None:
+        """Resumen de titubeos: qué color es cada uno y cuántos hay."""
+        from engine.zenscript.disfluency import NAMES
+
+        parts = [f"<span style='color:{MARKS[k][0]}'>■</span> {n} {NAMES[k][n != 1]}" for k, n in counts.items() if n]
+        self._marks_label.setText("&nbsp;&nbsp;&nbsp;".join(parts))
+        self._marks_label.setVisible(bool(parts))
+
     def set_active(self, active: bool) -> None:
         """¿Está el editor delante? Sin él, sus comandos (menú y atajos) no actúan."""
         self._active = active
@@ -575,8 +613,9 @@ class ZenScriptTab(QWidget):
         add("join", "Unir con la siguiente", self._join, "Ctrl+J")
         for n, (label, value) in enumerate(PAUSE_CHOICES, start=1):
             add(f"pause_{value}", label, lambda v=value: self._pause(v), f"Ctrl+Alt+{n}")
-        add("fillers", "Quitar muletillas", lambda: self.fillers_requested.emit(self._dialog.filler_list()),
+        add("fillers", "Quitar muletillas", lambda: self.fillers_requested.emit(self.filler_list()),
             "Ctrl+Shift+M")
+        add("slips", "Quitar repeticiones y atascos", self.slips_requested.emit, "Ctrl+Shift+R")
         add("silences", "Acortar silencios", lambda: self.shorten_requested.emit(*self._dialog.silences()),
             "Ctrl+Shift+L")
         add("transcribe", "Transcribir", lambda: self.transcribe_requested.emit(self._lang.currentData()),
@@ -628,8 +667,11 @@ class ZenScriptTab(QWidget):
                 style += f"border-bottom:1px solid {Palette.ACCENT_PRIMARY};font-style:italic;"
             if tok.warn:
                 style += f"background-color:{Palette.qcolor(Palette.WARNING, 60).name(QColor.NameFormat.HexArgb)};"
-            parts.append(f'<a href="t:{i}" style="{style}">{text}</a>')
-            if tok.text.endswith((".", "?", "!")) and i + 1 < len(tokens) and tok.position is not None:
+            elif tok.mark in MARKS and tok.position is not None:
+                style += f"background-color:{Palette.qcolor(MARKS[tok.mark][0], 70).name(QColor.NameFormat.HexArgb)};"
+            tip = f' title="{MARKS[tok.mark][1]}"' if tok.mark in MARKS and tok.position is not None else ""
+            parts.append(f'<a href="t:{i}"{tip} style="{style}">{text}</a>')
+            if tok.text.endswith((".", "?", "!")) and not tok.text.endswith("...") and i + 1 < len(tokens) and tok.position is not None:
                 parts.append("<br>")
         self._text.setHtml(f'<div style="font-size:16px; line-height:150%">{" ".join(parts)}</div>')
         plain = self._text.toPlainText()
@@ -837,7 +879,7 @@ class ZenScriptTab(QWidget):
         state = {
             "undo": self._active and self._can_undo, "redo": self._active and self._can_redo,
             "fix": here and bool(self.selected_tokens()), "delete": sel, "restore": deleted,
-            "paste": sel and self._has_clip, "fillers": here, "silences": here, "snapshot": here,
+            "paste": sel and self._has_clip, "fillers": here, "slips": here, "silences": here, "snapshot": here,
             "transcribe": self._active and self._transcribe_btn.isEnabled(),
             "create_profile": self._active and self._audio_ok and not self._voice_busy,
             "sample": self._has_profile and self._has_sample, "profiles": self._active,

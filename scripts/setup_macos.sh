@@ -114,6 +114,16 @@ PY
   fi
   echo "▶ Modelos de alineación fonética (Apache-2.0, verificados con SHA-256)"
   "$DATA/runtimes/ai-python/bin/python" "$ROOT/scripts/download_aligners.py" "$DATA/models_data"
+  if [[ "$ARCH" == "arm64" ]]; then
+    MRT="$DATA/runtimes/voice-mlx-python"
+    if [[ ! -x "$MRT/bin/python" ]]; then
+      echo "▶ Creando runtime MLX en $MRT"
+      "$UV" venv --python 3.11 "$MRT"
+    fi
+    "$UV" pip install --python "$MRT/bin/python" --exclude-newer 2026-11-16 -r "$ROOT/requirements-voice-ai-runtime.txt"
+    echo "▶ Transcripción literal (Whisper large-v3 8-bit, MIT, ~1,3 GB, verificado con SHA-256)"
+    "$ROOT/.venv/bin/python" "$ROOT/scripts/download_transcription.py" "$DATA/models_data"
+  fi
 fi
 
 if [[ $WITH_VOICE -eq 1 ]]; then

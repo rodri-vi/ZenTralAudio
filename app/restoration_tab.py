@@ -82,6 +82,7 @@ class RestorationTab(QWidget):
         self._mono_btn = QPushButton("Pasar a mono")
         self._mono_btn.setObjectName("TogglePill")
         self._mono_btn.setCheckable(True)
+        self._mono_btn.setMinimumWidth(self._mono_btn.fontMetrics().horizontalAdvance("Mono: activado") + 56)
         self._mono_btn.setEnabled(False)
         self._mono_btn.clicked.connect(lambda on=False: self.mono_toggled.emit(bool(on)))  # clicked: solo el usuario, no set_mono
         self.set_mono(available=False, on=False)

@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from engine.zenscript.analysis import Features, compute_features, refine_boundaries
+from engine.zenscript.disfluency import tidy_text
 from engine.zenscript.model import EditSettings, EditState, ZWord, segments_of
 from engine.zenscript.operations import History
 from engine.zenscript.render import PatchEdges, RenderResult, SourceContext, build_context, render
@@ -52,10 +53,11 @@ def refine_words(raw: list[Any], features: Features, duration: float,
     out = []
     for i, (w, b) in enumerate(zip(raw, bounds, strict=True)):
         out.append(ZWord(
-            id=i, text=str(w.text).strip(), start=b.start, end=b.end,
+            id=i, text=tidy_text(str(w.text), bool(getattr(w, "drawn", False)), b.pause_after), start=b.start, end=b.end,
             confidence=float(getattr(w, "probability", 1.0)), raw_start=float(w.start), raw_end=float(w.end),
             pause_before=b.pause_before, pause_after=b.pause_after,
             continuous_start=b.continuous_start, continuous_end=b.continuous_end,
+            drawn=bool(getattr(w, "drawn", False)),
         ))
     return out
 

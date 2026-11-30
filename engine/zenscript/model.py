@@ -37,10 +37,12 @@ class ZWord:
     pause_after: bool = False
     continuous_start: bool = False
     continuous_end: bool = False
+    drawn: bool = False  # arrastrada: se sostiene más de lo normal
 
     @property
     def ends_sentence(self) -> bool:
-        return self.text.strip().endswith((".", "?", "!", "…"))
+        t = self.text.strip()
+        return t.endswith((".", "?", "!")) and not t.endswith("...")  # «pero…» no acaba la frase
 
     @property
     def ends_clause(self) -> bool:

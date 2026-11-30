@@ -20,6 +20,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
 from core.exceptions import JobCancelledError
+from engine.zenscript import disfluency
 from engine.zenscript.model import EditMode, EditSettings, JoinSetting, PauseMode
 from engine.zenscript.operations import (
     delete,
@@ -28,6 +29,7 @@ from engine.zenscript.operations import (
     join_at,
     move,
     remove_fillers,
+    remove_slips,
     restore,
     set_pause,
     shorten_pauses,
@@ -161,6 +163,7 @@ class ZenScriptController(QObject):
         t.split_requested.connect(lambda p: self._edit("Dividir", lambda st: split_after(st, p)))
         t.join_requested.connect(lambda p: self._edit("Unir", lambda st: join_at(st, p)))
         t.fillers_requested.connect(self._remove_fillers)
+        t.slips_requested.connect(self._remove_slips)
         t.shorten_requested.connect(self._shorten)
         t.undo_requested.connect(self.undo)
         t.redo_requested.connect(self.redo)
@@ -346,7 +349,7 @@ class ZenScriptController(QObject):
         self.tab.set_busy("Transcribiendo en tu Mac...")
         progress = self._sig_transcribing
         dlg = TranscribeDialog(str(source.get("filename") or Path(str(source["path"])).name), samples.shape[1] / sr,
-                               self.tab.window())
+                               self.tab.window(), literal=self._literal(language))
         self._transcribe_dialog = dlg
 
         def _job(ctx: Any) -> tuple[ZenScriptSession, str]:
@@ -356,12 +359,14 @@ class ZenScriptController(QObject):
                                    cancel_token=ctx.token,
                                    progress_cb=lambda f: progress.emit("transcribe", f))
             lang = info.get("language")
-            aligned, note = None, ""
+            aligned, note = info.get("aligned"), ""
             from models.aligner import align_words
             from models.aligner import availability as aligner_availability
 
             ok, detail = aligner_availability(self.ctrl.paths, lang)
-            if ok:
+            if aligned is not None:
+                pass  # la transcripción literal ya sale alineada
+            elif ok:
                 progress.emit("align", 0.0)
                 try:
                     aligned = align_words(
@@ -394,6 +399,12 @@ class ZenScriptController(QObject):
         )
         dlg.cancel_requested.connect(handle.cancel)
         dlg.show()
+
+    def _literal(self, language: str | None) -> bool:
+        from models.transcriber import literal_languages
+
+        languages = literal_languages(self.ctrl.paths)
+        return bool(languages) and (language is None or language in languages)
 
     @property
     def transcribing(self) -> bool:
@@ -489,11 +500,20 @@ class ZenScriptController(QObject):
     def _remove_fillers(self, fillers: list[str]) -> None:
         if self.session is None:
             return
-        new_state, n = remove_fillers(self.session.state, self.session.by_id, fillers)
+        new_state, n = remove_fillers(self.session.state, self.session.by_id, fillers, self.session.language)
         if n:
             self._edit(f"Quitar {n} muletilla(s)", lambda st: new_state)
         else:
-            self.tab.set_status("No hay muletillas de la lista en el texto.")
+            self.tab.set_status("No hay muletillas en el texto.")
+
+    def _remove_slips(self) -> None:
+        if self.session is None:
+            return
+        new_state, n = remove_slips(self.session.state, self.session.by_id, self.session.language)
+        if n:
+            self._edit(f"Quitar {n} palabra(s) repetida(s) o a medias", lambda st: new_state)
+        else:
+            self.tab.set_status("No hay repeticiones ni atascos en el texto.")
 
     def _shorten(self, max_s: float, keep_s: float) -> None:
         if self.session is None:
@@ -521,7 +541,11 @@ class ZenScriptController(QObject):
         values["mode"] = EditMode(values.get("mode", "natural"))
         base = self.session.settings.to_dict()
         base.update({k: (v.value if isinstance(v, EditMode) else v) for k, v in values.items()})
+        changed = self.session.settings.to_dict() != EditSettings.from_dict(base).to_dict()
         self.session.settings = EditSettings.from_dict(base)
+        if not changed:  # p. ej. solo la lista de muletillas: cambian las marcas, no el audio
+            self._refresh_view(None)
+            return
         self._schedule_render()
 
     def _snapshot(self, name: str) -> None:
@@ -796,6 +820,9 @@ class ZenScriptController(QObject):
         if self._result is not None:
             warn_words = {j.before_word for j in self._result.joins if j.warnings}
         pending = self.voice.pending_ids()
+        spoken = disfluency.said(order, s.by_id, s.text_of)
+        marks = disfluency.find(spoken, s.language, self.tab.filler_list())
+        self.tab.set_marks(disfluency.count(marks, spoken))
         replaced = {w for meta in s.patch_meta.values() if meta["id"] in present
                     for w in (meta["details"].get("replaces") or [])}
         deleted_after: dict[int | None, list[int]] = {}
@@ -807,9 +834,9 @@ class ZenScriptController(QObject):
         tokens = [Token(d, None, s.text_of(d)) for d in deleted_after.get(None, [])]
         seen: set[int] = set()
         for pos, wid in enumerate(order):
-            tokens.append(Token(wid, pos, s.text_of(wid), moved=wid in moved, fixed=wid in s.state.text_fixes,
+            tokens.append(Token(wid, pos, disfluency.shown_text(spoken, pos), moved=wid in moved, fixed=wid in s.state.text_fixes,
                                 warn=wid in warn_words, patch=s.patch_meta.get(wid, {}).get("kind"),
-                                pending=wid in pending))
+                                pending=wid in pending, mark=marks.get(pos)))
             if wid not in seen:
                 seen.add(wid)
                 tokens += [Token(d, None, s.text_of(d)) for d in deleted_after.get(wid, [])]
@@ -855,7 +882,9 @@ class ZenScriptController(QObject):
         if s is None:
             return
         if self._result is not None:
-            words = [Word(s.text_of(w), a, b) for w, a, b in self._result.word_times]
+            spoken = disfluency.said([w for w, _a, _b in self._result.word_times], s.by_id, s.text_of)
+            words = [Word(disfluency.shown_text(spoken, k), a, b)
+                     for k, (_w, a, b) in enumerate(self._result.word_times)]
         else:
             words = [Word(s.text_of(w.id), w.start, w.end) for w in s.words]
         stem = Path(str((self._source or {}).get("filename", "audio"))).stem

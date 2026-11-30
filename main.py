@@ -153,9 +153,21 @@ def run_voice_selftest(paths: AppPaths) -> int:
     takes = voice_ai.generate(paths, [voice_ai.SpeechJob(text, (1,), check_words=tuple(text.split()), max_seconds=9.0)])
     error = char_error(text, takes[0].heard)
     passed = error < 0.1
-    print(json.dumps({"ok": passed, "heard": takes[0].heard, "letter_error": round(error, 3),
-                      "audio_s": round(takes[0].seconds, 2), "elapsed_s": round(time.monotonic() - started, 1)},
-                     ensure_ascii=False))
+    result = {"ok": passed, "heard": takes[0].heard, "letter_error": round(error, 3),
+              "audio_s": round(takes[0].seconds, 2), "elapsed_s": round(time.monotonic() - started, 1)}
+    from models import transcriber
+
+    if transcriber.literal_languages(paths):  # y la transcripción literal, sobre esa misma frase
+        from engine.audio_types import AudioBuffer
+
+        started = time.monotonic()
+        take = takes[0]
+        audio = AudioBuffer(samples=take.audio[None, take.lead :], sample_rate=take.sample_rate)
+        words, info = transcriber.transcribe(audio, paths, language="es")
+        written = " ".join(w.text for w in words)
+        passed = passed and char_error(text, written) < 0.15 and info["aligned"] is not None
+        result.update({"ok": passed, "transcribed": written, "transcribe_s": round(time.monotonic() - started, 1)})
+    print(json.dumps(result, ensure_ascii=False))
     return 0 if passed else 1
 
 
