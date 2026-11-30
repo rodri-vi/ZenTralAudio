@@ -89,6 +89,7 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         rec = (0.2 * np.sin(2 * np.pi * 150 * t)).astype(np.float32)
         zs.apply_patch({"kind": "recorded", "audio": np.pad(rec, (4800, 4800)), "sr": 48000, "synthetic": False,
                         "text": "del"}, pos, pos + 1)
+        assert _wait(app, lambda: any(w >= 1_000_000 for w in zs.session.state.order))
         patch_ids = [w for w in zs.session.state.order if w >= 1_000_000]
         assert len(patch_ids) == 1 and 8 not in zs.session.state.order
         assert _wait(app, lambda: zs._result is not None  # noqa: SLF001

@@ -243,7 +243,8 @@ class ReplaceDialog(QDialog):
         page = QWidget()
         layout = QVBoxLayout(page)
         hint = QLabel("Busca la misma palabra o expresión dicha en otro momento de la grabación. "
-                      "Solo encaja si la entonación es parecida: escúchala antes de usarla.")
+                      "Solo encaja si la entonación es parecida: escúchala antes de usarla. Si la palabra iba "
+                      "enganchada a la de al lado, también se buscan las dos juntas.")
         hint.setWordWrap(True)
         layout.addWidget(hint)
         find = QPushButton("Buscar en la grabación")
@@ -392,7 +393,7 @@ class ReplaceDialog(QDialog):
     def _use(self) -> None:
         if self._candidate is not None:
             cand = dict(self._candidate)
-            cand["text"] = self.value() or cand.get("text", "")
+            cand["text"] = cand.get("full_text") or self.value() or cand.get("text", "")
             self.accepted_patch.emit(cand)
             self.accept()
 
@@ -451,7 +452,8 @@ class ReplaceDialog(QDialog):
         it = item.data(Qt.ItemDataRole.UserRole) if item else None
         if it:
             self.set_candidate({"kind": "reused", "audio": it["audio"], "sr": it["sr"], "synthetic": False,
-                                "reuse_ids": it["ids"]}, f"Candidato: {it['label']}")
+                                "reuse_ids": it["ids"], **{k: it[k] for k in ("i0", "i1", "full_text") if it.get(k) is not None}},
+                               f"Candidato: {it['label']}")
 
     def reject(self) -> None:
         if self._recorder.recording:

@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -569,6 +569,8 @@ class VoiceController(QObject):
         profile = self.profile()
         base, a, b = self._base_state(request)
         spot = build_spot(s, a, b, base)
+        now = list(s.state.order)
+        busy = self.pending_ids() - set(request.units)  # palabras que otro cambio en espera va a sustituir
         if not self.uses_new_engine():
             self._start_change_old(request, profile, spot)
             return
@@ -577,8 +579,13 @@ class VoiceController(QObject):
         language = s.language or profile.language or "es"
 
         def _job(ctx: Any) -> dict[str, Any]:
-            from engine.voice import speaker
-            from engine.voice.patcher import VoiceReference, build_patch, generate_takes, rank_takes
+            from engine.voice import edges, speaker
+            from engine.voice.patcher import (
+                VoiceReference,
+                build_patch,
+                generate_takes,
+                rank_takes,
+            )
             from models.voice_ai import release_memory
 
             enc = speaker.get_encoder(paths)
@@ -594,23 +601,31 @@ class VoiceController(QObject):
             release_memory(paths)
             msg = f"Generando «{_short(request.text)}»…"
             t0 = time.monotonic()
-            takes = generate_takes(paths, spot, request.text, voice, seeds=request.seeds, cancel_token=ctx.token,
+            req, here = request, spot
+            if request.tries == 0 and not any(s.context.is_patch(w) for w in request.units):
+                # Si la palabra iba enganchada a la vecina y no se puede separar bien, se dicen las dos.
+                plan = edges.plan(paths, s, base.order, lambda w: base.text_fixes.get(w, s.by_id[w].text), a, b,
+                                  cancel_token=ctx.token)
+                req = _widen(request, plan, a, b, base.order, now, busy)
+                if req is not request:
+                    here = build_spot(s, plan.i0, plan.i1, base)
+            takes = generate_takes(paths, here, req.text, voice, seeds=request.seeds, cancel_token=ctx.token,
                                    progress_cb=lambda f: self._sig_progress.emit(msg, 0.05 + 0.65 * f))
             t1 = time.monotonic()
             self._sig_progress.emit("Comprobando y eligiendo la mejor versión…", 0.74)
-            reports = rank_takes(paths, spot, request.text, takes, voice, cancel_token=ctx.token)
+            reports = rank_takes(paths, here, req.text, takes, voice, cancel_token=ctx.token)
             if reports[0].rough:  # ninguna convence: se prueban otras tres antes de decidir
                 self._sig_progress.emit("Buscando una versión más natural…", 0.5)
-                extra = generate_takes(paths, spot, request.text, voice, seeds=tuple(x + 100 for x in request.seeds),
+                extra = generate_takes(paths, here, req.text, voice, seeds=tuple(x + 100 for x in request.seeds),
                                        cancel_token=ctx.token)
-                reports = sorted([*reports, *rank_takes(paths, spot, request.text, extra, voice,
+                reports = sorted([*reports, *rank_takes(paths, here, req.text, extra, voice,
                                                         cancel_token=ctx.token)], key=lambda r: -r.score)
             t2 = time.monotonic()
             self._sig_progress.emit("Empalmando con la grabación…", 0.9)
-            patch = build_patch(paths, s, spot, reports[0], cancel_token=ctx.token)
+            patch = build_patch(paths, s, here, reports[0], cancel_token=ctx.token)
             logger.info("Cambio de voz: generar %.1f s, comprobar %.1f s, empalmar %.1f s", t1 - t0, t2 - t1,
                         time.monotonic() - t2)
-            return {"request": request, "spot": spot, "reports": reports, "patch": patch, "session": s,
+            return {"request": req, "spot": here, "reports": reports, "patch": patch, "session": s,
                     "base": base, "warning": warning}
 
         self._submit("voice_change", _job, self._sig_change_done)
@@ -816,6 +831,21 @@ class VoiceController(QObject):
                 state = restore_original(state, wid, s.patch_meta[wid]["details"].get("replaces") or [])
         self.tab.result_bar.hide()
         self.zen._edit("Volver a lo que se dijo", lambda _st: state)  # noqa: SLF001
+
+
+def _widen(request: VoiceRequest, plan: Any, a: int, b: int, base: list[int], now: list[int],
+           busy: set[int]) -> VoiceRequest:
+    """La petición con la palabra vecina incluida, si ``plan`` la ha añadido."""
+    if plan.i0 == a and plan.i1 == b:
+        return request
+    left, right = tuple(base[plan.i0 : a]), tuple(base[b : plan.i1])
+    if busy & {*left, *right}:
+        return request
+    text = " ".join(t for t in (plan.before, request.text, plan.after) if t)
+    first = left[0] if left else (request.units[0] if request.units else None)
+    at = now.index(first) if first in now else 0
+    return replace(request, text=text, units=(*left, *request.units, *right),
+                   base_ids=(*left, *request.base_ids, *right), after=now[at - 1] if at > 0 else None)
 
 
 def _unit_span(change: Any, tokens: list[str], owner: list[int]) -> tuple[int, int, list[str]]:

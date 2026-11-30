@@ -50,7 +50,53 @@ def _envelope(samples: np.ndarray, bins: int = 600) -> list[float]:
     return (env / (env.max() + 1e-9)).tolist()
 
 
+def prepare_patch(paths: Any, s: ZenScriptSession, order: list[int], i0: int, i1: int, cand: dict[str, Any], *,
+                  cancel_token: Any = None) -> dict[str, Any]:
+    """Audio listo para colocar en ``[i0, i1)``: cortes limpios a los dos lados, nivel, timbre y sala."""
+    from engine.voice import edges as clean
+    from engine.voice.patch import conform, context_window, integrate, trim_to_voice
+
+    ctx, sr, ch = s.context, s.sample_rate, s.samples.shape[0]
+    # Si se sustituye un fragmento ya cambiado, cuenta lo que se dijo de verdad ahí.
+    base: list[int] = []
+    for wid in order[i0:i1]:
+        base += (s.patch_meta[wid]["details"].get("replaces") or []) if ctx.is_patch(wid) else [wid]
+    full = [*order[:i0], *base, *order[i1:]]
+    b1 = i0 + len(base)
+    ids = cand.get("reuse_ids")
+    if ids:
+        source = clean.Source(cand["text"], ids[0], ids[-1])
+    else:
+        audio = conform(np.atleast_2d(cand["audio"]), int(cand["sr"]), ch, sr)
+        source = clean.Source(cand["text"], audio=trim_to_voice(audio, sr, pre_s=0.02, post_s=0.05))
+    fitted = clean.fit(paths, s, full, i0, b1, source, cancel_token=cancel_token)
+    if base:
+        around = context_window(s.samples, sr, s.by_id[base[0]].start, s.by_id[base[-1]].end)
+    else:
+        around = s.samples[:, : min(s.samples.shape[1], int(6 * sr))]
+    audio, rep = integrate(fitted.audio, around, sr, kind=cand["kind"], room_tone=ctx.room_tone, trim=False)
+
+    def join(gap: float) -> JoinSetting:
+        return JoinSetting(PauseMode.CUSTOM, round(gap, 3)) if gap > 0.02 else JoinSetting(PauseMode.CLOSE)
+
+    keep = JoinSetting(PauseMode.KEEP)
+    before = ctx.gap_before(base[0]) if base else 0.0
+    after = ctx.gap_after(base[-1]) if base else 0.0
+    dirty = []
+    if fitted.left_dirty:
+        dirty.append(f"«{s.text_of(full[i0 - 1])}»")
+    if fitted.right_dirty:
+        dirty.append(f"«{s.text_of(full[b1])}»")
+    details = {"gain_db": round(rep.gain_db, 1), "tonal_match": rep.tonal_match, "room_added": rep.room_added,
+               "noise_added_db": rep.noise_added_db, "duration_s": round(audio.shape[1] / sr, 3),
+               "reused_from": ids, "replaces": base,
+               "watermark": "Perth (Chatterbox)" if cand["kind"] == "generated" else None}
+    return {"audio": audio, "edges": fitted.edges, "span": fitted.span, "details": details, "dirty": " y ".join(dirty),
+            "joins": (keep if fitted.left_linked else join(before), keep if fitted.right_linked else join(after))}
+
+
 class ZenScriptController(QObject):
+    _sig_patch = Signal(object)  # fragmento preparado (dict)
     _sig_session = Signal(object, str)  # (sesión, mensaje)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
     _sig_failed = Signal(str)
@@ -73,6 +119,7 @@ class ZenScriptController(QObject):
         self._sig_session.connect(self._on_session)
         self._sig_rendered.connect(self._on_rendered)
         self._sig_failed.connect(self._on_failed)
+        self._sig_patch.connect(self._on_patch_ready)
         self._replace_dialog: Any = None
         self._profiles_dialog: Any = None
         self._after_render: list[Any] = []  # acciones que esperan al audio editado
@@ -488,59 +535,69 @@ class ZenScriptController(QObject):
         self._edit("Corregir texto", lambda _st: state, audio_changes=False)
 
     def _search_reuse(self, dlg: Any, text: str, i0: int, i1: int) -> None:
-        from engine.voice.patch import find_reuse_candidates
+        from engine.voice.edges import preview
+        from engine.voice.patch import find_reuse_options
         from engine.zenscript.render import _active_level_db
 
         s = self.session
         if s is None:
             return
-        ids = [w for w in s.state.order[i0:i1] if not s.context.is_patch(w)]
+        order = s.state.order
+        ids = [w for w in order[i0:i1] if not s.context.is_patch(w)]
         t0 = s.by_id[ids[0]].start if ids else 0.0
         t1 = s.by_id[ids[-1]].end if ids else 0.0
         level = _active_level_db(s.context.features, max(0.0, t0 - 2.0), t1 + 2.0) if ids else None
-        last_text = s.text_of(s.state.order[i1 - 1])
-        cands = find_reuse_candidates(s.words, text, exclude=set(ids), context_level_db=level,
-                                      features=s.context.features,
-                                      sentence_final=last_text.strip().endswith((".", "?", "!")))
-        sr = s.sample_rate
+        final = s.text_of(order[i1 - 1]).strip().endswith((".", "?", "!"))
         items = []
-        for c in cands:
-            a, b = max(0, int((c.start - 0.03) * sr)), int((c.end + 0.06) * sr)
-            items.append({"label": f"a los {c.start:.1f} s".replace(".", ","), "reasons": list(c.reasons),
-                          "audio": s.samples[:, a:b].mean(axis=0), "sr": sr, "ids": list(c.word_ids)})
+        for o in find_reuse_options(s, order, i0, i1, text, sentence_final=final, level_db=level):
+            c = o.candidate
+            reasons = list(c.reasons)
+            if o.with_words:
+                reasons.insert(0, "con «" + "» y «".join(o.with_words) + "», que iba enganchada"
+                               if len(o.with_words) == 1 else "con «" + "» y «".join(o.with_words) + "»")
+            items.append({"label": f"«{o.text}» a los {c.start:.1f} s".replace(".", ","), "reasons": reasons,
+                          "audio": preview(s, c.word_ids[0], c.word_ids[-1]), "sr": s.sample_rate, "ids": list(c.word_ids),
+                          "i0": o.i0, "i1": o.i1, "full_text": o.text if o.with_words else None})
         dlg.set_reuse_candidates(items)
 
     def apply_patch(self, cand: dict[str, Any], i0: int, i1: int) -> None:
-        from engine.voice.patch import conform, context_window, integrate
-        from engine.zenscript.model import JoinSetting, PauseMode
-        from engine.zenscript.operations import replace
-
+        """Integra en segundo plano un audio reutilizado o regrabado en ``[i0, i1)`` y lo coloca."""
         s = self.session
         if s is None:
             return
-        sr, ch = s.sample_rate, s.samples.shape[0]
-        ids = [w for w in s.state.order[i0:i1] if not s.context.is_patch(w)]
-        audio = conform(np.atleast_2d(cand["audio"]), int(cand["sr"]), ch, sr)
-        if ids:
-            ctx_audio = context_window(s.samples, sr, s.by_id[ids[0]].start, s.by_id[ids[-1]].end)
-        else:
-            ctx_audio = s.samples[:, : min(s.samples.shape[1], int(6 * sr))]
-        integrated, rep = integrate(audio, ctx_audio, sr, kind=cand["kind"], room_tone=s.context.room_tone)
-        profile_id = s.voice_profile_id if cand["kind"] == "generated" else None
-        details = {"gain_db": round(rep.gain_db, 1), "tonal_match": rep.tonal_match, "room_added": rep.room_added,
-                   "noise_added_db": rep.noise_added_db, "duration_s": round(rep.duration_s, 3),
-                   "reused_from": cand.get("reuse_ids"), "replaces": ids,
-                   "watermark": "Perth (Chatterbox)" if cand["kind"] == "generated" else None}
-        wid = s.add_patch(integrated, cand["text"], kind=cand["kind"], synthetic=bool(cand["synthetic"]),
-                          profile_id=profile_id, details=details)
+        i0, i1 = int(cand.get("i0", i0)), int(cand.get("i1", i1))
+        units = tuple(s.state.order[i0:i1])
+        order = list(s.state.order)
+        paths = self.ctrl.paths
+        self.tab.set_status("Ajustando los cortes para que no quede resto de la palabra anterior…")
+        self.ctrl.job_manager.submit(
+            "zenscript_patch",
+            lambda ctx: prepare_patch(paths, s, order, i0, i1, cand, cancel_token=ctx.token),
+            group_key="zenscript_patch", replace_group=False,
+            on_completed=lambda out: self._sig_patch.emit(dict(out, session=s, units=units, cand=cand)),
+            on_failed=lambda exc: self._sig_failed.emit(str(exc)),
+        )
 
-        def _join(gap: float) -> JoinSetting:
-            return JoinSetting(PauseMode.CUSTOM, round(gap, 3)) if gap > 0.02 else JoinSetting(PauseMode.CLOSE)
+    def _on_patch_ready(self, out: dict[str, Any]) -> None:
+        from engine.zenscript.operations import replace
 
-        before = s.context.gap_before(ids[0]) if ids else 0.0
-        after = s.context.gap_after(ids[-1]) if ids else 0.0
+        s, cand, units = self.session, out["cand"], out["units"]
+        if s is None or out["session"] is not s:
+            return
+        order = list(s.state.order)
+        i0 = order.index(units[0]) if units and units[0] in order else -1
+        if i0 < 0 or tuple(order[i0 : i0 + len(units)]) != units:
+            self.tab.set_status("El cambio ya no tiene sitio: esas palabras se han editado mientras tanto.")
+            return
+        wid = s.add_patch(out["audio"], cand["text"], kind=cand["kind"], synthetic=bool(cand["synthetic"]),
+                          profile_id=s.voice_profile_id if cand["kind"] == "generated" else None,
+                          details=out["details"], edges=out["edges"], span=out["span"])
         kind_label = {"recorded": "regrabada", "reused": "reutilizada", "generated": "generada"}[cand["kind"]]
-        self._edit(f"Corrección {kind_label}", lambda st: replace(st, i0, i1, wid, _join(before), _join(after)))
+        left, right = out["joins"]
+        self._edit(f"Corrección {kind_label}", lambda st: replace(st, i0, i0 + len(units), wid, left, right))
+        if out["dirty"]:
+            self.tab.set_status(f"Hecho, pero {out['dirty']} se dijo enganchada y puede notarse: con el perfil de voz "
+                                "se rehacen las dos palabras y queda más limpio.")
 
     # ------------------------------------------------------------------ render y vista
 

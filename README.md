@@ -195,7 +195,9 @@ Modos **Preciso / Natural / Profesional**. El proyecto se guarda solo y se recup
    texto, elige la mejor y la empalma dentro del propio códec del modelo. Después: *Escuchar*, *Original*,
    *Otra versión* y *Deshacer*.
 4. En el mismo cuadro se puede elegir **buscar la palabra original** en otro punto de la grabación o
-   **regrabarla con el micrófono**.
+   **regrabarla con el micrófono**. Las uniones se eligen de oído: se prueban varios cortes a los dos lados y se
+   queda el que mejor se entiende, para que no asome ninguna letra de la palabra sustituida. Si iba enganchada a
+   la vecina («la agua»), también se buscan las dos juntas.
 
 Castellano e inglés; en catalán no hay generación (el modelo no lo incluye), pero sí las otras dos vías. Lo
 generado se ve marcado (✦), lleva marca de agua inaudible y queda registrado como sintético en el proyecto.
@@ -213,6 +215,18 @@ Rendimiento medido en un MacBook Pro M1 de 8 GB: análisis de 32 min en 2,2 s; r
 en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB). Voz con IA: crear un perfil de una grabación de 4 min,
 2–3 min; un cambio, 10–18 s (el primero, ~30 s porque carga el modelo); otra versión, 3–8 s; pico ~3,7 GB. Diseño, mediciones y
 decisiones: `docs/zen_script/`.
+
+### Dinámica y EQ en tiempo real
+
+La pestaña **DINÁMICA Y EQ** se oye al momento: el ecualizador, la puerta, el expansor, el compresor y el limitador
+se aplican en el propio reproductor mientras mueves los mandos, y cada proceso enseña cuánto está reduciendo.
+Lo que se oye es lo que se exporta (diferencia medida: de −147 a −49 dB según el ajuste; ~0,1 ms por bloque de
+23 ms en un M1). Con ambiente o normalización de sonoridad, mientras mueves un mando se oye una aproximación y
+enseguida la versión definitiva, porque la sala y el volumen final van después de esta cadena.
+
+Cada vez que se abre el programa, los ajustes del sonido (modelo, preset, dinámica y EQ, ambiente, volumen de
+escucha) empiezan con los valores de serie. Se conservan el tema, el dispositivo de salida, las carpetas, los
+archivos recientes, los perfiles de voz y los proyectos de Zen Script.
 
 ### Herramientas
 

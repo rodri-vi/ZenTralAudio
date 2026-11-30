@@ -147,47 +147,72 @@ def check(bundle: dict[str, Any], mono16: np.ndarray, words: list[str]) -> tuple
 
 # --------------------------------------------------------------------------- límites limpios
 
-TRIM_STEPS = (0.0, 0.03, 0.06, 0.09, 0.12, 0.16)
-
-
-def _letters(text: str) -> str:
-    return "".join(ch for ch in unicodedata.normalize("NFC", text.lower()) if ch.isalnum())
-
-
-def _distance(a: str, b: str) -> int:
-    row = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        prev, row[0] = row[0], i
-        for j, cb in enumerate(b, 1):
-            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
-    return row[-1]
+TRIM_STEP_S = 0.02
+TRIM_MAX_S = 0.20
+TRIM_MARGIN_S = 0.05
 
 
 def best_trim(bundle: dict[str, Any], mono16: np.ndarray, words: list[str], *, side: str) -> float:
     """Cuántos segundos quitar del borde para que no quede rastro de la palabra vecina.
 
     ``side="end"``: el borde es el final (lo anterior al cambio); ``"start"``: el principio (lo que
-    sigue). Se oye el tramo con varios recortes y gana el que mejor coincide con ``words``; a
-    igualdad, el menor. Recortar de más se come letras propias y por eso empeora.
+    sigue). Se oye el tramo con varios recortes. Si tal cual ya se entiende igual de bien, no se
+    quita nada; si hay resto, se corta con margen dentro del tramo limpio: justo en su borde aún
+    queda un hilo de la vecina que el modelo continúa («echa es…» por «echa | estatua»).
     """
-    expected = _letters(" ".join(words))
-    if not expected or mono16.shape[0] < int(0.4 * SR):
+    import edge_search
+
+    expected = " ".join(words)
+    if not edge_search.letters(expected) or mono16.shape[0] < int(0.4 * SR):
         return 0.0
     pad = np.zeros(int(0.2 * SR), dtype=np.float32)
-    best: tuple[int, float] | None = None
-    for step in TRIM_STEPS:
-        n = int(step * SR)
+    steps, clips = [], []
+    for k in range(int(round(TRIM_MAX_S / TRIM_STEP_S)) + 1):
+        n = int(k * TRIM_STEP_S * SR)
         if mono16.shape[0] - n < int(0.3 * SR):
             break
         x = mono16[: mono16.shape[0] - n] if side == "end" else mono16[n:]
-        x = np.concatenate([x, pad]) if side == "end" else np.concatenate([pad, x])
-        logp = emissions(bundle, x)
-        idx = logp.argmax(axis=1)
-        keep = np.r_[True, idx[1:] != idx[:-1]] & (idx != bundle["blank"])
-        heard = _letters("".join(bundle["text"].get(int(i), "") for i in idx[keep]).replace("|", " "))
-        cost = _distance(expected, heard)
-        if best is None or cost < best[0]:
-            best = (cost, step)
-        if cost == 0:
-            break
-    return best[1] if best is not None else 0.0
+        clips.append(np.concatenate([x, pad]) if side == "end" else np.concatenate([pad, x]))
+        steps.append(k * TRIM_STEP_S)
+    costs = [edge_search.edge_distance(expected, h, side) for h in hear(bundle, clips)]
+    return trim_from(steps, costs)
+
+
+def trim_from(steps: list[float], costs: list[int]) -> float:
+    """Recorte elegido: el principio del tramo limpio más largo, más un margen si da para ello."""
+    best = min(costs)
+    if costs[0] == best:
+        return 0.0
+    runs: list[list[int]] = []
+    for k, c in enumerate(costs):
+        if c != best:
+            continue
+        if runs and runs[-1][1] == k - 1:
+            runs[-1][1] = k
+        else:
+            runs.append([k, k])
+    first, last = max(runs, key=lambda r: (r[1] - r[0], -r[0]))
+    return float(round(steps[first] + min(TRIM_MARGIN_S, 0.5 * (steps[last] - steps[first])), 3))
+
+
+# --------------------------------------------------------------------------- varios a la vez
+
+
+def hear(bundle: dict[str, Any], clips: list[np.ndarray], batch: int = 6) -> list[str]:
+    """Lo que se oye en cada fragmento (en lotes: es mucho más rápido que de uno en uno)."""
+    import mlx.core as mx
+
+    out: list[str] = []
+    for k in range(0, len(clips), batch):
+        part = [np.asarray(c, dtype=np.float32) for c in clips[k : k + batch]]
+        size = max(c.shape[0] for c in part)
+        x = np.zeros((len(part), size), dtype=np.float32)
+        for row, c in zip(x, part, strict=True):
+            row[: c.shape[0]] = (c - c.mean()) / (c.std() + 1e-7)
+        logits = bundle["model"](mx.array(x)).astype(mx.float32)
+        best = np.array(mx.argmax(logits, axis=-1))
+        for row in best:
+            keep = np.r_[True, row[1:] != row[:-1]] & (row != bundle["blank"])
+            out.append("".join(bundle["text"].get(int(i), "") for i in row[keep]).replace("|", " ").strip())
+    mx.clear_cache()
+    return out

@@ -167,8 +167,9 @@ referencia + continuación (0,80 / 0,83 / 0,86 en la voz 1); más de 30 s de ref
 * `patcher.py`: 3 versiones por lote; puntuación con letras oídas (descontando los fallos que ya
   estaban en la transcripción), pronunciación, parecido, ritmo, salto de tono en cada unión y parecido de las
   palabras siguientes a las reales. Si la mejor no convence, otras 3 automáticamente.
-* Límites: en habla continua se oye el borde con varios recortes y se quitan los restos de la palabra
-  sustituida (`ctc_check_mlx.best_trim`).
+* Límites: en habla continua se oye el borde con varios recortes (`ctc_check_mlx.best_trim`). Si hay resto de la
+  palabra sustituida, se corta con margen dentro del tramo limpio más largo; si no, no se toca.
+* Palabra enganchada a su vecina que ni así se separa bien: se dicen las dos (`edges.plan`).
 * Empalme en el códec (`voxcpm_infer.splice`): latentes reales + generados + reales, decodificados de una
   vez. El códec conserva la forma de onda (correlación 0,98; 0,998 por debajo de 500 Hz), así que el fundido se
   hace donde ambos lados son el mismo sonido (`PatchEdges`, `_linked_fade`).
@@ -202,3 +203,24 @@ Mismas 15 palabras vueltas a decir (se conoce la verdad: lo que la persona dijo)
   1,9 y 2,0; parecido de la palabra 0,63 y 0,64: ahí no hay diferencia medible.
 * Catalán (no incluido en el modelo): 0–20 % de error de letras y eses mal sonorizadas; no se ofrece.
 * No se ha hecho prueba de escucha con oyentes: son medidas objetivas.
+
+## Uniones limpias al reutilizar o regrabar (`engine/voice/edges.py`)
+El límite de palabra de la alineación llega tarde: 90 cortes en habla continua, 3 voces. Letras erróneas junto al
+corte según el punto elegido: a la izquierda 1,7 en el límite y 0,8 cortando 60–80 ms antes; a la derecha 1,5 y 0,7
+(10–20 ms después). Pero cortar los dos lados por separado se come letras («día» → «di»): lo que manda es la unión.
+Por eso `fit` prueba hasta 30 uniones por lado (dónde dejar la vecina × dónde coger lo nuevo), las oye y elige la que
+mejor se entiende; el fundido (30 ms) se alinea en fase. Unos 2 s por cambio.
+
+42 sustituciones por palabras de otro sitio de la grabación (18 con vocal o letra compartida con la vecina):
+
+| | Antes | Ahora | Original |
+| :--- | ---: | ---: | ---: |
+| Letras erróneas (modelo fonético) | 5,24 | 4,02 | 2,71 |
+| Verosimilitud del texto exacto (Whisper, independiente) | −1,85 | −1,68 | −1,11 |
+
+Whisper entiende mejor la versión nueva en 33 de 42 (diferencia media 0,17 ± 0,05). Las frases resultantes no tienen
+sentido (palabras al azar), así que ninguna versión puede llegar a la cifra del original.
+
+Con el perfil de voz, 15 cambios en palabras enganchadas: 3,00 → 2,87 letras y −0,887 → −0,848 (± 0,04): no se
+distingue del azar; sí se corrige el caso «echa | estatua» (antes se oía «echa es convertida en» en 2 de 3 versiones;
+ahora en ninguna). Aplicar correcciones fijas al borrar palabras no dio mejora medible (+0,01 ± 0,02) y no se hace.

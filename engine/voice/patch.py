@@ -70,13 +70,13 @@ def conform(audio: np.ndarray, sr_in: int, channels: int, sr_out: int) -> np.nda
     return x.astype(np.float32)
 
 
-def integrate(patch: np.ndarray, context: np.ndarray, sr: int, *, kind: str,
-              room_tone: np.ndarray | None, rng: np.random.Generator | None = None) -> tuple[np.ndarray, PatchReport]:
+def integrate(patch: np.ndarray, context: np.ndarray, sr: int, *, kind: str, room_tone: np.ndarray | None,
+              rng: np.random.Generator | None = None, trim: bool = True) -> tuple[np.ndarray, PatchReport]:
     """Iguala ``patch`` (mismos canales y frecuencia que ``context``) al audio original de alrededor."""
     from engine.dsp.voice_match import apply_tonal_match, room_match_mix, voice_profile
 
     rep = PatchReport()
-    x = trim_to_voice(patch, sr)
+    x = trim_to_voice(patch, sr) if trim else patch
     # Timbre y sala solo si el fragmento NO sale de la propia grabación.
     if kind != "reused" and context.shape[1] > sr:
         profile = voice_profile(AudioBuffer(samples=context, sample_rate=sr))
@@ -194,3 +194,62 @@ def context_window(samples: np.ndarray, sr: int, t0: float, t1: float, seconds: 
     a = max(0, int((t0 - seconds) * sr))
     b = min(samples.shape[1], int((t1 + seconds) * sr))
     return samples[:, a:b]
+
+
+VOWELS = set("aeiouy")
+
+
+def shares_sound(left: str, right: str) -> bool:
+    """¿La primera acaba como empieza la segunda (o en vocal y vocal)? Dichas seguidas, se funden."""
+    a, b = _norm(left), _norm(right)
+    b = b[1:] if b.startswith("h") and not b.startswith("hu") else b
+    if not a or not b:
+        return False
+    return (a[-1] in VOWELS and b[0] in VOWELS) or a[-1] == b[0]
+
+
+@dataclass(frozen=True)
+class ReuseOption:
+    """Una posibilidad: qué se reutiliza y qué posiciones del texto sustituye."""
+
+    candidate: ReuseCandidate
+    i0: int
+    i1: int
+    text: str
+    with_words: tuple[str, ...] = ()  # vecinas incluidas porque iban enganchadas
+
+
+def find_reuse_options(session: Any, order: list[int], i0: int, i1: int, text: str, *, sentence_final: bool,
+                       level_db: float | None, limit: int = 6) -> list[ReuseOption]:
+    """Candidatos para decir ``text`` en ``[i0, i1)``, también junto con la palabra vecina si iba enganchada.
+
+    «la agua» dicho de corrido no se puede partir bien: si en otro sitio se dijo «la casa», encaja
+    mejor reutilizar las dos palabras, ya unidas por el propio hablante.
+    """
+    from engine.voice.edges import is_linked
+
+    ctx = session.context
+    exclude = {w for w in order[i0:i1] if not ctx.is_patch(w)}
+    variants: list[tuple[str, int, int, tuple[str, ...], float]] = [(text, i0, i1, (), 0.0)]
+    left = order[i0 - 1] if i0 > 0 else None
+    right = order[i1] if i1 < len(order) else None
+    has_left = i1 > i0 and is_linked(ctx, left, order[i0])
+    has_right = i1 > i0 and is_linked(ctx, order[i1 - 1], right)
+    lt = session.text_of(left) if has_left else ""
+    rt = session.text_of(right) if has_right else ""
+    bonus_l = 0.5 if has_left and shares_sound(lt, session.text_of(order[i0])) else 0.1
+    bonus_r = 0.5 if has_right and shares_sound(session.text_of(order[i1 - 1]), rt) else 0.1
+    if has_left:
+        variants.append((f"{lt} {text}", i0 - 1, i1, (lt,), bonus_l))
+    if has_right:
+        variants.append((f"{text} {rt}", i0, i1 + 1, (rt,), bonus_r))
+    if has_left and has_right:
+        variants.append((f"{lt} {text} {rt}", i0 - 1, i1 + 1, (lt, rt), bonus_l + bonus_r))
+    out: list[tuple[float, ReuseOption]] = []
+    for full, a, b, extra, bonus in variants:
+        skip = exclude | {w for w in order[a:b] if not ctx.is_patch(w)}
+        for c in find_reuse_candidates(session.words, full, exclude=skip, context_level_db=level_db,
+                                       features=ctx.features, sentence_final=sentence_final, limit=limit):
+            out.append((c.score + bonus, ReuseOption(c, a, b, full, extra)))
+    out.sort(key=lambda x: -x[0])
+    return [o for _, o in out[:limit]]

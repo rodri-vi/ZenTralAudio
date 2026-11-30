@@ -588,6 +588,7 @@ def _import_local(name: str) -> Any:
 
 def _run_voxcpm(req: dict[str, Any]) -> None:
     """Genera una o varias versiones; salida: JSON con los WAV creados en ``params.out_dir``."""
+    _import_local("edge_search")
     _import_local("ctc_check_mlx")
     voxcpm_infer = _import_local("voxcpm_infer")
 
@@ -603,6 +604,42 @@ def _run_voxcpm(req: dict[str, Any]) -> None:
     Path(req["output_wav"]).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
 
 
+def _run_edges(req: dict[str, Any]) -> None:
+    """Corte limpio entre palabras seguidas (ver ``edge_search``). No descarga el modelo de voz si está cargado."""
+    edge_search = _import_local("edge_search")
+    params = req["params"]
+    weights = str(req["weights_dir"])
+    try:
+        import mlx.core  # type: ignore[import-not-found]  # noqa: F401
+    except ImportError:
+        bundle = _load_aligner(Path(weights))
+
+        def hear(clips: list[Any]) -> list[str]:
+            return [_align_segment(bundle, c, [], 0.0, want_text=True)[1] for c in clips]
+    else:
+        ctc = _import_local("ctc_check_mlx")
+        checker = _import_local("voxcpm_infer")._checker(weights)  # noqa: SLF001
+
+        def hear(clips: list[Any]) -> list[str]:
+            return ctc.hear(checker, clips)
+
+    cache: dict[str, Any] = {}
+
+    def read(name: str) -> Any:
+        if name not in cache:
+            from scipy.io import wavfile
+
+            sr, x = wavfile.read(params["inputs"][name])
+            if sr != 16000:
+                raise ValueError(f"{name}: se esperaba audio a 16 kHz")
+            cache[name] = (x if x.ndim == 1 else x.mean(axis=1)).astype("float32")
+        return cache[name]
+
+    out = edge_search.search(params.get("items") or [], read, hear)
+    joins = edge_search.search_joins(params.get("joins") or [], read, hear)
+    Path(req["output_wav"]).write_text(json.dumps({"items": out, "joins": joins}, ensure_ascii=False), encoding="utf-8")
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
     if model_id == "transcribe":
@@ -615,6 +652,8 @@ def _handle(req: dict[str, Any]) -> None:
         _run_voice_generate(req)
     elif model_id == "voxcpm":
         _run_voxcpm(req)
+    elif model_id == "edges":
+        _run_edges(req)
     elif model_id == "voicefixer":
         _run_voicefixer(req)
     elif model_id == "resemble_enhance":
