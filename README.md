@@ -177,7 +177,7 @@ eliminar, recuperar, mover, duplicar, dividir, unir, ajustar pausas, quitar mule
 silencios y corregir la transcripción sin tocar el audio. Cada unión se construye con audio real
 (cola de sala y respiración), tono de sala de la propia grabación, fundidos adaptativos y nivelación
 por frase, y se revisa automáticamente (saltos de nivel, clics, cortes dentro de habla continua).
-Modos **Preciso / Natural / Profesional**. El proyecto se guarda solo y se recupera al reabrir el archivo.
+Modos **Preciso / Natural / Profesional**. Las ediciones se guardan en un proyecto (ver abajo).
 
 **Perfil de voz con IA y cambiar lo dicho.**
 
@@ -216,6 +216,16 @@ en 1,1 s; alineación a 0,14× tiempo real (pico ~2,6 GB). Voz con IA: crear un 
 2–3 min; un cambio, 10–18 s (el primero, ~30 s porque carga el modelo); otra versión, 3–8 s; pico ~3,7 GB. Diseño, mediciones y
 decisiones: `docs/zen_script/`.
 
+### Proyectos
+
+El audio original **no se modifica nunca** y cada vez que se abre empieza de cero: sin ediciones y con los valores
+de serie. Para seguir otro día se guarda un proyecto (`.zentral`): **Proyecto ▾ > Guardar proyecto** (⌘S), y se
+retoma con **Abrir proyecto** (⇧⌘O), doble clic en el archivo o arrastrándolo a la ventana. Guarda los ajustes de todas
+las pestañas y las ediciones de Zen Script con su historial de deshacer; no incluye el audio original (si lo mueves, te
+pregunta dónde está). Al cerrar o abrir otra cosa con ediciones sin guardar, pregunta. Solo si el programa se
+cierra de golpe se ofrece recuperar el trabajo al volver a abrirlo. Las ediciones que versiones anteriores
+guardaban solas están en *Abrir proyecto reciente > Ediciones antiguas*.
+
 ### Dinámica y EQ en tiempo real
 
 La pestaña **DINÁMICA Y EQ** se oye al momento: el ecualizador, la puerta, el expansor, el compresor y el limitador
@@ -226,7 +236,7 @@ enseguida la versión definitiva, porque la sala y el volumen final van después
 
 Cada vez que se abre el programa, los ajustes del sonido (modelo, preset, dinámica y EQ, ambiente, volumen de
 escucha) empiezan con los valores de serie. Se conservan el tema, el dispositivo de salida, las carpetas, los
-archivos recientes, los perfiles de voz y los proyectos de Zen Script.
+archivos recientes y los perfiles de voz.
 
 ### Herramientas
 

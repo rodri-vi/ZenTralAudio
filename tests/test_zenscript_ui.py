@@ -64,8 +64,9 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         deleted = [t for t in tab._tokens if t.position is None]  # noqa: SLF001
         assert [t.word_id for t in deleted] == [1]
 
-        project = zs._project_path()  # noqa: SLF001
-        assert project is not None and _wait(app, project.is_file)
+        # Nada se guarda solo: solo hay copia de seguridad por si el programa se cierra de golpe.
+        assert _wait(app, lambda: (win.project.backup_dir / "project.json").is_file())
+        assert win.project.has_changes() and not list(portable_paths.projects_dir.glob("*.zenscript.json"))
 
         tab.undo_requested.emit()
         assert _wait(app, lambda: zs.session.state.order == list(range(len(SPEECH))))

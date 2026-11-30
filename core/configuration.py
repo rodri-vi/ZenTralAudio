@@ -38,6 +38,8 @@ class AppSettings:
     consent_external_downloads: bool = False
     debug_logging: bool = False
     recent_files: list[str] = field(default_factory=list)
+    recent_projects: list[str] = field(default_factory=list)
+    last_project_dir: str | None = None
     # Carpeta mágica: procesa automáticamente los audios que aparecen en una carpeta.
     magic_enabled: bool = False
     magic_input_dir: str | None = None
@@ -74,6 +76,7 @@ class AppSettings:
             max_value=1.5,
         )
         self.recent_files = [str(p) for p in self.recent_files[:10] if isinstance(p, str)]
+        self.recent_projects = [str(p) for p in self.recent_projects[:10] if isinstance(p, str)]
         if self.magic_mode not in ("auto", "current"):
             self.magic_mode = "auto"
         if self.magic_format not in ("wav", "flac", "mp3"):

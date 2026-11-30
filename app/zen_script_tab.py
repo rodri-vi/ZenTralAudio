@@ -80,6 +80,9 @@ class Token:
     pending: bool = False  # se está generando su sustituto
 
 
+VOICE_HINT = "Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo."
+
+
 class VoiceResultBar(QFrame):
     """Resultado del último cambio: escucharlo, probar otra versión, comparar o deshacer."""
 
@@ -237,6 +240,7 @@ class ZenScriptTab(QWidget):
             self._lang.addItem(label, code)
         self._status = QLabel("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión).")
         self._status.setObjectName("SecondaryText")
+        self._status.setWordWrap(True)
         self._mode = QComboBox()
         for label, value in MODES:
             self._mode.addItem(label, value)
@@ -330,17 +334,19 @@ class ZenScriptTab(QWidget):
         self._voice_progress.setFixedWidth(140)
         self._voice_progress.setTextVisible(False)
         self._voice_progress.setVisible(False)
-        self._voice_status = QLabel("Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo.")
+        self._voice_status = QLabel(VOICE_HINT)
         self._voice_status.setObjectName("SecondaryText")
+        self._voice_status.setWordWrap(True)
         self._voice_status.setMinimumWidth(80)
+        self._voice_task: str | None = None  # lo que se está haciendo
+        self._voice_note = VOICE_HINT  # lo último que hay que saber
         self._voice_cancel = QToolButton()
         self._voice_cancel.setText("Cancelar")
         self._voice_cancel.setVisible(False)
         self._voice_cancel.clicked.connect(self.voice_cancel_requested.emit)
-        for w in (self._create_profile_btn, self._profile_btn, self._change_btn, self._voice_progress):
+        for w in (self._create_profile_btn, self._profile_btn, self._change_btn):
             patch.addWidget(w)
-        patch.addWidget(self._voice_status, stretch=1)
-        patch.addWidget(self._voice_cancel)
+        patch.addStretch(1)
         self._fillers_btn = QPushButton("Quitar muletillas")
         self._fillers_btn.clicked.connect(lambda: self.fillers_requested.emit(self._filler_list()))
         self._silence_btn = QPushButton("Acortar silencios")
@@ -351,6 +357,14 @@ class ZenScriptTab(QWidget):
         patch.addWidget(self._silence_btn)
         self._edit_buttons += [self._fillers_btn, self._silence_btn]
         root.addLayout(patch)
+
+        # --- qué está haciendo la voz: fila propia, con todo el ancho, para que el mensaje se lea entero
+        voice = QHBoxLayout()
+        voice.setSpacing(8)
+        voice.addWidget(self._voice_progress)
+        voice.addWidget(self._voice_status, stretch=1)
+        voice.addWidget(self._voice_cancel)
+        root.addLayout(voice)
 
         # --- panel avanzado
         self._adv = QFrame()
@@ -422,6 +436,7 @@ class ZenScriptTab(QWidget):
         foot = QHBoxLayout()
         self._summary = QLabel("")
         self._summary.setObjectName("SecondaryText")
+        self._summary.setWordWrap(True)
         self._warnings = QComboBox()
         self._warnings.setMinimumWidth(320)
         self._warnings.setToolTip("Uniones que conviene escuchar. Elige una para ir a ella.")
@@ -496,9 +511,12 @@ class ZenScriptTab(QWidget):
         self._voice_busy = busy
         self._voice_progress.setVisible(busy)
         self._voice_cancel.setVisible(busy)
-        self._voice_status.setText(message if busy else
-                                   "Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo.")
-        self._voice_status.setToolTip(message or "")
+        if busy and not self._voice_task:
+            self._voice_note = ""  # empieza otra cosa: lo anterior ya no interesa
+        elif not busy:
+            self._voice_note = VOICE_HINT
+        self._voice_task = message
+        self._show_voice_status()
         if busy:
             self._voice_progress.setRange(0, 0 if fraction < 0 else 100)
             if fraction >= 0:
@@ -506,8 +524,12 @@ class ZenScriptTab(QWidget):
         self._refresh_buttons()
 
     def set_voice_message(self, message: str) -> None:
-        self._voice_status.setText(message)
-        self._voice_status.setToolTip(message)
+        self._voice_note = message
+        self._show_voice_status()
+
+    def _show_voice_status(self) -> None:
+        """Lo que se está haciendo no lo tapa un aviso: se ven los dos."""
+        self._voice_status.setText("  ·  ".join(t for t in (self._voice_task, self._voice_note) if t))
 
     def set_summary(self, text: str) -> None:
         self._summary.setText(text)

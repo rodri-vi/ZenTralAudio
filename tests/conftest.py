@@ -13,6 +13,12 @@ from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
 
 
+@pytest.fixture(autouse=True)
+def _no_save_dialog(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Al cerrar una ventana con ediciones se pregunta si guardar: en las pruebas no hay quien responda."""
+    monkeypatch.setattr("app.project_controller.ask_save", lambda *_a: "discard")
+
+
 @pytest.fixture()
 def portable_paths(tmp_path: Path) -> AppPaths:
     """Crea un entorno de rutas portables aislado dentro de tmp_path."""

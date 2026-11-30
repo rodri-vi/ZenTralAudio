@@ -210,6 +210,8 @@ class AppController(QObject):
         self._last_diagnostics: Any = None
         self._match_profile: dict[str, Any] | None = None
         self.zen_script: Any = None
+        self.project: Any = None  # ProjectController
+        self._factory_state: dict[str, Any] | None = None
         self._applying_edit = False
         self._preview_held = False  # la voz con IA está trabajando
         self._preview_waiting = False
@@ -354,8 +356,19 @@ class AppController(QObject):
         if trigger_render:
             self._schedule_preview_render()
 
-    def load_audio_file(self, file_path: str) -> None:
-        """Valida y decodifica un archivo de entrada en segundo plano."""
+    def load_audio_file(self, file_path: str, *, project: Any = None) -> None:
+        """Valida y decodifica un archivo de entrada en segundo plano (o abre un proyecto).
+
+        ``project``: proyecto al que pertenece el audio; sus ajustes y ediciones se aplican al cargarlo.
+        """
+        from engine.project import is_project
+
+        if project is None and self.project is not None:
+            if is_project(file_path):
+                self.project.open(Path(file_path))
+                return
+            if not self.project.confirm_discard():
+                return
         try:
             validated = validate_audio_input_path(file_path)
         except ZenTralAudioError as exc:
@@ -387,6 +400,7 @@ class AppController(QObject):
                 "duration_s": meta_obj.duration_seconds,
                 "codec_name": meta_obj.codec_name,
                 "path": validated,
+                "project": project,
             }
             return buf.samples, meta
 
@@ -419,6 +433,14 @@ class AppController(QObject):
         self.restoration_tab.browse_for_file()
 
     def _apply_loaded_audio(self, samples: np.ndarray, meta: dict[str, Any]) -> None:
+        meta = dict(meta)
+        project = meta.pop("project", None)
+        if not self._applying_edit:
+            # Cada audio empieza de cero: ni ediciones ni ajustes del que hubiera antes.
+            if self._source_path is not None or project is not None:
+                self._reset_to_factory()
+            if self.project is not None:
+                self.project.on_new_source()
         self._source_path = meta["path"]
         self._source_meta = meta
         self.config_manager.add_recent_file(self._source_path)
@@ -462,6 +484,8 @@ class AppController(QObject):
         self.preview_player.set_processing_state(False, f"Listo ({meta['filename']})", 1.0)
         if not self._applying_edit:  # una edición de Zen Script es la misma grabación: el diagnóstico vale
             self._start_diagnostics(samples, int(meta["sample_rate"]), str(meta.get("codec_name") or ""))
+        if project is not None and self.project is not None:
+            self.project.attach(project)
         self._schedule_preview_render()
 
     def cancel_active_processing(self) -> None:
@@ -483,6 +507,8 @@ class AppController(QObject):
 
     def clear_audio(self) -> None:
         """Quita el audio de la sesión sin borrar el archivo original del disco."""
+        if self.project is not None and not self.project.confirm_discard():
+            return
         self._preview_render_timer.stop()
         # Cancelar también una carga o espectrograma que aún esté en segundo plano.
         for group in ("preview_render", "audio_load", "spectrogram"):
@@ -513,6 +539,9 @@ class AppController(QObject):
         self.restoration_tab.waveform.set_audio(None, 0, "")
         self.restoration_tab.spectrogram.set_spectrogram(None, 0.0, 0)
         self.preview_player.clear_audio()
+        self._reset_to_factory()
+        if self.project is not None:
+            self.project.on_new_source()
         self.source_changed.emit(None)
         logger.info("Audio quitado de la sesión.")
 
@@ -823,6 +852,7 @@ class AppController(QObject):
         self._strip_bake_timer.timeout.connect(self._schedule_preview_render)
         tab.strip_changed.connect(self._on_strip_changed)
         warm_up()
+        self._factory_state = self.project_state()
 
     def attach_zen_script(self, tab: Any) -> None:
         from app.zen_script_controller import ZenScriptController
@@ -987,6 +1017,76 @@ class AppController(QObject):
             },
             "strip": dict(getattr(self, "_strip", {}) or {}),
         }
+
+    # ------------------------------------------------------------------ estado del proyecto
+
+    def project_state(self) -> dict[str, Any]:
+        """Ajustes de todas las pestañas, tal como se guardan en un proyecto."""
+        state = self.export_pipeline_dict()
+        adv = state["advanced_params"]
+        adv.pop("device", None)  # es de este equipo, no del proyecto
+        state["match_profile"] = adv.pop("match_profile", None)
+        state.pop("output_safety", None)
+        return state
+
+    def apply_project_state(self, state: dict[str, Any]) -> None:
+        """Pone los ajustes de un proyecto (o los de serie) sin lanzar ningún cálculo."""
+        from engine.dsp.channel_strip import normalized
+
+        model = str(state.get("model_id") or self._selected_model_id)
+        if self.model_registry.get_adapter(model) is not None:
+            self._selected_model_id = model
+            self.config_manager.settings.last_selected_model = model
+            self.restoration_tab.set_models_list(self.model_registry.list_ui_summaries(), model)
+        presets = self.preset_manager.list_all()
+        preset = str(state.get("preset_id") or self._selected_preset_id)
+        if preset in {str(p.get("preset_id")) for p in presets}:
+            self._selected_preset_id = preset
+        self.restoration_tab.set_presets_list(presets, self._selected_preset_id)
+        self._apply_preset_resolution(self._selected_preset_id, trigger_render=False)
+        self._refresh_advanced_schema()
+        self._intensity = max(0, min(100, int(state.get("intensity", self._intensity))))
+        self.restoration_tab.set_intensity(self._intensity)
+        self._advanced_values.update(state.get("advanced_params") or {})
+        self.restoration_tab.advanced_panel.set_values(self._advanced_values)
+        profile = state.get("match_profile")
+        self._match_profile = dict(profile) if isinstance(profile, dict) else None
+        self.restoration_tab.set_match_reference(
+            str(self._match_profile.get("name") or "Referencia") if self._match_profile else None)
+
+        env = state.get("environment") or {}
+        self._env_enabled = bool(env.get("enabled", False))
+        self._env_id = str(env.get("environment_id") or self._env_id)
+        ir = env.get("ir_path")
+        self._ir_path = Path(ir) if ir and Path(ir).is_file() else None
+        self._master_ambience_vol = max(0.0, min(1.0, float(env.get("master_volume", self._master_ambience_vol))))
+        self._load_environment_preset(self._env_id, trigger_render=False)
+        if env.get("acoustics"):
+            self._acoustic_params = {k: float(v) for k, v in env["acoustics"].items()}
+            self.environment_tab.set_acoustic_values(self._acoustic_params)
+        if "layers" in env:
+            self._layers = [dict(layer) for layer in env["layers"]]
+            self.environment_tab.set_layers(self._layers)
+        self.environment_tab.set_environment(self._env_enabled, self._env_id, self._master_ambience_vol)
+        if self._ir_path is not None:
+            self.environment_tab.set_ir_status(self._ir_path.name)
+
+        self._strip = normalized(state.get("strip"))
+        self._strip_baked = False
+        self.config_manager.settings.channel_strip = dict(self._strip)
+        tab = getattr(self, "dynamics_tab", None)
+        if tab is not None:
+            tab.set_values(self._strip)
+        with self._pb_lock:
+            if self._playback.live is not None:
+                self._playback.live.set_params(self._strip)
+
+    def _reset_to_factory(self) -> None:
+        if self._factory_state is not None:
+            import copy
+
+            self._advanced_values = {}
+            self.apply_project_state(copy.deepcopy(self._factory_state))
 
     def play(self) -> None:
         with self._pb_lock:

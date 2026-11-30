@@ -422,6 +422,7 @@ class DynamicsTab(QWidget):
             self._on_bypass(not self._values["enabled"], quiet=True)
         finally:
             self._syncing = False
+        self._values = normalized(values)  # los mandos redondean: valen los valores dados, no los suyos
         self.curve.set_params(self._values, self._values["eq_enabled"] and self._values["enabled"])
         if emit:
             self.strip_changed.emit(self.values())

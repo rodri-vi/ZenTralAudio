@@ -396,6 +396,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             window.showMaximized()
             # Archivos abiertos desde Finder ("Abrir con" / arrastrar al Dock).
             file_open_filter.attach(window.controller.load_audio_file)
+            if not args.playback_selftest:
+                from PySide6.QtCore import QTimer
+
+                QTimer.singleShot(600, window.project.offer_recovery)  # solo si la última vez se cerró de golpe
             logger.info("Interfaz de ZenTralAudio iniciada en ventana maximizada.")
             if args.playback_selftest:
                 from app.diagnostics import format_report, run_playback_selftest

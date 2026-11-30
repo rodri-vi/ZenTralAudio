@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -80,6 +81,10 @@ class MainWindow(QMainWindow):
         self._models_btn = QPushButton("Modelos IA")
         self._resources_btn = QPushButton("Recursos")
         self._settings_btn = QPushButton("Ajustes")
+        self._project_btn = QToolButton()
+        self._project_btn.setText("Proyecto ▾")
+        self._project_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._project_btn.setToolTip("Guarda el trabajo para seguir otro día. El audio original no se modifica nunca.")
         self._export_btn = QPushButton("Exportar...")
         self._export_btn.setObjectName("PrimaryButton")
 
@@ -88,6 +93,7 @@ class MainWindow(QMainWindow):
         header_layout.addSpacing(12)
         header_layout.addWidget(self._device_badge)
         header_layout.addStretch(1)
+        header_layout.addWidget(self._project_btn)
         header_layout.addWidget(self._magic_btn)
         header_layout.addWidget(self._models_btn)
         header_layout.addWidget(self._resources_btn)
@@ -136,6 +142,11 @@ class MainWindow(QMainWindow):
         self.controller.attach_zen_script(self.zen_script_tab)
         self.controller.attach_dynamics(self.dynamics_tab)
 
+        from app.project_controller import ProjectController
+
+        self.project = ProjectController(self.controller, self)
+        self.controller.project = self.project
+
         from app.magic_folder import MagicFolderController
 
         self.magic_folder = MagicFolderController(
@@ -156,6 +167,8 @@ class MainWindow(QMainWindow):
         from app.menus import MainMenus
 
         self.menus = MainMenus(self)
+        self._project_btn.setMenu(self.menus.project_menu(self._project_btn))
+        self.project.changed.connect(self._refresh_title)
         self._play_pause_shortcut = self.menus.play_pause_action
 
         # Título con el archivo abierto (y, en macOS, icono del documento en la barra).
@@ -164,23 +177,31 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
 
     def _on_source_changed(self, path) -> None:  # noqa: ANN001
-        if path:
-            self.setWindowTitle(f"{Path(path).name} — {APP_NAME}")
-            self.setWindowFilePath(str(path))
-        else:
+        self._title_path = path
+        self.setWindowFilePath(str(path) if path else "")
+        self._refresh_title()
+
+    def _refresh_title(self) -> None:
+        path = getattr(self, "_title_path", None)
+        if path is None:
             self.setWindowTitle(self._base_title)
-            self.setWindowFilePath("")
+            self.setWindowModified(False)
+            return
+        name = self.project.name or Path(path).name
+        self.setWindowTitle(f"{name} — {APP_NAME}[*]")  # [*]: Qt muestra ahí la marca de «sin guardar»
+        self.setWindowModified(self.project.has_changes())
 
     @staticmethod
     def _dropped_audio(event) -> str | None:  # noqa: ANN001
         from core.validation import SUPPORTED_INPUT_EXTENSIONS
+        from engine.project import is_project
 
         mime = event.mimeData()
         if not mime.hasUrls():
             return None
         for url in mime.urls():
             local = url.toLocalFile()
-            if local and Path(local).suffix.lower() in SUPPORTED_INPUT_EXTENSIONS:
+            if local and (Path(local).suffix.lower() in SUPPORTED_INPUT_EXTENSIONS or is_project(local)):
                 return local
         return None
 
@@ -220,6 +241,10 @@ class MainWindow(QMainWindow):
         self._magic_btn.style().polish(self._magic_btn)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self.project.confirm_discard():
+            event.ignore()
+            return
+        self.project.shutdown()
         self.magic_folder.shutdown()
         self.controller.shutdown()
         super().closeEvent(event)

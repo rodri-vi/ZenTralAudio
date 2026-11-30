@@ -33,7 +33,7 @@ from engine.zenscript.operations import (
     split_after,
 )
 from engine.zenscript.render import RenderResult
-from engine.zenscript.session import ZenScriptSession, file_fingerprint, project_path_for
+from engine.zenscript.session import ZenScriptSession, file_fingerprint
 
 logger = logging.getLogger("zentralaudio.zenscript")
 
@@ -96,6 +96,7 @@ def prepare_patch(paths: Any, s: ZenScriptSession, order: list[int], i0: int, i1
 
 
 class ZenScriptController(QObject):
+    _sig_project_failed = Signal(str)
     _sig_patch = Signal(object)  # fragmento preparado (dict)
     _sig_session = Signal(object, str)  # (sesión, mensaje)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
@@ -119,6 +120,7 @@ class ZenScriptController(QObject):
         self._sig_session.connect(self._on_session)
         self._sig_rendered.connect(self._on_rendered)
         self._sig_failed.connect(self._on_failed)
+        self._sig_project_failed.connect(self._on_project_failed)
         self._sig_patch.connect(self._on_patch_ready)
         self._replace_dialog: Any = None
         self._profiles_dialog: Any = None
@@ -185,7 +187,6 @@ class ZenScriptController(QObject):
         self.tab.set_history(False, False)
         self.tab.set_clipboard(False)
         self.refresh_engine_status()
-        self._try_recover_project()
 
     def export_comment(self) -> str | None:
         """Aviso para los metadatos si lo que suena lleva voz generada con IA."""
@@ -236,36 +237,33 @@ class ZenScriptController(QObject):
 
     # ------------------------------------------------------------------ transcripción y proyecto
 
-    def _project_path(self) -> Path | None:
-        if not self._source or not self.session or not self.session.fingerprint:
-            return None
-        return project_path_for(self.ctrl.paths.projects_dir, Path(self._source["path"]), self.session.fingerprint)
-
-    def _try_recover_project(self) -> None:
+    def open_project(self, project: Any) -> None:
+        """Recupera las ediciones de un proyecto sobre el audio original ya cargado."""
         source, samples = self._source, self._source_samples
         if not source or samples is None:
             return
         sr = int(source.get("sample_rate", 48000))
-        projects = self.ctrl.paths.projects_dir
+        self.tab.set_busy(f"Abriendo el proyecto «{project.name}»…")
 
-        def _job(ctx: Any) -> tuple[Any, str] | None:
-            fp = file_fingerprint(Path(source["path"]))
-            path = project_path_for(projects, Path(source["path"]), fp)
-            if not path.is_file():
-                return None
-            session = ZenScriptSession.load(path, samples, sr)
-            msg = "Proyecto Zen Script recuperado: puedes seguir editando."
+        def _job(ctx: Any) -> tuple[Any, str]:
+            session = project.load_session(samples, sr)
+            msg = f"Proyecto «{project.name}» abierto: puedes seguir editando."
+            if project.sha256 and file_fingerprint(Path(source["path"])) != project.sha256:
+                msg += " Ojo: el audio no es exactamente el mismo archivo con el que se guardó."
             if session.recovered:
                 words = "», «".join(session.recovered)
                 msg += f" El audio de «{words}» estaba dañado y ha vuelto a lo que se dijo: cámbialo otra vez."
             return session, msg
 
-        def _done(out: Any) -> None:
-            if out is not None:
-                self._sig_session.emit(*out)
+        self.ctrl.job_manager.submit(
+            "zenscript_open", _job, group_key="zenscript_open", on_completed=lambda out: self._sig_session.emit(*out),
+            on_failed=lambda exc: self._sig_project_failed.emit(str(exc)))
 
-        self.ctrl.job_manager.submit("zenscript_recover", _job, group_key="zenscript_recover",
-                                     on_completed=_done, on_failed=lambda exc: logger.info("Sin proyecto: %s", exc))
+    def _on_project_failed(self, message: str) -> None:
+        self.tab.set_audio_available(True)
+        self.tab.set_status(message)
+        if self.ctrl.project is not None:
+            self.ctrl.project.on_project_session(message)
 
     def transcribe(self, language: str | None) -> None:
         from models.transcriber import transcribe
@@ -327,6 +325,8 @@ class ZenScriptController(QObject):
         self.ctrl._sig_job_progress.emit(False, message, 1.0)  # noqa: SLF001
         if session.state.order != [w.id for w in session.words] or session.history.can_undo():
             self._schedule_render()  # proyecto recuperado con ediciones: se vuelve a generar el audio
+        if self.ctrl.project is not None:
+            self.ctrl.project.on_session()
         self.voice.on_session_ready()
 
     def _on_failed(self, message: str) -> None:
@@ -728,13 +728,9 @@ class ZenScriptController(QObject):
         )
 
     def _autosave(self) -> None:
-        path = self._project_path()
-        if path is None or self.session is None:
-            return
-        try:
-            self.session.save(path)
-        except OSError as exc:
-            logger.warning("No se pudo guardar el proyecto Zen Script: %s", exc)
+        """Copia de seguridad por si el programa se cierra de golpe (los proyectos se guardan a mano)."""
+        if self.session is not None and self.ctrl.project is not None:
+            self.ctrl.project.on_edited()
 
     def _export_text(self, kind: str) -> None:
         from engine.edit.transcript import Word, to_srt, to_text

@@ -176,6 +176,20 @@ app = BUNDLE(
                     "public.aiff-audio",
                     "public.mpeg-4-audio",
                 ],
+            },
+            {
+                "CFBundleTypeName": "Proyecto de ZenTralAudio",
+                "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Owner",
+                "LSItemContentTypes": ["com.zentralaudio.project"],
+            },
+        ],
+        "UTExportedTypeDeclarations": [
+            {
+                "UTTypeIdentifier": "com.zentralaudio.project",
+                "UTTypeDescription": "Proyecto de ZenTralAudio",
+                "UTTypeConformsTo": ["public.data"],
+                "UTTypeTagSpecification": {"public.filename-extension": ["zentral"]},
             }
         ],
     },
