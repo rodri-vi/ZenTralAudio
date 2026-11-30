@@ -7,13 +7,17 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
+    QPlainTextEdit,
     QPushButton,
     QTabWidget,
+    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -115,7 +119,12 @@ class MainWindow(QMainWindow):
         from app.zen_script_tab import ZenScriptTab
 
         self.zen_script_tab = ZenScriptTab()
+        self._editor_shortcuts = True
         self.tabs.addTab(self.zen_script_tab, "ZEN SCRIPT")
+        # Los comandos de «Editar» solo valen con el editor delante (⌫ no borra palabras desde otra pestaña).
+        self.zen_script_tab.set_active(False)
+        self.tabs.currentChanged.connect(
+            lambda _i: self.zen_script_tab.set_active(self.tabs.currentWidget() is self.zen_script_tab))
         root_layout.addWidget(self.tabs, stretch=1)
 
         # Reproductor permanente inferior visible en ambas pestañas
@@ -171,10 +180,23 @@ class MainWindow(QMainWindow):
         self.project.changed.connect(self._refresh_title)
         self._play_pause_shortcut = self.menus.play_pause_action
 
+        QApplication.instance().focusChanged.connect(self._on_focus_changed)
+        QApplication.instance().focusWindowChanged.connect(self._on_focus_changed)
+
         # Título con el archivo abierto (y, en macOS, icono del documento en la barra).
         self.controller.source_changed.connect(self._on_source_changed)
         # Soltar un audio en cualquier parte de la ventana lo abre.
         self.setAcceptDrops(True)
+
+    def _on_focus_changed(self, *_args) -> None:  # noqa: ANN002
+        """Los atajos del editor solo existen con esta ventana delante y sin estar escribiendo en un campo."""
+        focus = QApplication.focusWidget()
+        writing = isinstance(focus, QLineEdit | QAbstractSpinBox) or (
+            isinstance(focus, QTextEdit | QPlainTextEdit) and not focus.isReadOnly())
+        wanted = QApplication.activeWindow() is self and not writing
+        if wanted != self._editor_shortcuts:
+            self._editor_shortcuts = wanted
+            self.zen_script_tab.set_shortcuts_enabled(wanted)
 
     def _on_source_changed(self, path) -> None:  # noqa: ANN001
         self._title_path = path
@@ -206,7 +228,7 @@ class MainWindow(QMainWindow):
         return None
 
     def dragEnterEvent(self, event) -> None:  # noqa: ANN001, N802
-        if self._dropped_audio(event):
+        if not self.controller.zen_script.transcribing and self._dropped_audio(event):
             event.acceptProposedAction()
         else:
             event.ignore()

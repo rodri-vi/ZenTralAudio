@@ -43,7 +43,7 @@ def test_menus_have_the_standard_shortcuts(window) -> None:  # noqa: ANN001
     from PySide6.QtGui import QKeySequence
 
     titles = [a.text() for a in window.menuBar().actions()]
-    assert titles == ["Archivo", "Reproducción", "Ver", "Ayuda"]
+    assert titles == ["Archivo", "Editar", "Reproducción", "Ver", "Ayuda"]
     acts = _actions(window)
     assert acts["Abrir audio…"].shortcut() == QKeySequence(QKeySequence.StandardKey.Open)
     assert acts["Exportar…"].shortcut() == QKeySequence("Ctrl+E")

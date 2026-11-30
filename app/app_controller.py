@@ -363,6 +363,8 @@ class AppController(QObject):
         """
         from engine.project import is_project
 
+        if self.zen_script is not None and self.zen_script.transcribing:
+            return  # p. ej. un archivo abierto desde el Finder: hasta que acabe no se cambia de audio
         if project is None and self.project is not None:
             if is_project(file_path):
                 self.project.open(Path(file_path))

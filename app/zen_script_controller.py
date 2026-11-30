@@ -19,6 +19,7 @@ import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
+from core.exceptions import JobCancelledError
 from engine.zenscript.model import EditMode, EditSettings, JoinSetting, PauseMode
 from engine.zenscript.operations import (
     delete,
@@ -101,6 +102,9 @@ class ZenScriptController(QObject):
     _sig_session = Signal(object, str)  # (sesión, mensaje)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
     _sig_failed = Signal(str)
+    _sig_transcribing = Signal(str, float)  # fase y fracción
+    _sig_transcribe_failed = Signal(str)
+    _sig_cancelled = Signal()
 
     def __init__(self, app_controller: Any, tab: Any) -> None:
         super().__init__(app_controller)
@@ -122,6 +126,10 @@ class ZenScriptController(QObject):
         self._sig_failed.connect(self._on_failed)
         self._sig_project_failed.connect(self._on_project_failed)
         self._sig_patch.connect(self._on_patch_ready)
+        self._sig_transcribing.connect(self._on_transcribing)
+        self._sig_transcribe_failed.connect(self._on_transcribe_failed)
+        self._sig_cancelled.connect(self._on_transcribe_cancelled)
+        self._transcribe_dialog: Any = None
         self._replace_dialog: Any = None
         self._profiles_dialog: Any = None
         self._after_render: list[Any] = []  # acciones que esperan al audio editado
@@ -272,15 +280,23 @@ class ZenScriptController(QObject):
         if not source or samples is None:
             return
         sr = int(source.get("sample_rate", 48000))
+        if self.transcribing:
+            return
+        from app.dialogs.transcribe_dialog import TranscribeDialog
+
+        self.ctrl.pause()  # mientras dura no se puede tocar nada, tampoco el reproductor
         self.tab.set_busy("Transcribiendo en tu Mac...")
-        progress = self.ctrl._sig_job_progress  # noqa: SLF001
+        progress = self._sig_transcribing
+        dlg = TranscribeDialog(str(source.get("filename") or Path(str(source["path"])).name), samples.shape[1] / sr,
+                               self.tab.window())
+        self._transcribe_dialog = dlg
 
         def _job(ctx: Any) -> tuple[ZenScriptSession, str]:
             from engine.audio_types import AudioBuffer
 
             raw, info = transcribe(AudioBuffer(samples=samples, sample_rate=sr), self.ctrl.paths, language=language,
                                    cancel_token=ctx.token,
-                                   progress_cb=lambda f: progress.emit(True, f"Transcribiendo... {int(f * 100)} %", f))
+                                   progress_cb=lambda f: progress.emit("transcribe", f))
             lang = info.get("language")
             aligned, note = None, ""
             from models.aligner import align_words
@@ -288,19 +304,22 @@ class ZenScriptController(QObject):
 
             ok, detail = aligner_availability(self.ctrl.paths, lang)
             if ok:
+                progress.emit("align", 0.0)
                 try:
                     aligned = align_words(
                         AudioBuffer(samples=samples, sample_rate=sr), raw, self.ctrl.paths, lang,
                         cancel_token=ctx.token,
-                        progress_cb=lambda f: progress.emit(True, f"Alineando cada palabra... {int(f * 100)} %", f),
+                        progress_cb=lambda f: progress.emit("align", f),
                     )
                     note = f" Alineación fonética: {sum(a is not None for a in aligned)}/{len(aligned)} palabras."
+                except JobCancelledError:
+                    raise
                 except Exception as exc:  # la edición sigue funcionando con los tiempos refinados por señal
                     logger.warning("Alineación fonética no disponible: %s", exc)
                     note = " (sin alineación fonética: se usan los límites ajustados por la señal)"
             else:
                 note = f" ({detail} Se usan los límites ajustados por la señal.)"
-            progress.emit(True, "Ajustando los límites de cada palabra a la señal...", -1.0)
+            progress.emit("finish", 0.0)
             try:
                 fp = file_fingerprint(Path(source["path"]))
             except OSError:
@@ -309,13 +328,40 @@ class ZenScriptController(QObject):
                                                           source_path=str(source["path"]), fingerprint=fp)
             return session, f"{len(session.words)} palabras listas para editar.{note}"
 
-        self.ctrl.job_manager.submit(
+        handle = self.ctrl.job_manager.submit(
             "zenscript_transcribe", _job, group_key="zenscript_transcribe",
             on_completed=lambda out: self._sig_session.emit(*out),
-            on_failed=lambda exc: self._sig_failed.emit(str(exc)),
+            on_failed=lambda exc: self._sig_transcribe_failed.emit(str(exc)),
+            on_cancelled=self._sig_cancelled.emit,
         )
+        dlg.cancel_requested.connect(handle.cancel)
+        dlg.show()
+
+    @property
+    def transcribing(self) -> bool:
+        """Se está transcribiendo: la aplicación está bloqueada."""
+        return self._transcribe_dialog is not None
+
+    def _on_transcribing(self, stage: str, fraction: float) -> None:
+        if self._transcribe_dialog is not None:
+            self._transcribe_dialog.set_progress(stage, fraction)
+
+    def _close_transcribing(self) -> None:
+        dlg, self._transcribe_dialog = self._transcribe_dialog, None
+        if dlg is not None:
+            dlg.finish()
+
+    def _on_transcribe_cancelled(self) -> None:
+        self._close_transcribing()
+        if self._closing:
+            return
+        message = "Transcripción cancelada."
+        self.voice.on_session_failed(message)
+        self.tab.set_audio_available(self._source is not None)
+        self.tab.set_status(message)
 
     def _on_session(self, session: ZenScriptSession, message: str) -> None:
+        self._close_transcribing()
         if self._source_samples is None or session.samples is not self._source_samples:
             return  # llegó tarde: ya hay otro audio cargado
         self.session = session
@@ -328,6 +374,10 @@ class ZenScriptController(QObject):
         if self.ctrl.project is not None:
             self.ctrl.project.on_session()
         self.voice.on_session_ready()
+
+    def _on_transcribe_failed(self, message: str) -> None:
+        self._close_transcribing()
+        self._on_failed(message)
 
     def _on_failed(self, message: str) -> None:
         self.voice.on_session_failed(message)
@@ -368,7 +418,7 @@ class ZenScriptController(QObject):
         self._clipboard = (a, b)
         self.tab.set_clipboard(True)
         words = " ".join(self.session.text_of(w) for w in self.session.state.order[a:b])
-        self.tab.set_status(f"Bloque marcado para mover: «{words[:60]}». Selecciona el destino y pulsa «Pegar aquí».")
+        self.tab.set_status(f"Bloque marcado para mover: «{words[:60]}». Selecciona el destino y elige «Pegar aquí» (⌘V).")
 
     def _paste_block(self, dest: int) -> None:
         if self._clipboard is None:
@@ -608,6 +658,7 @@ class ZenScriptController(QObject):
     def shutdown(self) -> None:
         """Al cerrar la ventana: ningún render pendiente debe lanzarse con el pool ya cerrado."""
         self._closing = True
+        self._close_transcribing()
         self._render_timer.stop()
         self.voice.shutdown()
 
