@@ -35,7 +35,9 @@ class PipelineConfig:
 
     @property
     def strip_enabled(self) -> bool:
-        return bool(self.strip.get("enabled", False))
+        from engine.dsp.channel_strip import is_active
+
+        return is_active(self.strip)
 
     def strip_token(self) -> str:
         return hashlib.sha256(json.dumps(self.strip, sort_keys=True, default=str).encode()).hexdigest()[:16]

@@ -619,9 +619,11 @@ class AppController(QObject):
     def _render_with_base(self, original: np.ndarray, sr: int, state: dict[str, Any], generation: int, base_key: str,
                           known: np.ndarray | None, ctx: JobContext) -> dict[str, Any]:
         """Versión definitiva y, para el tiempo real, la misma sin la tira de canal."""
+        from engine.dsp.channel_strip import is_active
+
         strip = dict(state.get("strip") or {})
         base = known
-        if not strip.get("enabled"):
+        if not is_active(strip):
             rendered = known if known is not None else render_preview_from_state(original, sr, state, self.paths, ctx)
             base = rendered
         else:
@@ -909,6 +911,8 @@ class AppController(QObject):
         )
 
     def _apply_rendered_audio(self, result: Any) -> None:
+        from engine.dsp.channel_strip import is_active
+
         is_window = False
         base: np.ndarray | None = None
         strip: dict[str, Any] = {}
@@ -947,8 +951,8 @@ class AppController(QObject):
             if loudness_match
             else 1.0
         )
-        strip_on = bool(strip.get("enabled"))
-        live_wanted = base is not None and (strip_on or self._strip.get("enabled")) and self._prepare_live(base, sr)
+        strip_on = is_active(strip)
+        live_wanted = base is not None and (strip_on or is_active(self._strip)) and self._prepare_live(base, sr)
         with self._pb_lock:
             pb = self._playback
             if pb.samples_original is not original:

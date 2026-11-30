@@ -229,7 +229,9 @@ guardaban solas están en *Abrir proyecto reciente > Ediciones antiguas*.
 ### Dinámica y EQ en tiempo real
 
 La pestaña **DINÁMICA Y EQ** se oye al momento: el ecualizador, la puerta, el expansor, el compresor y el limitador
-se aplican en el propio reproductor mientras mueves los mandos, y cada proceso enseña cuánto está reduciendo.
+se aplican en el propio reproductor mientras mueves los mandos, y cada proceso enseña cuánto está reduciendo. Está **activa** al abrir el programa, con
+valores que no tocan el sonido (el umbral del compresor está a 0 dB: se baja para empezar a comprimir); la puerta y
+el expansor se encienden con su interruptor.
 Lo que se oye es lo que se exporta (diferencia medida: de −147 a −49 dB según el ajuste; ~0,1 ms por bloque de
 23 ms en un M1). Con ambiente o normalización de sonoridad, mientras mueves un mando se oye una aproximación y
 enseguida la versión definitiva, porque la sala y el volumen final van después de esta cadena.

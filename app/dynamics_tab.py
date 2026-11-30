@@ -113,7 +113,8 @@ DYN_SECTIONS: list[tuple[str, str, str | None, list[Param]]] = [
         Param("exp_release", "Release", 10, 500, "ms"),
     ]),
     ("COMPRESSOR", Palette.WARNING, "comp_enabled", [
-        Param("comp_threshold", "Threshold", -50, 0, "dB", decimals=1),
+        Param("comp_threshold", "Threshold", -50, 0, "dB", decimals=1,
+              tip="Nivel a partir del cual comprime. A 0 dB no comprime: bájalo para empezar."),
         Param("comp_ratio", "Ratio", 1, 20, ":1", decimals=1),
         Param("comp_attack", "Attack", 0.1, 100, "ms", decimals=1),
         Param("comp_release", "Release", 10, 1000, "ms"),
@@ -329,7 +330,7 @@ class DynamicsTab(QWidget):
         self.bypass.setObjectName("BypassButton")
         self.bypass.setCheckable(True)
         self.bypass.setChecked(True)
-        self.bypass.setToolTip("Activa la tira de canal en la previsualización y la exportación.")
+        self.bypass.setToolTip("ACTIVO: la tira suena y se exporta. BYPASS: la voz pasa sin tratar.")
         self.bypass.toggled.connect(self._on_bypass)
         self.preset = QComboBox()
         self.preset.addItem("Preset…", None)

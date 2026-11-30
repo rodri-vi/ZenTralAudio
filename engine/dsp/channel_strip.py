@@ -6,7 +6,8 @@ Orden de la cadena (el habitual en un estudio de voz):
 Es independiente de la restauración IA: se aplica sobre la voz ya restaurada
 (después de «Igualar con» y antes del ambiente acústico), en la previsualización
 y en la exportación. Cada sección tiene su propio interruptor y la tira entera
-un bypass.
+un bypass. De serie está activa pero neutra: no toca el sonido hasta que se mueve
+algún mando.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from engine.dsp.dynamics import apply_compressor, downward_expander
 from engine.dsp.equalizer import _highshelf_sos, _peaking_sos, apply_sos_safe
 
 DEFAULTS: dict[str, Any] = {
-    "enabled": False,
+    "enabled": True,
     # Ecualizador
     "eq_enabled": True,
     "hp_freq": 20.0,  # 20 = apagado
@@ -52,7 +53,7 @@ DEFAULTS: dict[str, Any] = {
     "exp_release": 150.0,
     # Compresor
     "comp_enabled": True,
-    "comp_threshold": -20.0,
+    "comp_threshold": 0.0,  # 0 = no comprime: baja el umbral para empezar
     "comp_ratio": 3.0,
     "comp_attack": 10.0,
     "comp_release": 120.0,
@@ -105,6 +106,25 @@ def normalized(params: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+def is_active(params: dict[str, Any] | None) -> bool:
+    """¿La tira cambia el sonido? Encendida pero con todo en su sitio neutro, no."""
+    p = normalized(params)
+    if not p["enabled"]:
+        return False
+    if p["eq_enabled"] and (p["hp_freq"] > 22.0 or p["lp_freq"] < 19900.0 or any(
+            abs(p[f"{band}_gain"]) > 0.05 for band in ("low", "mid1", "mid2", "high"))):
+        return True
+    if p["gate_enabled"] or p["exp_enabled"] or abs(p["output_gain"]) > 0.01:
+        return True
+    if p["comp_enabled"]:
+        # La rodilla de serie (6 dB) con el umbral a 0 dB no llega a oírse; más ancha o más baja, sí.
+        reach = p["comp_threshold"] - max(0.0, p["comp_knee"]) / 2
+        if abs(p["comp_makeup"]) > 0.01 or (p["comp_ratio"] > 1.01 and reach < -3.0):
+            return True
+    # El techo de −1 dB es el mismo que el del limitador de seguridad de la salida.
+    return bool(p["lim_enabled"] and (abs(p["lim_drive"]) > 0.01 or p["lim_ceiling"] < -1.0))
+
+
 def _lowshelf_sos(freq: float, gain_db: float, sample_rate: int, q: float = 0.707) -> np.ndarray:
     """Shelf de graves (RBJ)."""
     f0 = max(20.0, min(sample_rate * 0.45, float(freq)))
@@ -151,9 +171,9 @@ def eq_response(p: dict[str, Any], sample_rate: int, freqs: np.ndarray) -> np.nd
 
 
 def apply_channel_strip(buffer: AudioBuffer, params: dict[str, Any] | None) -> AudioBuffer:
-    """Aplica la tira completa. Con ``enabled`` falso devuelve la señal intacta."""
+    """Aplica la tira completa. Con ``enabled`` falso, o todo neutro, devuelve la señal intacta."""
     p = normalized(params)
-    if not p["enabled"] or buffer.num_samples < 32:
+    if not is_active(p) or buffer.num_samples < 32:
         return buffer
     sr = buffer.sample_rate
     x = buffer.samples.astype(np.float32, copy=True)

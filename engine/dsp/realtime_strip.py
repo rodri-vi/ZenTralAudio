@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from scipy.signal import butter
 
-from engine.dsp.channel_strip import _lowshelf_sos, normalized
+from engine.dsp.channel_strip import _lowshelf_sos, is_active, normalized
 from engine.dsp.equalizer import _highshelf_sos, _peaking_sos
 
 logger = logging.getLogger("zentralaudio.dsp.realtime")
@@ -66,7 +66,7 @@ def eq_matrix(params: dict[str, Any], sr: int) -> np.ndarray:
 
 def parameter_vector(params: dict[str, Any], sr: int, hop: int) -> np.ndarray:
     p = normalized(params)
-    on = bool(p["enabled"])
+    on = is_active(p)
     block_s = hop / sr
 
     def coef(ms: float) -> float:

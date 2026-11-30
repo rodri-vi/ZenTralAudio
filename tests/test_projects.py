@@ -119,6 +119,26 @@ def test_opening_the_original_again_is_always_clean(env):
     assert not _wait(e2.app, lambda: e2.zs.session is not None, timeout=1.0)
 
 
+def test_turning_a_knob_right_after_opening_is_heard(env):
+    """DINÁMICA Y EQ está activa de serie: el original suena tal cual y el primer mando ya se oye."""
+    from engine.dsp import realtime_strip
+
+    realtime_strip.warm_up(background=False)
+    e = env()
+    e.load()
+    tab, pb = e.win.dynamics_tab, e.ctrl._playback
+    assert tab.bypass.text() == "ACTIVO"
+    assert _wait(e.app, lambda: pb.live_base is not None and pb.samples_processed is not None)
+    assert pb.samples_processed is pb.live_base and not pb.live_on  # nada que calcular todavía
+    before = pb.live_base.copy()
+    control, prm = tab._knobs["output_gain"]
+    control.knob.setValue(prm.to_int(-12.0))
+    assert pb.live_on  # ya mismo, sin encender nada
+    assert _wait(e.app, lambda: e.ctrl._strip_baked and pb.samples_processed is not pb.live_base)
+    ratio = np.abs(pb.samples_processed).max() / np.abs(before).max()
+    assert 20 * np.log10(ratio) == pytest.approx(-12.0, abs=0.3)
+
+
 def test_save_close_and_continue_another_day(env, tmp_path, monkeypatch):
     e = env()
     e.load()
