@@ -125,17 +125,19 @@ def test_enter_edits_the_selection_and_deleted_words_are_not_editable(app) -> No
 
 
 @pytest.mark.unit
-def test_main_button_becomes_the_active_profile(app) -> None:  # noqa: ANN001
+def test_profile_is_created_from_the_menu_and_the_active_one_is_shown(app) -> None:  # noqa: ANN001
     tab = _tab(app)
     asked: list = []
     tab.create_profile_requested.connect(lambda: asked.append(1))
-    assert tab._create_profile_btn.isVisibleTo(tab) and not tab._profile_btn.isVisibleTo(tab)  # noqa: SLF001
-    tab._create_profile_btn.click()  # noqa: SLF001
+    assert not tab._profile_label.isVisibleTo(tab) and not tab.command("sample").isEnabled()  # noqa: SLF001
+    tab.command("create_profile").trigger()
     assert asked == [1]
     tab.set_profile_name("Ana", "parecido 96 % (excelente)", has_sample=True)
-    assert not tab._create_profile_btn.isVisibleTo(tab) and "Ana" in tab._profile_btn.text()  # noqa: SLF001
+    assert tab._profile_label.isVisibleTo(tab) and "Ana" in tab._profile_label.text()  # noqa: SLF001
+    assert tab.command("sample").isEnabled()
     tab.set_voice_progress("Generando…", 0.4)
     assert tab._voice_progress.isVisibleTo(tab) and tab._voice_progress.value() == 40  # noqa: SLF001
+    assert not tab.command("create_profile").isEnabled()  # ya hay algo en marcha
     tab.set_voice_progress(None)
     assert not tab._voice_progress.isVisibleTo(tab)  # noqa: SLF001
     tab.close()

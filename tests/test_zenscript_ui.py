@@ -80,7 +80,7 @@ def test_zen_script_edit_flow_in_main_window(portable_paths: AppPaths, monkeypat
         assert "medidor de voces" in tab._voice_status.text()  # noqa: SLF001
         zs._use_profile("perfil-inexistente")  # noqa: SLF001
         assert zs.session.voice_profile_id == "perfil-inexistente"
-        assert tab._profile_btn.text() == "Perfil de voz: ninguno"  # noqa: SLF001  (no existe: no se muestra)
+        assert not tab._profile_label.isVisibleTo(tab)  # noqa: SLF001  (no existe: no se muestra)
 
         # Voice Patch: una corrección «regrabada» sustituye a «el» y se integra en el audio.
         import numpy as np

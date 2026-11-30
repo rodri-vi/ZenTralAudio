@@ -179,9 +179,18 @@ silencios y corregir la transcripción sin tocar el audio. Cada unión se constr
 por frase, y se revisa automáticamente (saltos de nivel, clics, cortes dentro de habla continua).
 Modos **Preciso / Natural / Profesional**. Las ediciones se guardan en un proyecto (ver abajo).
 
+Mientras se transcribe, una ventana en el centro enseña el porcentaje y lo que queda, y no se puede tocar nada más
+(solo cancelar). El motor informa cada 30 s de audio; entre medias el porcentaje es una estimación que nunca
+adelanta al siguiente dato real.
+
+La pestaña enseña el texto; las acciones están en el menú **Editar** (y con clic derecho), cada una con su atajo:
+⌫ eliminar, ⇧⌫ recuperar, ⌘X / ⌘V mover un bloque, ⌘D duplicar, ⌘J unir, ⇧⌘D dividir, ⌥⌘1–5 pausas, ⌘T corregir solo
+el texto, ⇧⌘M muletillas, ⇧⌘L silencios, ⌥⌘E opciones. Exportar texto y subtítulos está en **Archivo**; escuchar el
+original, en **Reproducción** (⌥⌘O). La lista completa: **Ayuda > Atajos de teclado** (⌘/).
+
 **Perfil de voz con IA y cambiar lo dicho.**
 
-1. **«Crear perfil de voz»** aprende la voz de la propia grabación, en tu Mac y sin conexión (un par de
+1. **Editar > Perfil de voz > Crear con este audio** (⇧⌘P) aprende la voz de la propia grabación, en tu Mac y sin conexión (un par de
    minutos). Transcribe si hace falta, separa las voces si hablan varias personas, elige los tramos más
    limpios y representativos, prueba varias referencias diciendo frases reales y se queda con la que más se
    parece. El parecido que enseña es **medido**: el 100 % es lo que se parecen entre sí dos frases reales de esa

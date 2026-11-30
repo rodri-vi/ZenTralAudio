@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.zen_script_tab import PAUSE_CHOICES
 from core.paths import APP_NAME, APP_VERSION
 
 if TYPE_CHECKING:
@@ -29,9 +31,7 @@ TAB_TITLES = ("Restauración IA", "Dinámica y EQ", "Ambientes acústicos", "Zen
 # Atajos que no son acciones de menú (los define la propia pestaña), para la ayuda.
 EXTRA_SHORTCUTS: list[tuple[str, str]] = [
     ("Zen Script", "Cambiar lo dicho: doble clic en la palabra o en lo seleccionado (o Intro)"),
-    ("Zen Script", "Eliminar lo seleccionado: Retroceso"),
-    ("Zen Script", "Cortar / pegar bloque: ⌘X / ⌘V"),
-    ("Zen Script", "Deshacer / rehacer: ⌘Z / ⇧⌘Z"),
+    ("Zen Script", "Clic derecho: las acciones sobre lo seleccionado"),
     ("Forma de onda", "Clic: ir a ese punto · arrastrar: seleccionar fragmento"),
 ]
 
@@ -94,6 +94,7 @@ class MainMenus:
                                                 "Ctrl+Shift+S")
         file_menu.addSeparator()
         self.export_action = self._add(file_menu, "Exportar…", ctrl.open_export_dialog, "Ctrl+E")
+        self._add_commands(file_menu, ("export_txt", "export_srt"))
         self.clear_action = self._add(file_menu, "Quitar audio de la sesión", ctrl.clear_audio)
         file_menu.addSeparator()
         self._add(file_menu, "Carpeta mágica…", window._open_magic_folder)  # noqa: SLF001
@@ -103,6 +104,17 @@ class MainMenus:
         settings.setMenuRole(QAction.MenuRole.PreferencesRole)  # macOS: menú de la aplicación
         quit_action = self._add(file_menu, "Salir", window.close, QKeySequence.StandardKey.Quit)
         quit_action.setMenuRole(QAction.MenuRole.QuitRole)
+
+        # --- Editar: los comandos de Zen Script (la pestaña no tiene botones para ellos)
+        self.edit_menu = bar.addMenu("Editar")
+        self._add_commands(self.edit_menu, ("undo", "redo", None, "change", "reuse", "record", "fix", None, "delete",
+                                            "restore", None, "cut", "paste", "duplicate", "split", "join"))
+        self.pause_menu = self.edit_menu.addMenu("Pausa")
+        self._add_commands(self.pause_menu, [f"pause_{value}" for _label, value in PAUSE_CHOICES])
+        self._add_commands(self.edit_menu, ("fillers", "silences", None, "transcribe"))
+        self.profile_menu = self.edit_menu.addMenu("Perfil de voz")
+        self._add_commands(self.profile_menu, ("create_profile", "sample", "profiles"))
+        self._add_commands(self.edit_menu, (None, "snapshot", "settings"))
 
         # --- Reproducción
         play_menu = bar.addMenu("Reproducción")
@@ -115,6 +127,7 @@ class MainMenus:
         self._add(play_menu, "Procesado ON / OFF (comparar con el original)", player.toggle_bypass, "B")
         self._add(play_menu, "Escuchar A / B", player.toggle_ab, "Shift+B")
         self._add(play_menu, "Guardar B → A", player.snapshot_a_requested.emit)
+        self._add_commands(play_menu, ("compare",))
         play_menu.addSeparator()
         self._add(play_menu, "Quitar la selección de fragmento", player.clear_selection_requested.emit, "Escape")
 
@@ -142,6 +155,18 @@ class MainMenus:
         # QAction necesita estar en la ventana para que su atajo funcione con el menú cerrado.
         self.window.addAction(action)
         return action
+
+    def _add_commands(self, menu: QMenu, keys: Iterable[str | None]) -> None:
+        """Comandos de Zen Script en un menú (``None``: separador), con su atajo en toda la ventana."""
+        for key in keys:
+            if key is None:
+                menu.addSeparator()
+                continue
+            action = self.window.zen_script_tab.command(key)
+            menu.addAction(action)
+            self.window.addAction(action)
+            if not action.shortcut().isEmpty():
+                self._shortcut_rows.append((menu.title(), action.text().rstrip("…"), _native(action.shortcut())))
 
     def _fill_recent(self) -> None:
         self.recent_menu.clear()

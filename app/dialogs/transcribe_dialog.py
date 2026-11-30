@@ -1,0 +1,184 @@
+"""Ventana que bloquea la aplicación mientras se transcribe y enseña el porcentaje.
+
+El motor solo informa al terminar cada bloque de 30 s de audio (en un M1, cada medio minuto largo).
+Entre dato y dato el porcentaje avanza según lo que tardó el bloque anterior, sin llegar nunca al
+siguiente dato real: se mueve, pero no promete nada que no haya pasado.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent, QKeyEvent
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.theme import Palette
+
+WINDOW_S = 30.0  # Whisper trabaja en bloques de 30 s
+FIRST_SPEED = 1.1  # segundos de cálculo por segundo de audio, hasta medir el primero
+STAGES = {  # fase: (texto, dónde empieza, dónde acaba); reparto medido en un M1
+    "transcribe": ("Escuchando y escribiendo lo que se dice…", 0.0, 0.88),
+    "align": ("Ajustando dónde empieza y acaba cada palabra…", 0.88, 0.99),
+    "finish": ("Preparando el editor…", 0.99, 1.0),
+}
+
+
+class ProgressEstimate:
+    """Porcentaje continuo a partir de datos reales espaciados. Nunca retrocede."""
+
+    def __init__(self, duration_s: float, now: float) -> None:
+        self._step = min(1.0, WINDOW_S / max(0.1, duration_s))  # parte del audio de cada bloque
+        self._expected = min(WINDOW_S, max(0.1, duration_s)) * FIRST_SPEED
+        self._stage = "transcribe"
+        self._real = 0.0
+        self._since = self._started = now
+        self._shown = 0.0
+        self.measured = False  # ¿ya hay un dato real?
+
+    @property
+    def stage(self) -> str:
+        return self._stage
+
+    def update(self, stage: str, fraction: float, now: float) -> None:
+        fraction = min(1.0, max(0.0, fraction))
+        if stage != self._stage:
+            self._stage, self._real, self._since = stage, 0.0, now
+            self._expected = 8.0
+        if fraction > self._real:
+            elapsed = now - self._since
+            if elapsed > 1.0:  # llegan varios seguidos: solo el primero dice cuánto tardó el bloque
+                self._expected = elapsed
+                self._since = now
+            self._real = fraction
+            self.measured = True
+
+    def value(self, now: float) -> float:
+        _text, start, end = STAGES[self._stage]
+        x = max(0.0, now - self._since) / self._expected
+        eased = x * 0.85 if x < 1.0 else 0.85 + 0.14 * (1.0 - math.exp(1.0 - x))
+        ahead = self._real + min(self._step, 1.0 - self._real) * eased
+        self._shown = max(self._shown, start + (end - start) * min(1.0, ahead))
+        return self._shown
+
+    def remaining(self, now: float) -> float | None:
+        """Segundos que quedan, cuando ya hay algo medido."""
+        p = self.value(now)
+        return (now - self._started) * (1.0 - p) / p if self.measured and p > 0.05 else None
+
+
+def remaining_text(seconds: float | None) -> str:
+    if seconds is None:
+        return ""
+    if seconds < 10:
+        return "Casi está."
+    if seconds < 55:
+        return f"Quedan unos {int(round(seconds / 10.0) * 10)} segundos."
+    minutes = max(1, int(round(seconds / 60.0)))
+    return "Queda alrededor de 1 minuto." if minutes == 1 else f"Quedan unos {minutes} minutos."
+
+
+class TranscribeDialog(QDialog):
+    """Mientras está abierta no se puede tocar nada más; solo cancelar."""
+
+    cancel_requested = Signal()
+
+    def __init__(self, name: str, duration_s: float, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Transcribiendo")
+        # Modal de aplicación (no hoja pegada a la barra de título): sale en el centro y bloquea también los menús.
+        self.setWindowModality(Qt.WindowModality.ApplicationModal)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint | Qt.WindowType.WindowTitleHint)
+        self.setFixedWidth(460)
+        self._estimate = ProgressEstimate(duration_s, time.monotonic())
+        self._finished = False
+        self._cancelling = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 24, 28, 20)
+        layout.setSpacing(12)
+        title = QLabel("Transcribiendo")
+        title.setStyleSheet("font-size: 18px; font-weight: 700;")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        file = QLabel(self.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, 390))
+        file.setObjectName("SecondaryText")
+        file.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.percent = QLabel("0 %")
+        self.percent.setStyleSheet(f"font-size: 44px; font-weight: 800; color: {Palette.ACCENT_PRIMARY};")
+        self.percent.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.stage = QLabel(STAGES["transcribe"][0])
+        self.stage.setWordWrap(True)
+        self.stage.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.left = QLabel(" ")
+        self.left.setObjectName("SecondaryText")
+        self.left.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cancel_btn = QPushButton("Cancelar")
+        self.cancel_btn.setAutoDefault(False)  # Intro o espacio sin querer no cancelan
+        self.cancel_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.cancel_btn.clicked.connect(self._cancel)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.cancel_btn)
+        row.addStretch(1)
+        for w in (title, file, self.percent, self.bar, self.stage, self.left):
+            layout.addWidget(w)
+        layout.addLayout(row)
+
+        self._timer = QTimer(self)
+        self._timer.setInterval(200)
+        self._timer.timeout.connect(self._refresh)
+        self._timer.start()
+
+    def set_progress(self, stage: str, fraction: float) -> None:
+        self._estimate.update(stage, fraction, time.monotonic())
+        self._refresh()
+
+    def _refresh(self) -> None:
+        now = time.monotonic()
+        value = self._estimate.value(now)
+        self.bar.setValue(int(value * 1000))
+        self.percent.setText(f"{int(value * 100)} %")
+        if not self._cancelling:
+            self.stage.setText(STAGES[self._estimate.stage][0])
+            self.left.setText(remaining_text(self._estimate.remaining(now)) or " ")
+
+    def _cancel(self) -> None:
+        if self._cancelling:
+            return
+        self._cancelling = True
+        self.cancel_btn.setEnabled(False)
+        self.stage.setText("Cancelando…")
+        self.left.setText(" ")
+        self.cancel_requested.emit()
+
+    def finish(self) -> None:
+        """La transcripción ha terminado (o se ha cancelado): se devuelve el control."""
+        self._finished = True
+        self._timer.stop()
+        self.close()
+        self.deleteLater()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        event.accept()  # ni Escape ni Intro hacen nada: solo el botón
+
+    def reject(self) -> None:
+        if self._finished:
+            super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self._finished:
+            event.accept()
+        else:
+            event.ignore()
