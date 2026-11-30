@@ -57,6 +57,8 @@ ENHANCE_PRESET_ID = "podcast_enhance"
 PROGRESSIVE_MIN_SECONDS = 60
 PROGRESSIVE_WINDOW_SECONDS = 20
 MAX_MONITOR_VOLUME = 1.25
+LIVE_MAX_BYTES = 700_000_000  # por encima (horas de audio) no se guarda la versión sin tira de canal
+STRIP_BAKE_MS = 700  # tras dejar de mover un mando de dinámica o EQ se calcula la versión definitiva
 _FADE_CACHE: dict[int, np.ndarray] = {}
 
 
@@ -129,6 +131,13 @@ class _PlaybackState:
     swap_tag: str = ""
     output_latency_s: float = 0.0
     underflows: int = 0
+    # Dinámica y EQ en tiempo real: el sonido sin la tira de canal y el procesador que se la aplica.
+    live_base: np.ndarray | None = None
+    live: Any = None
+    live_on: bool = False
+    was_live: bool = False
+    live_fade_base: np.ndarray | None = None  # base anterior, para fundir al cambiarla sonando
+    live_levels: tuple[list[float], list[float]] | None = None
 
 
 class AppController(QObject):
@@ -205,6 +214,9 @@ class AppController(QObject):
         self._preview_held = False  # la voz con IA está trabajando
         self._preview_waiting = False
         self._applied_full_generation = -1
+        self._strip: dict[str, Any] = {}
+        self._base_key: str | None = None  # a qué ajustes (sin la tira) corresponde ``live_base``
+        self._strip_baked = True  # ¿``samples_processed`` ya lleva los valores actuales de la tira?
 
         self._ui_timer = QTimer(self)
         self._ui_timer.setInterval(33)
@@ -224,11 +236,6 @@ class AppController(QObject):
         self._preview_render_timer.setSingleShot(True)
         self._preview_render_timer.setInterval(300)
         self._preview_render_timer.timeout.connect(self._schedule_preview_render)
-
-        self._settings_save_timer = QTimer(self)
-        self._settings_save_timer.setSingleShot(True)
-        self._settings_save_timer.setInterval(600)
-        self._settings_save_timer.timeout.connect(self.config_manager.save)
 
         self._connect_signals()
         self._initialize_ui_data()
@@ -432,6 +439,7 @@ class AppController(QObject):
         with self._pb_lock:
             self._playback.playing = False
             self._playback.swap_from = None
+            self._drop_live()
             self._playback.samples_original = samples
             self._playback.samples_processed = None
             self._playback.samples_a = None
@@ -486,6 +494,7 @@ class AppController(QObject):
         get_shared_pipeline().clear_cache()
 
         with self._pb_lock:
+            self._drop_live()
             self._playback.samples_original = None
             self._playback.samples_processed = None
             self._playback.samples_a = None
@@ -537,27 +546,105 @@ class AppController(QObject):
         # de la más reciente, aunque un render antiguo termine después.
         self._render_generation += 1
         generation = self._render_generation
-        self._sig_job_progress.emit(True, "Renderizando previsualización...", 0.05)
-        self._submit_preview_window(original, sr, state_snapshot, generation)
+        base_key = self._key_without_strip(state_snapshot)
+        with self._pb_lock:
+            known = self._playback.live_base if self._base_key == base_key else None
+        quiet = known is not None  # solo ha cambiado la tira: ya se está oyendo, no hay nada que esperar
+        if not quiet:
+            self._sig_job_progress.emit(True, "Renderizando previsualización...", 0.05)
+            self._submit_preview_window(original, sr, state_snapshot, generation)
         if self._preview_held and original.shape[1] >= PROGRESSIVE_MIN_SECONDS * sr:
             self._preview_waiting = True  # el completo, cuando termine la voz
             self._sig_job_progress.emit(False, "Previsualización completa en espera de la voz con IA", 1.0)
             return
         self.job_manager.submit(
             "preview_render",
-            lambda ctx: (
-                generation,
-                render_preview_from_state(original, sr, state_snapshot, self.paths, ctx),
-            ),
+            lambda ctx: self._render_with_base(original, sr, state_snapshot, generation, base_key, known, ctx),
             group_key="preview_render",
             resource_key="pipeline_compute",
-            on_progress=lambda p, msg: self._sig_job_progress.emit(True, msg, p),
+            on_progress=None if quiet else lambda p, msg: self._sig_job_progress.emit(True, msg, p),
             on_completed=lambda out: self._sig_render_ready.emit(out),
             on_failed=lambda exc: self._sig_job_error.emit(
                 exc.format_for_user() if isinstance(exc, ZenTralAudioError) else str(exc)
             ),
             on_cancelled=lambda: self._sig_job_progress.emit(False, "Procesamiento cancelado", 0.0),
         )
+
+    # ------------------------------------------------------------------ dinámica y EQ en tiempo real
+
+    def _drop_live(self) -> None:
+        """Olvida lo necesario para el tiempo real (con ``_pb_lock`` tomado)."""
+        pb = self._playback
+        pb.live_base = pb.live = pb.live_fade_base = pb.live_levels = None
+        pb.live_on = pb.was_live = False
+        self._base_key = None
+
+    @staticmethod
+    def _key_without_strip(state: dict[str, Any]) -> str:
+        import hashlib
+        import json
+
+        rest = {k: v for k, v in state.items() if k not in ("strip", "output_safety")}
+        return hashlib.sha1(json.dumps(rest, sort_keys=True, default=repr).encode()).hexdigest()  # noqa: S324
+
+    def _render_with_base(self, original: np.ndarray, sr: int, state: dict[str, Any], generation: int, base_key: str,
+                          known: np.ndarray | None, ctx: JobContext) -> dict[str, Any]:
+        """Versión definitiva y, para el tiempo real, la misma sin la tira de canal."""
+        strip = dict(state.get("strip") or {})
+        base = known
+        if not strip.get("enabled"):
+            rendered = known if known is not None else render_preview_from_state(original, sr, state, self.paths, ctx)
+            base = rendered
+        else:
+            if base is None and original.nbytes <= LIVE_MAX_BYTES:
+                off = dict(state, strip=dict(strip, enabled=False))
+                base = render_preview_from_state(original, sr, off, self.paths, ctx)
+            rendered = render_preview_from_state(original, sr, state, self.paths, ctx)
+        return {"generation": generation, "rendered": rendered, "base": base, "base_key": base_key, "strip": strip,
+                "original": original}
+
+    def _live_exact(self) -> bool:
+        """¿Lo que suena en tiempo real es igual que la versión definitiva?
+
+        Con ambiente la tira va antes de la sala, y con sonoridad de entrega el volumen se decide
+        después: mientras se mueve un mando se oye una aproximación y luego la versión definitiva.
+        """
+        return not self._env_enabled and not self._advanced_values.get("loudnorm_enabled")
+
+    def _prepare_live(self, base: np.ndarray, sr: int) -> bool:
+        from engine.dsp import realtime_strip
+
+        if not realtime_strip.ready():
+            return False
+        with self._pb_lock:
+            pb = self._playback
+            if pb.live is None or pb.live.sr != sr or pb.live.channels != min(2, base.shape[0]):
+                pb.live = realtime_strip.RealtimeStrip(sr, min(2, base.shape[0]), self._strip)
+        return True
+
+    def _on_strip_changed(self, values: dict[str, Any]) -> None:
+        self._strip = dict(values)
+        self.config_manager.settings.channel_strip = dict(values)
+        self._strip_baked = False
+        with self._pb_lock:
+            base, sr = self._playback.live_base, self._playback.sample_rate
+        if base is None or not self._prepare_live(base, sr):
+            self._request_debounced_preview_render()  # sin tiempo real: se recalcula como antes
+            return
+        with self._pb_lock:
+            pb = self._playback
+            if pb.live_on:
+                pb.live.set_params(self._strip)
+            else:  # empieza con lo que estaba sonando y desde ahí avanza hacia lo nuevo
+                pb.live.set_params(self._baked_strip)
+                pb.live.restart()
+                pb.live_on = True
+                pb.live.set_params(self._strip, keep_start=True)
+        self._strip_bake_timer.start()
+
+    @property
+    def _baked_strip(self) -> dict[str, Any]:
+        return getattr(self, "_last_baked_strip", None) or {"enabled": False}
 
     # ------------------------------------------------------------------ diagnóstico
 
@@ -723,26 +810,19 @@ class AppController(QObject):
     # ------------------------------------------------------------------ edición por texto
 
     def attach_dynamics(self, tab: Any) -> None:
-        """Pestaña DINÁMICA Y EQ: recupera los últimos ajustes y re-renderiza al cambiarlos."""
+        """Pestaña DINÁMICA Y EQ: cada cambio se oye al momento (ver ``realtime_strip``)."""
         from engine.dsp.channel_strip import normalized
+        from engine.dsp.realtime_strip import warm_up
 
         self.dynamics_tab = tab
         self._strip = normalized(self.config_manager.settings.channel_strip)
         tab.set_values(self._strip)
-        self._strip_save_timer = QTimer(self)
-        self._strip_save_timer.setSingleShot(True)
-        self._strip_save_timer.setInterval(800)
-        self._strip_save_timer.timeout.connect(self._save_strip)
+        self._strip_bake_timer = QTimer(self)
+        self._strip_bake_timer.setSingleShot(True)
+        self._strip_bake_timer.setInterval(STRIP_BAKE_MS)
+        self._strip_bake_timer.timeout.connect(self._schedule_preview_render)
         tab.strip_changed.connect(self._on_strip_changed)
-
-    def _on_strip_changed(self, values: dict[str, Any]) -> None:
-        self._strip = dict(values)
-        self._strip_save_timer.start()
-        self._request_debounced_preview_render()
-
-    def _save_strip(self) -> None:
-        self.config_manager.settings.channel_strip = dict(self._strip)
-        self.config_manager.save()
+        warm_up()
 
     def attach_zen_script(self, tab: Any) -> None:
         from app.zen_script_controller import ZenScriptController
@@ -798,11 +878,17 @@ class AppController(QObject):
             on_failed=lambda exc: logger.debug("Previsualización rápida no disponible: %s", exc),
         )
 
-    def _apply_rendered_audio(
-        self, result: tuple[int, np.ndarray] | tuple[int, np.ndarray, str] | np.ndarray
-    ) -> None:
+    def _apply_rendered_audio(self, result: Any) -> None:
         is_window = False
-        if isinstance(result, tuple):
+        base: np.ndarray | None = None
+        strip: dict[str, Any] = {}
+        if isinstance(result, dict):  # render completo
+            generation, rendered, base, strip = (result[k] for k in ("generation", "rendered", "base", "strip"))
+            if generation != self._render_generation:
+                logger.debug("Descartado render obsoleto (generación %s)", generation)
+                return
+            self._applied_full_generation = generation
+        elif isinstance(result, tuple):
             generation, rendered = result[0], result[1]
             is_window = len(result) > 2 and result[2] == "window"
             if generation != self._render_generation:
@@ -819,26 +905,48 @@ class AppController(QObject):
             original = self._playback.samples_original
             selection = self._playback.selection_frames
             loudness_match = self._playback.loudness_match
-        if original is None:
+            sr = self._playback.sample_rate
+        if original is None or (isinstance(result, dict) and result["original"] is not original):
             return
 
         # Medir la compensación una vez al terminar el render, nunca en el callback
-        # de tiempo real que alimenta a sounddevice.
+        # de tiempo real que alimenta a sounddevice. Se mide sin la tira de canal: lo que se
+        # sube o baja con la ganancia, el compresor o el EQ tiene que oírse.
         gain_comp = (
-            calculate_loudness_compensation(original, rendered, selection)
+            calculate_loudness_compensation(original, base if base is not None else rendered, selection)
             if loudness_match
             else 1.0
         )
+        strip_on = bool(strip.get("enabled"))
+        live_wanted = base is not None and (strip_on or self._strip.get("enabled")) and self._prepare_live(base, sr)
         with self._pb_lock:
-            if self._playback.samples_original is not original:
+            pb = self._playback
+            if pb.samples_original is not original:
                 return
-            previous = self._playback.samples_processed
-            if self._playback.playing and previous is not None and previous is not rendered:
-                self._playback.swap_from = previous
-                self._playback.swap_gain = self._playback.gain_comp_processed
-                self._playback.swap_tag = "B"
-            self._playback.samples_processed = rendered
-            self._playback.gain_comp_processed = gain_comp
+            previous = pb.samples_processed
+            was_live_on = pb.live_on
+            if pb.playing and previous is not None and previous is not rendered:
+                pb.swap_from = previous
+                pb.swap_gain = pb.gain_comp_processed
+                pb.swap_tag = "B"
+            pb.samples_processed = rendered
+            pb.gain_comp_processed = gain_comp
+            if is_window:
+                pb.live_on = False  # otro ajuste ha cambiado: la base anterior ya no vale
+            elif isinstance(result, dict):
+                if base is not pb.live_base:
+                    pb.live_fade_base = pb.live_base if was_live_on and pb.playing else None
+                    pb.live_base = base
+                self._base_key = result["base_key"] if base is not None else None
+                self._last_baked_strip = strip
+                # ¿Se ha movido la tira mientras se calculaba? Entonces manda lo que se está oyendo.
+                self._strip_baked = strip == self._strip
+                pb.live_on = live_wanted and (not self._strip_baked or (strip_on and self._live_exact()))
+                if pb.live_on and not was_live_on:
+                    pb.live.set_params(self._strip)
+                    pb.live.restart()
+        if not self._strip_baked and isinstance(result, dict):
+            self._strip_bake_timer.start()
         if is_window:
             self.preview_player.set_processing_state(
                 True, "Previsualización rápida aplicada; completando el resto...", 0.5
@@ -1129,11 +1237,12 @@ class AppController(QObject):
         np.multiply(src[right, pos : pos + count], gain, out=out[offset : offset + count, 1])
 
     def _audio_callback(self, outdata: np.ndarray, frames: int, _time_info: Any, status: Any) -> None:
-        """Callback de tiempo real: solo copia muestras ya renderizadas.
+        """Callback de tiempo real: copia muestras ya renderizadas.
 
-        No se calculan aquí medidores, sonoridad ni procesado: todo eso ocurre
-        en el hilo de la interfaz o en los workers. Así el callback dura unos
-        microsegundos y apenas compite por el GIL.
+        No se calculan aquí sonoridad ni procesado: todo eso ocurre en el hilo de la
+        interfaz o en los workers. La excepción es la tira de dinámica y EQ, que se
+        aplica aquí para oír cada mando mientras se mueve: un núcleo compilado que
+        suelta el GIL y tarda ~0,1 ms por bloque (de 23 ms).
         """
         pb = self._playback
         with self._pb_lock:
@@ -1145,16 +1254,36 @@ class AppController(QObject):
                 return
 
             source, tag, gain_comp = self._select_playback_buffer()
+            live = pb.live if tag == "B" and pb.live_on and pb.live_base is not None else None
             fade_src: np.ndarray | None = None
             fade_gain = 1.0
+            fade_base: np.ndarray | None = None  # si lo anterior sonaba en tiempo real, su base
+            if pb.was_live and pb.live is not None:
+                if live is None:
+                    fade_base = pb.live_base
+                elif pb.live_fade_base is not None:
+                    fade_base = pb.live_fade_base
+            live_started = live is not None and not pb.was_live
+            pb.live_fade_base = None
+            pb.was_live = live is not None
             if pb.pending_crossfade and tag != pb.last_source_tag:
                 fade_src, fade_gain = self._buffer_for_tag(pb.last_source_tag)
             elif pb.swap_from is not None and pb.swap_tag == tag:
                 fade_src, fade_gain = pb.swap_from, pb.swap_gain
+            elif live_started and tag == pb.last_source_tag:
+                fade_src, fade_gain = pb.samples_processed, pb.gain_comp_processed
+            if live is not None and not live_started and fade_base is None:
+                fade_src = None  # sigue sonando lo mismo en tiempo real: no hay nada que fundir
+            if fade_base is not None:
+                cf = min(frames, CROSSFADE_FRAMES)
+                fade_src, fade_gain = pb.live.render(fade_base, pb.position_frames, cf).copy(), pb.gain_comp_processed
+                pb.live.restart()
             pb.pending_crossfade = False
             pb.swap_from = None
             pb.last_source_tag = tag
 
+            if live is not None:
+                source = pb.live_base
             total_frames = source.shape[1]
             start_bound, end_bound = pb.selection_frames or (0, total_frames)
             end_bound = min(end_bound, total_frames)
@@ -1172,9 +1301,13 @@ class AppController(QObject):
                         pos = start_bound
                         break
                 avail = min(frames - written, end_bound - pos)
-                self._write_block(outdata, source, pos, avail, written, gain)
+                if live is not None:
+                    self._write_block(outdata, live.render(source, pos, avail), 0, avail, written, gain)
+                else:
+                    self._write_block(outdata, source, pos, avail, written, gain)
                 if fade_src is not None and written == 0:
-                    cf = min(avail, CROSSFADE_FRAMES, max(0, fade_src.shape[1] - pos))
+                    at = 0 if fade_base is not None else pos  # lo de tiempo real ya viene recortado
+                    cf = min(avail, CROSSFADE_FRAMES, max(0, fade_src.shape[1] - at))
                     if cf >= 16:
                         fade_in = _FADE_CACHE.get(cf)
                         if fade_in is None:
@@ -1184,7 +1317,7 @@ class AppController(QObject):
                         prev_gain = float(fade_gain) * float(vol)
                         for ch, src_ch in ((0, 0), (1, right)):
                             seg = outdata[:cf, ch]
-                            previous = fade_src[src_ch, pos : pos + cf] * prev_gain
+                            previous = fade_src[src_ch, at : at + cf] * prev_gain
                             seg *= fade_in
                             seg += previous * (1.0 - fade_in)
                 pos += avail
@@ -1194,6 +1327,9 @@ class AppController(QObject):
                 outdata[written:].fill(0.0)
             np.clip(outdata, -0.999, 0.999, out=outdata)
             pb.position_frames = pos
+            if live is not None:
+                peak, power = np.abs(outdata).max(axis=0), np.mean(np.square(outdata), axis=0)
+                pb.live_levels = ([float(power[0]) ** 0.5, float(power[1]) ** 0.5], [float(peak[0]), float(peak[1])])
 
     def _current_levels(self) -> tuple[list[float], list[float]]:
         """Medidores RMS/pico calculados en el hilo de la UI, no en el callback."""
@@ -1201,6 +1337,8 @@ class AppController(QObject):
             pb = self._playback
             if not pb.playing or pb.samples_original is None:
                 return [0.0, 0.0], [0.0, 0.0]
+            if pb.was_live and pb.live_levels is not None:
+                return pb.live_levels
             source, _tag, gain_comp = self._select_playback_buffer()
             pos = pb.position_frames
             gain = float(gain_comp) * float(pb.monitor_volume)
@@ -1232,9 +1370,20 @@ class AppController(QObject):
         self.restoration_tab.waveform.set_position(pos_s)
         self.restoration_tab.spectrogram.set_position(pos_s)
         self.preview_player.level_meter.set_levels(rms, peaks)
+        self._show_reduction(playing)
         if not playing:
             self._ui_timer.stop()
             self.preview_player.level_meter.reset()
+
+    def _show_reduction(self, playing: bool) -> None:
+        tab = getattr(self, "dynamics_tab", None)
+        if tab is None:
+            return
+        with self._pb_lock:
+            live = self._playback.live if playing and self._playback.was_live else None
+            values = live.meters.copy() if live is not None else None
+        tab.set_reduction(None if values is None else
+                          (values[0], values[1], values[2], 20.0 * float(np.log10(max(values[3], 1e-6)))))
 
     def _play_original_shortcut(self) -> None:
         self._on_bypass_toggled(False)
@@ -1340,6 +1489,7 @@ class AppController(QObject):
         with self._pb_lock:
             original = self._playback.samples_original
             processed = self._playback.samples_processed
+            base = self._playback.live_base
             snapshot_a = self._playback.samples_a
             selection = self._playback.selection_frames
             loudness_match = self._playback.loudness_match
@@ -1349,7 +1499,7 @@ class AppController(QObject):
             gain_a = 1.0
         else:
             gain_processed = (
-                calculate_loudness_compensation(original, processed, selection)
+                calculate_loudness_compensation(original, base if base is not None else processed, selection)
                 if processed is not None
                 else 1.0
             )
@@ -1411,7 +1561,13 @@ class AppController(QObject):
 
     def _snapshot_current_to_a(self) -> None:
         with self._pb_lock:
-            if self._playback.samples_processed is not None:
+            if self._playback.live_on and self._playback.live_base is not None and not self._strip_baked:
+                from engine.dsp.channel_strip import apply_channel_strip
+                from engine.dsp.safety_limiter import apply_safety_limiter
+
+                buf = AudioBuffer(samples=self._playback.live_base, sample_rate=self._playback.sample_rate)
+                self._playback.samples_a = apply_safety_limiter(apply_channel_strip(buf, self._strip)).samples.copy()
+            elif self._playback.samples_processed is not None:
                 self._playback.samples_a = self._playback.samples_processed.copy()
             elif self._playback.samples_original is not None:
                 self._playback.samples_a = self._playback.samples_original.copy()
@@ -1425,8 +1581,6 @@ class AppController(QObject):
         with self._pb_lock:
             self._playback.loudness_match = bool(checked)
         self._refresh_loudness_compensation()
-        self.config_manager.settings.loudness_match_preview = bool(checked)
-        self.config_manager.save()
 
     def _on_monitor_volume_changed(self, volume: float) -> None:
         # El control llega a 125 %: el callback recorta a ±0,999 como red de seguridad.
@@ -1434,8 +1588,6 @@ class AppController(QObject):
         with self._pb_lock:
             self._playback.monitor_volume = safe_volume
         self.config_manager.settings.preview_monitor_volume = safe_volume
-        # Guardar al soltar el control, no en cada paso del arrastre.
-        self._settings_save_timer.start()
 
     def _on_env_enabled_toggled(self, checked: bool) -> None:
         self._env_enabled = bool(checked)
@@ -1739,9 +1891,8 @@ class AppController(QObject):
         if self.zen_script is not None:
             self.zen_script.shutdown()
         self._preview_render_timer.stop()
-        if self._settings_save_timer.isActive():
-            self._settings_save_timer.stop()
-            self.config_manager.save()
+        if hasattr(self, "_strip_bake_timer"):
+            self._strip_bake_timer.stop()
         self.stop()
         self.job_manager.cancel_all()
         self.model_registry.unload_all()

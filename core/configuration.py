@@ -16,6 +16,8 @@ logger = logging.getLogger("zentralaudio.config")
 
 CONFIG_SCHEMA_VERSION = 1
 CONFIG_FILENAME = "settings.json"
+# Ajustes del sonido: valen mientras el programa está abierto. Cada arranque empieza con los de serie.
+SESSION_FIELDS = ("last_selected_model", "preview_monitor_volume", "channel_strip")
 VALID_COMPUTE_DEVICES = ("auto", "cpu", "cuda")
 
 
@@ -44,7 +46,7 @@ class AppSettings:
     magic_format: str = "wav"
     # Tema de la interfaz: "dark" (negro y dorado, predeterminado) o "light" (gris claro).
     ui_theme: str = "dark"
-    # Pestaña DINÁMICA Y EQ: últimos ajustes de la tira de canal de la voz.
+    # Pestaña DINÁMICA Y EQ: ajustes de la sesión (no se guardan, ver SESSION_FIELDS).
     channel_strip: dict[str, Any] = field(default_factory=dict)
     # Perfil de voz: quién confirmó la última autorización (para no volver a escribirlo).
     voice_confirmed_by: str = ""
@@ -121,7 +123,8 @@ class ConfigManager:
         self._settings.validate()
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
-        payload = json.dumps(asdict(self._settings), indent=2, ensure_ascii=False)
+        data = {k: v for k, v in asdict(self._settings).items() if k not in SESSION_FIELDS}
+        payload = json.dumps(data, indent=2, ensure_ascii=False)
         tmp_path = self.config_path.with_suffix(".json.tmp")
         try:
             tmp_path.write_text(payload, encoding="utf-8")
@@ -147,5 +150,5 @@ class ConfigManager:
         defaults = asdict(AppSettings())
         merged: dict[str, Any] = {}
         for key, default_val in defaults.items():
-            merged[key] = data.get(key, default_val)
+            merged[key] = default_val if key in SESSION_FIELDS else data.get(key, default_val)
         return AppSettings(**merged)

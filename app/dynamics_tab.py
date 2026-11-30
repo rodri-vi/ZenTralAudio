@@ -155,6 +155,13 @@ class PowerSection(QFrame):
         label = QLabel(title)
         label.setStyleSheet(f"color: {color}; font-size: 13px; font-weight: 800; letter-spacing: 1px;")
         head.addWidget(label, stretch=1, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.reduction = QLabel("")
+        self.reduction.setFixedWidth(52)
+        self.reduction.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.reduction.setStyleSheet(f"color: {color}; font-size: 11px; font-weight: 600;")
+        self.reduction.setToolTip("Reducción de ganancia en este momento.")
+        self.reduction.hide()
+        head.addWidget(self.reduction)
         lay.addLayout(head)
         self.grid = QGridLayout()
         self.grid.setHorizontalSpacing(2)
@@ -365,6 +372,7 @@ class DynamicsTab(QWidget):
             if switch:
                 box.toggled.connect(lambda on, k=switch: self._set(k, on))
                 self._sections[switch] = box
+                box.reduction.show()
             per_row = 3 if len(params) > 4 else 2 if len(params) > 1 else 1
             for i, prm in enumerate(params):
                 diameter = 64 if title == "OUTPUT" else 48
@@ -373,7 +381,8 @@ class DynamicsTab(QWidget):
         root.addLayout(dyn)
 
         self.note = QLabel("Cadena: EQ → Gate → Expander → Compressor → Limiter → Output. "
-                           "Se aplica a la voz (después de la restauración y antes del ambiente) al escuchar y al exportar.")
+                           "Se aplica a la voz (después de la restauración y antes del ambiente) al escuchar y al exportar. "
+                           "Los cambios se oyen al momento, mientras mueves cada mando.")
         self.note.setWordWrap(True)
         self.note.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 12px;")
         root.addWidget(self.note)
@@ -416,6 +425,14 @@ class DynamicsTab(QWidget):
         self.curve.set_params(self._values, self._values["eq_enabled"] and self._values["enabled"])
         if emit:
             self.strip_changed.emit(self.values())
+
+    def set_reduction(self, values: tuple[float, float, float, float] | None) -> None:
+        """Cuánto está bajando cada proceso ahora mismo (dB: puerta, expansor, compresor y limitador)."""
+        for k, key in enumerate(("gate_enabled", "exp_enabled", "comp_enabled", "lim_enabled")):
+            label = self._sections[key].reduction
+            db = values[k] if values is not None and self._values[key] and self._values["enabled"] else 0.0
+            text = "0 dB" if db > -0.1 else f"{db:.1f} dB".replace("-", "−").replace(".", ",")
+            label.setText(text if values is not None else "")
 
     def _set(self, key: str, value: Any) -> None:
         self._values[key] = value
