@@ -112,9 +112,51 @@ def run_environment_report(paths: AppPaths) -> int:
     except Exception as exc:
         failures.append(f"funciones de análisis: {exc}")
 
+    try:
+        import numpy as np
+
+        from engine.voice import creator, speaker, watermark
+        from models import voice_ai
+
+        encoder = speaker.get_encoder(paths)
+        noise = np.random.default_rng(0).standard_normal((1, 32000)).astype(np.float32) * 0.05
+        blocks = []
+        if encoder is not None:
+            blocks = [creator.Block(float(i), i + 3.0, embedding=encoder.embed(noise * (1 + i), 16000)) for i in range(3)]
+        report["voice_ai"] = {
+            "engine": voice_ai.installed(paths)[1],
+            "speaker_model": encoder is not None,
+            "voices_grouped": len(creator._group(blocks)) if blocks else None,  # noqa: SLF001
+            "watermark": watermark.available(paths),
+        }
+    except Exception as exc:
+        failures.append(f"voz con IA: {exc}")
+
     report["failures"] = failures
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 1 if failures else 0
+
+
+def run_voice_selftest(paths: AppPaths) -> int:
+    """Genera una frase con la voz con IA y comprueba lo que se oye (sin perfil de nadie)."""
+    import time
+
+    from engine.voice.patcher import char_error
+    from models import voice_ai
+
+    ok, detail = voice_ai.installed(paths)
+    if not ok:
+        print(json.dumps({"ok": False, "detail": detail}, ensure_ascii=False))
+        return 1
+    text = "Hola, esto es una prueba de la voz con inteligencia artificial."
+    started = time.monotonic()
+    takes = voice_ai.generate(paths, [voice_ai.SpeechJob(text, (1,), check_words=tuple(text.split()), max_seconds=9.0)])
+    error = char_error(text, takes[0].heard)
+    passed = error < 0.1
+    print(json.dumps({"ok": passed, "heard": takes[0].heard, "letter_error": round(error, 3),
+                      "audio_s": round(takes[0].seconds, 2), "elapsed_s": round(time.monotonic() - started, 1)},
+                     ensure_ascii=False))
+    return 0 if passed else 1
 
 
 def _warm_up_dsp_kernels_in_background() -> None:
@@ -199,6 +241,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="AUDIO",
         help="Abre la interfaz, reproduce AUDIO y mide los callbacks de audio en tiempo real.",
     )
+    parser.add_argument(
+        "--voice-selftest",
+        action="store_true",
+        help="Genera una frase con la voz con IA, comprueba lo que se oye y termina.",
+    )
     parser.add_argument("--selftest-seconds", type=float, default=15.0)
     parser.add_argument(
         "--selftest-volume",
@@ -216,6 +263,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.check_environment:
             return run_environment_report(runtime_paths)
+        if args.voice_selftest:
+            return run_voice_selftest(runtime_paths)
         if args.check_offline:
             from models.base_adapter import ModelStatus
             from models.isolated_runners.subprocess_runner import find_bundled_worker
