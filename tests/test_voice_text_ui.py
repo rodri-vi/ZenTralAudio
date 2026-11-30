@@ -338,6 +338,23 @@ def test_editing_a_generated_fragment_again_uses_the_original_words(voice) -> No
 
 
 @pytest.mark.unit
+def test_undo_of_a_change_survives_later_edits(voice) -> None:  # noqa: ANN001
+    from app.voice_controller import ChangeResult, VoiceRequest
+    from engine.zenscript.model import JoinSetting, PauseMode
+    from engine.zenscript.operations import delete, replace
+
+    s = voice.session
+    keep = JoinSetting(PauseMode.KEEP)
+    wid = s.add_patch(np.zeros((1, 24000), np.float32) + 0.01, "plan", kind="generated", synthetic=True,
+                      details={"replaces": [9]})
+    s.apply("cambio", replace(s.state, 9, 10, wid, keep, keep))
+    voice.last = ChangeResult(VoiceRequest("plan", (9,), (9,), 8), wid, None, [], 0, s.state)
+    s.apply("otra cosa", delete(s.state, 0, 2))
+    voice._undo()  # noqa: SLF001
+    assert s.state.order == [2, 3, 4, 5, 6, 7, 8, 9]  # vuelve «proyecto.», y lo borrado después sigue borrado
+
+
+@pytest.mark.unit
 def test_insertion_goes_after_its_neighbour(voice) -> None:  # noqa: ANN001
     voice.request_change(8, 10, "el gran proyecto.")
     request = voice.started[0]

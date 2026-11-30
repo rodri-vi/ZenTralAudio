@@ -795,8 +795,12 @@ class VoiceController(QObject):
         self._show_result()
 
     def _undo(self) -> None:
+        """Deshace este cambio aunque después se hayan hecho otros."""
+        r, s = self.last, self.session
         self.tab.result_bar.hide()
-        self.zen.undo()
+        if r is not None and s is not None and r.patch_id in s.state.order:
+            at = s.state.order.index(r.patch_id)
+            self.restore(at, at + 1)
 
     # ------------------------------------------------------------------ volver a lo que se dijo
 
