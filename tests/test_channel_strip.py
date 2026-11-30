@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 
 from engine.audio_types import AudioBuffer
-from engine.dsp.channel_strip import DEFAULTS, apply_channel_strip, eq_response, preset_params
+from engine.dsp.channel_strip import (
+    DEFAULTS,
+    apply_channel_strip,
+    eq_response,
+    is_active,
+    preset_params,
+)
 
 SR = 48000
 
@@ -29,7 +35,34 @@ def _strip(**over) -> dict:  # noqa: ANN003
 @pytest.mark.unit
 def test_bypass_returns_the_signal_untouched() -> None:
     buf = AudioBuffer(samples=_sine(440, 0.5), sample_rate=SR)
-    assert apply_channel_strip(buf, dict(DEFAULTS)) is buf  # enabled=False por defecto
+    assert apply_channel_strip(buf, dict(preset_params("Radio"), enabled=False)) is buf
+
+
+@pytest.mark.unit
+def test_factory_strip_is_on_but_does_not_touch_the_sound() -> None:
+    """Activa de serie, y aun así un archivo recién abierto suena tal cual."""
+    assert DEFAULTS["enabled"] is True and not is_active(DEFAULTS) and not is_active({})
+    buf = AudioBuffer(samples=_sine(440, 0.99), sample_rate=SR)
+    assert apply_channel_strip(buf, dict(DEFAULTS)) is buf
+    assert apply_channel_strip(buf, preset_params("Neutro")) is buf
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("move", [
+    {"hp_freq": 80.0}, {"lp_freq": 12000.0}, {"low_gain": 0.5}, {"mid1_gain": -0.5}, {"mid2_gain": 0.5},
+    {"high_gain": -0.5}, {"gate_enabled": True}, {"exp_enabled": True}, {"comp_threshold": -20.0},
+    {"comp_knee": 18.0}, {"comp_makeup": 1.0}, {"lim_drive": 1.0}, {"lim_ceiling": -3.0}, {"output_gain": -1.0},
+])
+def test_any_move_from_factory_is_heard(move: dict) -> None:
+    from engine.dsp.realtime_strip import parameter_vector
+
+    p = dict(DEFAULTS, **move)
+    assert is_active(p) and not is_active(dict(p, enabled=False))
+    buf = AudioBuffer(samples=_sine(440, 0.9) + _sine(60, 0.05) + _sine(14000, 0.04), sample_rate=SR)
+    if not {"gate_enabled", "exp_enabled"} & set(move):  # con señal fuerte, puerta y expansor no actúan
+        assert not np.allclose(apply_channel_strip(buf, p).samples, buf.samples, atol=1e-5)
+    if not {"hp_freq", "lp_freq", "low_gain", "mid1_gain", "mid2_gain", "high_gain"} & set(move):
+        assert not np.array_equal(parameter_vector(p, SR, 64), parameter_vector(DEFAULTS, SR, 64))
 
 
 @pytest.mark.unit
@@ -98,7 +131,7 @@ def test_pipeline_applies_strip_and_bypass_matches_previous_output() -> None:
                   "environment": {"enabled": False}}
     pipe = ProcessingPipeline()
     plain = pipe.render(x, PipelineConfig.from_controller_state(base_state))
-    off = pipe.render(x, PipelineConfig.from_controller_state(dict(base_state, strip=dict(DEFAULTS))))
+    off = pipe.render(x, PipelineConfig.from_controller_state(dict(base_state, strip=dict(preset_params("Radio"), enabled=False))))
     np.testing.assert_allclose(off.samples, plain.samples)
     strip = dict(DEFAULTS, enabled=True, comp_enabled=True, comp_threshold=-30.0, comp_ratio=6.0,
                  comp_knee=0.0, lim_enabled=False)
@@ -121,7 +154,10 @@ def test_tab_knobs_emit_values_and_presets(monkeypatch: pytest.MonkeyPatch) -> N
     tab = DynamicsTab()
     got: list[dict] = []
     tab.strip_changed.connect(got.append)
-    tab.bypass.setChecked(False)  # activar
+    assert tab.bypass.text() == "ACTIVO" and not tab.bypass.isChecked()  # de serie
+    tab.bypass.setChecked(True)
+    assert got[-1]["enabled"] is False and tab.bypass.text() == "BYPASS"
+    tab.bypass.setChecked(False)
     assert got[-1]["enabled"] is True
     control, prm = tab._knobs["mid2_freq"]  # noqa: SLF001
     control.knob.setValue(prm.to_int(5000.0))

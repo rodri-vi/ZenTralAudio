@@ -54,6 +54,7 @@ def test_window_opens_with_factory_values(portable_paths, monkeypatch):
     win = MainWindow(paths=portable_paths, config_manager=cm, job_manager=jobs)
     try:
         assert win.dynamics_tab.values() == DEFAULTS
+        assert win.dynamics_tab.bypass.text() == "ACTIVO"
         assert win.controller._selected_model_id == AppSettings().last_selected_model  # noqa: SLF001
         win.dynamics_tab._knobs["hp_freq"][0].knob.setValue(300)  # noqa: SLF001
     finally:
