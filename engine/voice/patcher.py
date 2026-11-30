@@ -77,6 +77,7 @@ class TakeReport:
     right_time: float = 0.0  # |log| de la razón de duraciones
     left_jump: float | None = None  # salto de tono en la unión con lo anterior (semitonos)
     right_jump: float | None = None  # ídem con lo que sigue de verdad
+    pitch_shift: float | None = None  # semitonos respecto a como se dijo lo que se sustituye
     score: float = 0.0
     problems: list[str] = field(default_factory=list)
 
@@ -232,6 +233,11 @@ def assess(spot: EditSpot, new_text: str, take: Any, words: list[tuple[float, fl
         a, b = prosody.edge_f0(tail, last=True), prosody.edge_f0(f0[int(onset / prosody.HOP_S):], last=False)
         if a and b:
             rep.left_jump = abs(prosody.semitones(b, a))
+    if spot.old_pitch:
+        v = f0[int(onset / prosody.HOP_S) : int(end_new / prosody.HOP_S)]
+        v = v[v > 0]
+        if v.size >= 6:
+            rep.pitch_shift = abs(prosody.semitones(float(np.median(v)), spot.old_pitch))
     if spot.right_audio is not None and spot.right_times and spot.gap_after <= 0.0:
         o0 = spot.right_times[0][0]
         seg = spot.right_audio[int(o0 * spot.sample_rate) : int((o0 + 0.5) * spot.sample_rate)]
@@ -277,6 +283,7 @@ def assess(spot: EditSpot, new_text: str, take: Any, words: list[tuple[float, fl
         - 0.5 * abs(float(np.log(rate)))
         - 0.10 * max(0.0, (rep.left_jump or 0.0) - NATURAL_JUMP_ST)
         - 0.12 * max(0.0, (rep.right_jump or 0.0) - NATURAL_JUMP_ST)
+        - 0.10 * max(0.0, (rep.pitch_shift or 0.0) - 1.0)
         - 0.05 * rep.right_pitch
         - 0.06 * rep.right_shape
         - 0.6 * rep.right_time

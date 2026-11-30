@@ -46,6 +46,7 @@ class EditSpot:
     ends_sentence: bool = False
     chars_per_second: float = 14.0
     sample_rate: int = 48000
+    old_pitch: float | None = None  # tono con que se dijo lo que se sustituye: pista de la melodía en ese punto
 
     @property
     def has_prompt(self) -> bool:
@@ -160,11 +161,20 @@ def build_spot(session: Any, i0: int, i1: int, state: EditState | None = None) -
     chars = sum(len(text_of(w)) for w in near)
     secs = sum(ctx.words[w].end - ctx.words[w].start for w in near)
     cps = chars / secs if secs > 1.0 else 14.0
+    original = [w for w in ids if not ctx.is_patch(w)]
+    old_pitch = None
+    if original:
+        from engine.voice.prosody import f0_track, to_mono16
+
+        a, b = ctx.words[original[0]].start, ctx.words[original[-1]].end
+        f0 = f0_track(to_mono16(ctx.mono[int(a * sr) : int(b * sr)], sr))
+        voiced = f0[f0 > 0]
+        old_pitch = float(np.median(voiced)) if voiced.size >= 6 else None
     starts = i0 == 0 or (left_id is not None and _ends(text_of(left_id)))
     return EditSpot(
         ids=ids, left_id=left_id, right_id=right_id, prompt=prompt, prompt_text=prompt_text,
         prompt_words=prompt_words, prompt_times=[(a, b) for _w, a, b in times],
         right_words=right_words, right_audio=right_audio, right_times=right_times, gap_before=float(gap_before),
         gap_after=float(gap_after), starts_sentence=starts, ends_sentence=ends_sentence,
-        chars_per_second=float(np.clip(cps, 6.0, 26.0)), sample_rate=sr,
+        chars_per_second=float(np.clip(cps, 6.0, 26.0)), sample_rate=sr, old_pitch=old_pitch,
     )
