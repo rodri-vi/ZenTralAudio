@@ -40,6 +40,16 @@ logger = logging.getLogger("zentralaudio.zenscript")
 RENDER_DEBOUNCE_MS = 150
 
 
+def _envelope(samples: np.ndarray, bins: int = 600) -> list[float]:
+    """Picos normalizados para dibujar la onda."""
+    if samples.size == 0:
+        return []
+    step = max(1, samples.shape[1] // bins)
+    n = step * (samples.shape[1] // step)
+    env = np.abs(samples[:, :n]).max(axis=0).reshape(-1, step).max(axis=1)
+    return (env / (env.max() + 1e-9)).tolist()
+
+
 class ZenScriptController(QObject):
     _sig_session = Signal(object, str)  # (sesión, mensaje)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
@@ -625,14 +635,11 @@ class ZenScriptController(QObject):
         self.tab.set_history(s.history.can_undo(), s.history.can_redo())
         result = self._result
         if result is not None and not self._listening_original:
-            x = np.abs(result.samples).max(axis=0) if result.samples.size else np.zeros(1)
-            bins = 600
-            step = max(1, x.shape[0] // bins)
-            env = x[: step * (x.shape[0] // step)].reshape(-1, step).max(axis=1)
-            env = (env / (env.max() + 1e-9)).tolist()
-            dur = result.samples.shape[1] / result.sample_rate
-            self.tab.timeline.set_data(env, dur, [(j.position_s, bool(j.warnings)) for j in result.joins])
+            self.tab.timeline.set_data(_envelope(result.samples), result.samples.shape[1] / result.sample_rate,
+                                       [(j.position_s, bool(j.warnings)) for j in result.joins])
             self.tab.set_warnings([(j.position_s, w) for j in result.joins for w in j.warnings])
+        elif result is None:  # todavía sin ediciones: la onda es la de la grabación
+            self.tab.timeline.set_data(_envelope(s.samples), s.samples.shape[1] / s.sample_rate, [])
         elif self._listening_original:
             self.tab.set_warnings([])
         present = set(s.state.order)

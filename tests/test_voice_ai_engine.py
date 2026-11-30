@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -444,12 +443,29 @@ def _real_paths():  # noqa: ANN202
     return AppPaths.detect(frozen=False)
 
 
+def _system_voice(tmp_path: Path, text: str) -> np.ndarray:
+    """Voz sintética de macOS (no es la de ninguna persona) a 48 kHz, mono."""
+    import shutil
+    import subprocess
+
+    import soundfile as sf
+
+    from engine.audio_resampler import resample_audio
+
+    if shutil.which("say") is None:
+        pytest.skip("Hace falta la voz de macOS.")
+    wav = tmp_path / "voz.aiff"
+    subprocess.run(["say", "-v", "Mónica", "-o", str(wav), text], check=True)
+    x, sr = sf.read(str(wav), dtype="float32", always_2d=True)
+    return resample_audio(AudioBuffer(samples=x.T[:1], sample_rate=sr), SR).samples
+
+
 @pytest.mark.real_models
-def test_real_watermark_is_detected_only_where_it_was_put() -> None:
+def test_real_watermark_is_detected_only_where_it_was_put(tmp_path: Path) -> None:
     paths = _real_paths()
     if not watermark.available(paths):
         pytest.skip("Marca de agua no instalada.")
-    x = _two_people(6.0)[0]
+    x = _system_voice(tmp_path, "Esta frase sirve para comprobar la marca de agua de las voces generadas.")[0]
     y = watermark.embed(paths, x, SR)
     assert watermark.detect(paths, y, SR) > 0.9 and watermark.detect(paths, x, SR) < 0.3
     assert np.sqrt(np.mean((y - x) ** 2)) < 0.3 * np.sqrt(np.mean(x**2))
@@ -458,28 +474,18 @@ def test_real_watermark_is_detected_only_where_it_was_put() -> None:
 @pytest.mark.real_models
 def test_real_voice_profile_and_word_change(tmp_path: Path) -> None:
     """Voz sintética de macOS (de nadie): perfil, cambio de una palabra y comprobación de lo que se oye."""
-    import shutil
-    import subprocess
-
-    import soundfile as sf
-
     from models import voice_ai
     from models.aligner import align_words, check_spoken
     from models.transcriber import transcribe
 
     paths = _real_paths()
-    if not voice_ai.installed(paths)[0] or shutil.which("say") is None:
+    if not voice_ai.installed(paths)[0]:
         pytest.skip("Voz con IA no instalada.")
     text = ("Esta mañana he salido a caminar por el parque antes de ir a trabajar. Hacía un poco de frío, pero el cielo "
             "estaba completamente despejado. Al volver he preparado un café y he leído las noticias. Después he "
             "llamado a mi hermana para contarle los planes del fin de semana. Queremos visitar un pueblo pequeño "
             "que está cerca de la montaña. Dicen que allí se come muy bien y que las vistas son preciosas.")
-    wav = tmp_path / "voz.aiff"
-    subprocess.run(["say", "-v", "Mónica", "-o", str(wav), text], check=True)
-    x, sr = sf.read(str(wav), dtype="float32", always_2d=True)
-    from engine.audio_resampler import resample_audio
-
-    buf = resample_audio(AudioBuffer(samples=x.T, sample_rate=sr), SR)
+    buf = AudioBuffer(samples=_system_voice(tmp_path, text), sample_rate=SR)
     raw, _ = transcribe(buf, paths, language="es")
     session = ZenScriptSession.from_transcription(buf.samples, SR, raw, aligned=align_words(buf, raw, paths, "es"),
                                                   language="es")
@@ -503,4 +509,5 @@ def test_real_voice_profile_and_word_change(tmp_path: Path) -> None:
     heard = check_spoken([AudioBuffer(samples=out.samples, sample_rate=SR)], [words], paths, "es")[0][1]
     assert patcher.char_error(" ".join(words), heard) < 0.1
     assert patch.details["watermark"] == "PerTh"
-    assert SimpleNamespace(**patch.details).similarity is None or patch.details["similarity"] > 0.5
+    assert watermark.detect(paths, patch.audio[0], SR) > 0.8 > watermark.detect(paths, buf.samples[0, : 10 * SR], SR)
+    assert patch.details["similarity"] is None or patch.details["similarity"] > 0.5
