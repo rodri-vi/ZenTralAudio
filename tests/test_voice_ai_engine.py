@@ -265,6 +265,20 @@ def test_level_correction_only_touches_outliers() -> None:
     assert ramp[0] == 0 and ramp[-1] == 0 and ramp[SR // 2] == 1
 
 
+@pytest.mark.unit
+def test_background_is_added_only_when_it_is_missing() -> None:
+    rng = np.random.default_rng(4)
+    hiss = rng.standard_normal(4 * SR).astype(np.float32) * 0.004
+    t = np.arange(2 * SR) / SR
+    gate = (np.sin(2 * np.pi * 2 * t) > 0).astype(np.float32)
+    voice = (np.sin(2 * np.pi * 180 * t) * 0.2 * gate).astype(np.float32)
+    original = voice + hiss[: voice.shape[0]]
+    noise = patcher._background(hiss, original, voice + rng.standard_normal(voice.shape[0]).astype(np.float32) * 2e-5, SR)  # noqa: SLF001
+    assert noise is not None and noise.shape == voice.shape
+    assert abs(prosody.level_db(noise) - prosody.level_db(hiss)) < 3.0  # el fondo de la grabación, ni más ni menos
+    assert patcher._background(hiss, original, original, SR) is None  # ya lo trae  # noqa: SLF001
+
+
 # --------------------------------------------------------------------------- huella de hablante y creación
 
 
@@ -420,6 +434,29 @@ def test_linked_fade_keeps_energy_when_highs_are_out_of_phase() -> None:
     mid = slice(n // 2 - 600, n // 2 + 600)
     assert abs(10 * np.log10(np.mean(out[0, mid] ** 2) / np.mean(a[0, mid] ** 2))) < 0.3
     assert out[0, 0] == pytest.approx(a[0, 0], abs=0.02) and out[0, -1] == pytest.approx(b[0, -1], abs=0.02)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("fmt", ["wav", "flac", "mp3"])
+def test_exports_declare_the_generated_voice_in_the_file(tmp_path: Path, portable_paths, fmt: str) -> None:  # noqa: ANN001
+    import soundfile as sf
+
+    from engine.audio_io import write_audio
+
+    x = (np.sin(2 * np.pi * 220 * np.arange(SR) / SR) * 0.2).astype(np.float32)[None]
+    note = "Contiene 2 fragmento(s) de voz generados con IA (ZenTralAudio)."
+    target = tmp_path / f"a.{fmt}"
+    write_audio(AudioBuffer(samples=x, sample_rate=SR), target, export_format=fmt, bit_depth=24, paths=portable_paths,
+                comment=note)
+    if fmt == "mp3":  # FFmpeg y libsndfile lo guardan en campos ID3 distintos
+        raw = target.read_bytes()
+        assert b"generados con IA" in raw or "generados con IA".encode("utf-16-le") in raw
+    else:
+        with sf.SoundFile(str(target)) as handle:
+            assert handle.comment == note
+    write_audio(AudioBuffer(samples=x, sample_rate=SR), tmp_path / f"b.{fmt}", export_format=fmt, bit_depth=24,
+                paths=portable_paths)
+    assert b"generados con IA" not in (tmp_path / f"b.{fmt}").read_bytes()
 
 
 # --------------------------------------------------------------------------- marca de agua

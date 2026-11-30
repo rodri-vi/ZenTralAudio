@@ -325,10 +325,6 @@ def build(paths: Any, samples: np.ndarray, sr: int, analysis: Analysis, voice_in
     options: list[tuple[str, list[Block]]] = [("base", pick_reference(ordered, REFERENCE_S, skip=held))]
     if group.seconds > REFERENCE_S * 1.5:
         options.append(("larga", pick_reference(ordered, REFERENCE_LONG_S, skip=held)))
-        varied = sorted(ordered, key=lambda b: b.start)
-        step = max(1, int(len(varied) * 6.0 / max(6.0, REFERENCE_S)))
-        spread = [b for k, b in enumerate(varied) if k % max(1, step) == 0 and ordered.index(b) not in held]
-        options.append(("repartida", pick_reference(sorted(spread, key=lambda b: -b.score), REFERENCE_S)))
     release_memory(paths)
 
     encoder = speaker.get_encoder(paths)

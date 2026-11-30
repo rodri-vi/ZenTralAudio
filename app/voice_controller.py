@@ -195,14 +195,18 @@ class VoiceController(QObject):
         if self._creating:
             self.tab.set_voice_message("Ya se está creando un perfil de voz.")
             return
-        ok, detail = voice_ai.installed(self.ctrl.paths)
+        language = self.session.language if self.session is not None else self.tab.language()
+        ok, detail = voice_ai.availability(self.ctrl.paths, language)
         if not ok:
+            self._queue.clear()
             self.tab.set_voice_message(detail)
             return
         settings = self.ctrl.config_manager.settings
         form = ConsentForm(Path(str(source.get("filename", "Mi voz"))).stem, self.tab.window(),
                            confirmed_by=settings.voice_confirmed_by)
         if form.exec() != QDialog.DialogCode.Accepted:
+            self._queue.clear()  # lo que esperaba al perfil ya no se hace
+            self.zen._refresh_view(None)  # noqa: SLF001
             return
         values = form.values()
         settings.voice_confirmed_by = values["confirmed_by"]
@@ -224,7 +228,13 @@ class VoiceController(QObject):
         self.refresh_profile()
         if self._pending_consent is not None:
             values, self._pending_consent = self._pending_consent, None
-            self._analyse(values)
+            from models import voice_ai
+
+            ok, detail = voice_ai.availability(self.ctrl.paths, self.session.language)
+            if ok:
+                self._analyse(values)
+            else:
+                self._finish(detail)
         else:
             self._recognise()
 

@@ -56,14 +56,15 @@ class TranscriptView(QTextBrowser):
         if event.button() != Qt.MouseButton.LeftButton or not self.toPlainText():
             super().mouseDoubleClickEvent(event)
             return
-        pos = self.cursorForPosition(event.position().toPoint()).position()
-        start = end = pos
+        point = event.position().toPoint()
+        pos = self.cursorForPosition(point).position()
         recent = time.monotonic() - self._kept_at <= QApplication.doubleClickInterval() / 1000.0 + 0.2
-        if self._kept and recent and self._kept[0] <= pos <= self._kept[1]:
-            start, end = self._kept
-            self.select_range(start, end)
         event.accept()
-        self.edit_requested.emit(start, end)
+        if self._kept and recent and self._kept[0] <= pos <= self._kept[1]:
+            self.select_range(*self._kept)
+            self.edit_requested.emit(*self._kept)
+        elif self.anchorAt(point):  # encima de una palabra (no en el hueco del final de la línea)
+            self.edit_requested.emit(pos, pos)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):

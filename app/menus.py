@@ -28,6 +28,7 @@ TAB_TITLES = ("Restauración IA", "Dinámica y EQ", "Ambientes acústicos", "Zen
 
 # Atajos que no son acciones de menú (los define la propia pestaña), para la ayuda.
 EXTRA_SHORTCUTS: list[tuple[str, str]] = [
+    ("Zen Script", "Cambiar lo dicho: doble clic en la palabra o en lo seleccionado (o Intro)"),
     ("Zen Script", "Eliminar lo seleccionado: Retroceso"),
     ("Zen Script", "Cortar / pegar bloque: ⌘X / ⌘V"),
     ("Zen Script", "Deshacer / rehacer: ⌘Z / ⇧⌘Z"),

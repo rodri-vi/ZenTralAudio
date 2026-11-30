@@ -710,7 +710,12 @@ class ZenScriptTab(QWidget):
     def _on_edit_requested(self, start: int, end: int) -> None:
         """Doble clic o Intro: cambiar la palabra (``start == end``) o todo lo seleccionado."""
         if start == end:
-            idx = [i for i, (a, b) in enumerate(self._spans) if a <= start <= b]
+            idx = [i for i, (a, b) in enumerate(self._spans) if a <= start <= b][:1]
+            if not idx and self._spans:  # p. ej. sobre la marca ✦ que precede a lo generado
+                near = min(range(len(self._spans)),
+                           key=lambda i: min(abs(self._spans[i][0] - start), abs(self._spans[i][1] - start)))
+                a, b = self._spans[near]
+                idx = [near] if min(abs(a - start), abs(b - start)) <= 2 else []
         else:
             idx = [i for i, (a, b) in enumerate(self._spans) if a < end and b > start]
         if not idx:

@@ -573,9 +573,23 @@ def _run_voice_generate(req: dict[str, Any]) -> None:
 # --------------------------------------------------------------------------------------
 
 
+def _import_local(name: str) -> Any:
+    """Importa un módulo de esta carpeta sin crear ``__pycache__`` (puede estar dentro de la .app firmada)."""
+    import importlib
+
+    import numpy  # noqa: F401  (sus .pyc sí se guardan, en el runtime)
+
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        return importlib.import_module(name)
+    finally:
+        sys.dont_write_bytecode = previous
+
+
 def _run_voxcpm(req: dict[str, Any]) -> None:
     """Genera una o varias versiones; salida: JSON con los WAV creados en ``params.out_dir``."""
-    import voxcpm_infer  # mismo directorio que este script
+    _import_local("ctc_check_mlx")
+    voxcpm_infer = _import_local("voxcpm_infer")
 
     key = f"voxcpm:{req['weights_dir']}"
     if _LOADED["key"] != key:

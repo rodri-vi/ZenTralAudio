@@ -1691,6 +1691,7 @@ class AppController(QObject):
         source_path = self._source_path  # fijado ahora: el usuario puede abrir otro archivo mientras exporta
         report: dict[str, Any] = {}
 
+        comment = self.zen_script.export_comment() if self.zen_script is not None else None
         self._sig_job_progress.emit(True, f"Exportando {request.output_path.name}...", 0.0)
         self.job_manager.submit(
             f"export:{request.output_path.name}",
@@ -1704,6 +1705,7 @@ class AppController(QObject):
                 ctx,
                 source_path=source_path,
                 report=report,
+                comment=comment,
             ),
             group_key="export_audio",
             resource_key="pipeline_compute",

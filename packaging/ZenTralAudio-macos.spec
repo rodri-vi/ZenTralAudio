@@ -58,6 +58,7 @@ hiddenimports += collect_submodules("presets")
 hiddenimports += collect_submodules("app")
 hiddenimports += collect_submodules("scipy.signal")
 hiddenimports += collect_submodules("scipy.ndimage")
+hiddenimports += collect_submodules("scipy.cluster")
 
 # DeepFilterNet solo se instala en el entorno de compilación Offline AI.
 if importlib.util.find_spec("df") is not None:

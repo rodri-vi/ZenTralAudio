@@ -140,6 +140,16 @@ class ZenScriptController(QObject):
         self.refresh_engine_status()
         self._try_recover_project()
 
+    def export_comment(self) -> str | None:
+        """Aviso para los metadatos si lo que suena lleva voz generada con IA."""
+        s = self.session
+        if s is None or self._listening_original:
+            return None
+        words = [s.text_of(w) for w in s.state.order if s.is_synthetic(w)]
+        if not words:
+            return None
+        return f"Contiene {len(words)} fragmento(s) de voz generados con IA (ZenTralAudio)."
+
     def is_source(self, samples: np.ndarray) -> bool:
         """¿Es ``samples`` el audio original sobre el que se está editando?"""
         return self._source_samples is samples

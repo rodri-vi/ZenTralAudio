@@ -428,6 +428,59 @@ def _calibration(original: np.ndarray, rebuilt: np.ndarray, sr: int) -> tuple[np
     return fir, float(np.clip(gain, -6, 6))
 
 
+def _quiet_spectrum(x: np.ndarray, sr: int, share: float = 0.12) -> tuple[np.ndarray, np.ndarray]:
+    """(frecuencias, potencia) del fondo: las tramas más flojas de la señal."""
+    n_fft = 2048
+    hop = n_fft // 2
+    if x.shape[0] < 4 * n_fft:
+        x = np.pad(x, (0, 4 * n_fft - x.shape[0]))
+    frames = np.lib.stride_tricks.sliding_window_view(x, n_fft)[::hop]
+    power = np.abs(np.fft.rfft(frames * np.hanning(n_fft), axis=1)) ** 2
+    k = max(2, int(share * power.shape[0]))
+    quiet = np.argsort(power.sum(axis=1))[:k]
+    # El mínimo por banda (estadística de mínimos) no se deja engañar por restos de voz.
+    return np.fft.rfftfreq(n_fft, 1 / sr), np.median(power[quiet], axis=0) / (np.hanning(n_fft) ** 2).sum()
+
+
+def _background(tone: np.ndarray, original: np.ndarray, patch: np.ndarray, sr: int) -> np.ndarray | None:
+    """Ruido de fondo que le falta al fragmento: el de la propia grabación, filtrado a lo que falta.
+
+    El códec está hecho para voz y no reproduce el siseo del micrófono ni el ambiente; sin él, la
+    palabra nueva «corta» el fondo. Si ya lo trae (o la grabación está limpia), no se añade nada.
+    """
+    from scipy.signal import firwin2
+
+    if tone.shape[0] < int(0.3 * sr):
+        return None
+    freqs, want = _quiet_spectrum(tone, sr, share=0.6)
+    _, have = _quiet_spectrum(patch, sr)
+    _, speech = _quiet_spectrum(original, sr)
+    want = np.minimum(want, speech * 4.0)  # nunca más fondo del que hay justo alrededor
+    kernel = np.ones(9) / 9
+    want, have = np.convolve(want, kernel, mode="same"), np.convolve(have, kernel, mode="same")
+    lack = np.sqrt(np.clip(1.0 - have / (want + 1e-20), 0.0, 1.0))
+    if float(np.sum(want * lack**2)) < 0.15 * float(np.sum(want)):
+        return None
+    grid = np.linspace(0, sr / 2, 512)
+    fir = firwin2(511, grid / (sr / 2), np.interp(grid, freqs, lack))
+    rng = np.random.default_rng(int(patch.shape[0]))
+    need = patch.shape[0] + 2 * sr
+    pieces, total, fade = [], 0, int(0.05 * sr)
+    while total < need:  # trozos en orden aleatorio, con fundidos: sin bucles audibles
+        size = min(tone.shape[0], int(rng.uniform(0.3, 0.8) * sr))
+        start = int(rng.integers(0, max(1, tone.shape[0] - size)))
+        seg = tone[start : start + size].astype(np.float32).copy()
+        if pieces and size > 2 * fade:
+            t = np.linspace(0, np.pi / 2, fade, dtype=np.float32)
+            pieces[-1][-fade:] = pieces[-1][-fade:] * np.cos(t) + seg[:fade] * np.sin(t)
+            seg = seg[fade:]
+        pieces.append(seg)
+        total += seg.shape[0]
+    noise = _filter(np.concatenate(pieces)[:need], fir)
+    a = sr // 2
+    return noise[a : a + patch.shape[0]].astype(np.float32)
+
+
 def _filter(x: np.ndarray, fir: np.ndarray) -> np.ndarray:
     if fir.shape[0] <= 1:
         return x
@@ -502,6 +555,13 @@ def build_patch(paths: Any, session: Any, spot: EditSpot, rep: TakeReport, *, ca
         fir, eq_gain = _calibration(np.concatenate(known_src), np.concatenate(known_rec), sr)
         wav = _filter(wav, fir) * np.float32(10 ** (eq_gain / 20))
 
+    noise_db = 0.0
+    if known_src and ctx.room_tone is not None:
+        noise = _background(ctx.room_tone.mean(axis=0), np.concatenate(known_src), wav, sr)
+        if noise is not None:
+            wav = wav + noise
+            noise_db = prosody.level_db(noise)
+
     lead = min(LEFT_FADE_S, n_left / sr) if n_left else 0.0
     if n_left and spot.gap_before <= 0 and spot.left_id is not None:
         w = ctx.words[spot.left_id]
@@ -529,7 +589,7 @@ def build_patch(paths: Any, session: Any, spot: EditSpot, rep: TakeReport, *, ca
         audio = audio + (marked - audio) * _inside(audio.shape[0], sr, start, end)
     audio = _to_channels(audio, session, cut)
     details = {
-        "calibration_db": round(eq_gain, 2), "level_fix_db": round(level_fix, 2), "lead_s": round(edges.lead, 3), "tail_s": round(edges.tail, 3),
+        "calibration_db": round(eq_gain, 2), "background_db": round(noise_db, 1) or None, "level_fix_db": round(level_fix, 2), "lead_s": round(edges.lead, 3), "tail_s": round(edges.tail, 3),
         "similarity": None if rep.similarity is None else round(rep.similarity, 3), "heard": rep.heard,
         "pronunciation": round(rep.align, 3), "score": round(rep.score, 3), "seed": rep.take.seed,
         "duration_s": round(audio.shape[1] / sr, 3), "replaces": list(spot.ids),
@@ -559,6 +619,8 @@ def _level_fix(session: Any, spot: EditSpot, new: np.ndarray) -> float:
     if a is None or b is None:
         return 0.0
     diff = a - b
+    if not spot.has_prompt and spot.right_audio is None:
+        return float(np.clip(diff, -30.0, 30.0))  # sin audio alrededor, el nivel no lo ha fijado nada
     extra = max(0.0, abs(diff) - LEVEL_TOLERANCE_DB)
     return float(np.clip(np.sign(diff) * extra, -LEVEL_MAX_FIX_DB, LEVEL_MAX_FIX_DB))
 

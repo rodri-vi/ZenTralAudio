@@ -155,9 +155,8 @@ de los autores de los modelos: aquí se comprobó con voces propias (abajo). Cat
 
 ### Crear el perfil (`engine/voice/creator.py`)
 Tramos entre pausas → relación voz/ruido, saturación, seguridad de la transcripción y huella de hablante
-(WeSpeaker, ONNX) → agrupación por voz (enlace medio, coseno 0,38) → referencias candidatas (30 s, 60 s y
-repartida) → cada una dice dos frases reales en su contexto → gana la de mayor parecido medio, con
-penalización por longitud. Parecido enseñado = medido / parecido natural entre frases reales.
+(WeSpeaker, ONNX) → agrupación por voz (enlace medio, coseno 0,38) → referencias candidatas (30 s y 60 s) → cada
+una dice dos frases reales en su contexto → gana la de mayor parecido medio, con penalización por longitud. Parecido enseñado = medido / parecido natural entre frases reales.
 
 Con las tres voces de prueba: 91 %, 97 % y similar. Solo referencia < continuación < referencia + continuación
 (0,80 / 0,83 / 0,86 en la voz 1); más de 30 s de referencia casi no mejora.
