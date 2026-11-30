@@ -97,6 +97,12 @@ class PreviewPlayer(QFrame):
         self._total_lbl.setFixedWidth(56)
         self._total_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
+        self._loudness_lbl = QLabel("")
+        self._loudness_lbl.setObjectName("SecondaryText")
+        self._loudness_lbl.setToolTip(
+            "Sonoridad integrada (ITU-R BS.1770) y pico real del resultado procesado: lo que se exportará.\n"
+            "Referencias: podcast −16 LUFS, streaming −14 LUFS, broadcast EBU R128 −23 LUFS; pico ≤ −1 dBTP."
+        )
         self._selection_lbl = QLabel("Fragmento: Completo")
         self._selection_lbl.setObjectName("SecondaryText")
         self._clear_sel_btn = QPushButton("Limpiar fragmento")
@@ -106,6 +112,8 @@ class PreviewPlayer(QFrame):
         timeline_row.addWidget(self._current_lbl)
         timeline_row.addWidget(self._seek_slider, stretch=1)
         timeline_row.addWidget(self._total_lbl)
+        timeline_row.addSpacing(12)
+        timeline_row.addWidget(self._loudness_lbl)
         timeline_row.addSpacing(12)
         timeline_row.addWidget(self._selection_lbl)
         timeline_row.addWidget(self._clear_sel_btn)
@@ -220,6 +228,10 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(self._cancel_btn)
         main_layout.addLayout(controls_row)
 
+    def set_loudness_summary(self, text: str) -> None:
+        """Muestra «Resultado: −16,0 LUFS · −1,0 dBTP» del audio procesado (vacío = sin medida)."""
+        self._loudness_lbl.setText(f"Resultado: {text}" if text else "")
+
     def set_bypass_processed(self, enabled: bool) -> None:
         """Cambia programáticamente el estado ON (procesado) / OFF (original)."""
         self._bypass_btn.setChecked(enabled)
@@ -233,6 +245,7 @@ class PreviewPlayer(QFrame):
         self._play_btn.setEnabled(enabled and self._duration > 0)
         self._pause_btn.setEnabled(enabled and self._duration > 0)
         self._stop_btn.setEnabled(enabled and self._duration > 0)
+        self._loudness_lbl.setText("")
 
     def clear_audio(self) -> None:
         """Limpia el transporte y el estado visual cuando no queda audio cargado."""
@@ -250,6 +263,7 @@ class PreviewPlayer(QFrame):
             button.setEnabled(False)
         self.set_processing_state(False, "Sin audio cargado", 0.0)
         self.level_meter.reset()
+        self._loudness_lbl.setText("")
 
     def set_position(self, seconds: float) -> None:
         if self._user_scrubbing or self._duration <= 0:
@@ -298,6 +312,16 @@ class PreviewPlayer(QFrame):
     def _on_bypass_toggled(self, checked: bool) -> None:
         self._bypass_btn.setText("PROCESADO: ON" if checked else "PROCESADO: OFF")
         self.bypass_toggled.emit(checked)
+
+    def toggle_loop(self) -> None:
+        self._loop_btn.toggle()
+
+    def toggle_bypass(self) -> None:
+        """Alterna Procesado ON/OFF como si se pulsara el botón."""
+        self._bypass_btn.toggle()
+
+    def toggle_ab(self) -> None:
+        self._select_ab("B" if self._btn_a.isChecked() else "A")
 
     def _select_ab(self, slot: str) -> None:
         self._btn_a.blockSignals(True)

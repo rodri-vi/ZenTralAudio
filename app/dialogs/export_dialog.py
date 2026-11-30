@@ -43,6 +43,17 @@ class ExportRequest:
     channels: int
     include_environment: bool
     allow_overwrite: bool
+    # Sonoridad de entrega elegida al exportar (LUFS); None = la de la previsualización.
+    loudness_target: float | None = None
+
+
+# (etiqueta, LUFS integrados). Todas con pico real ≤ −1 dBTP (lo garantiza el limitador).
+DELIVERY_LOUDNESS: tuple[tuple[str, float | None], ...] = (
+    ("Como en la previsualización", None),
+    ("Podcast: Apple Podcasts y similares (−16 LUFS)", -16.0),
+    ("Streaming: Spotify, YouTube (−14 LUFS)", -14.0),
+    ("Radio y TV: EBU R128 (−23 LUFS)", -23.0),
+)
 
 
 class ExportDialog(QDialog):
@@ -85,7 +96,7 @@ class ExportDialog(QDialog):
         self._format_combo = QComboBox()
         self._format_combo.addItem("WAV (sin compresión PCM)", "wav")
         self._format_combo.addItem("FLAC (sin pérdida comprimido)", "flac")
-        mp3_label = "MP3 (LAME vía FFmpeg)" if ffmpeg_available else "MP3 (requiere FFmpeg detectado)"
+        mp3_label = "MP3 (LAME)" if ffmpeg_available else "MP3 (requiere FFmpeg)"
         self._format_combo.addItem(mp3_label, "mp3")
         self._format_combo.currentIndexChanged.connect(self._on_format_changed)
         form.addRow("Formato:", self._format_combo)
@@ -100,8 +111,9 @@ class ExportDialog(QDialog):
         form.addRow("Frecuencia de muestreo:", self._sr_combo)
 
         self._bits_combo = QComboBox()
+        bit_labels = {16: "16 bits (CD, con dither)", 24: "24 bits", 32: "32 bits (coma flotante)"}
         for bits in VALID_BIT_DEPTHS:
-            self._bits_combo.addItem(f"{bits} bits", bits)
+            self._bits_combo.addItem(bit_labels.get(bits, f"{bits} bits"), bits)
         self._bits_combo.setCurrentIndex(1)
         form.addRow("Profundidad de bits:", self._bits_combo)
 
@@ -123,14 +135,23 @@ class ExportDialog(QDialog):
         self._scope_combo.setCurrentIndex(1 if environment_active else 0)
         form.addRow("Contenido a exportar:", self._scope_combo)
 
+        self._loudness_combo = QComboBox()
+        for label, target in DELIVERY_LOUDNESS:
+            self._loudness_combo.addItem(label, target)
+        self._loudness_combo.setToolTip(
+            "Ajusta solo el volumen final a la sonoridad integrada estándar de cada destino (ITU-R BS.1770),\n"
+            "con el pico real limitado a −1 dBTP. «Como en la previsualización» exporta exactamente lo que oyes."
+        )
+        form.addRow("Sonoridad de entrega:", self._loudness_combo)
+
         self._overwrite_chk = QCheckBox("Permitir sobrescribir si el archivo de destino ya existe")
         form.addRow("", self._overwrite_chk)
 
         layout.addLayout(form)
 
         parity_note = QLabel(
-            "La exportación ejecutará exactamente la misma cadena de procesamiento, orden de efectos y "
-            "capas que escuchas en el reproductor de previsualización."
+            "La exportación ejecuta exactamente la misma cadena de procesamiento, orden de efectos y "
+            "capas que escuchas en el reproductor. Elegir una sonoridad de entrega solo cambia el volumen final."
         )
         parity_note.setObjectName("SecondaryText")
         parity_note.setWordWrap(True)
@@ -162,7 +183,7 @@ class ExportDialog(QDialog):
             QMessageBox.warning(
                 self,
                 "FFmpeg requerido para MP3",
-                "No se detectó ffmpeg.exe. Configúralo en Ajustes o exporta en WAV/FLAC.",
+                "No hay ningún codificador MP3 disponible (FFmpeg). Indica su ruta en Ajustes o exporta en WAV/FLAC.",
             )
             return
 
@@ -193,5 +214,6 @@ class ExportDialog(QDialog):
             channels=int(self._channels_combo.currentData()),
             include_environment=bool(self._scope_combo.currentData()),
             allow_overwrite=allow_overwrite,
+            loudness_target=self._loudness_combo.currentData(),
         )
         self.accept()

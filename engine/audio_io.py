@@ -374,19 +374,12 @@ def write_audio(
         if cancel_token:
             cancel_token.raise_if_cancelled()
 
-        safe_samples = np.clip(buffer.samples, -1.0, 1.0).astype(np.float32, copy=False)
-
         if fmt in ("wav", "flac"):
             subtype = _bit_depth_to_subtype(bit_depth, fmt)
-            sf_format = "WAV" if fmt == "wav" else "FLAC"
-            sf.write(
-                str(tmp_target),
-                safe_samples.T,
-                buffer.sample_rate,
-                subtype=subtype,
-                format=sf_format,
-            )
+            _write_pcm_in_blocks(buffer, tmp_target, subtype=subtype, sf_format="WAV" if fmt == "wav" else "FLAC",
+                                 cancel_token=cancel_token)
         elif fmt == "mp3":
+            safe_samples = np.clip(buffer.samples, -1.0, 1.0).astype(np.float32, copy=False)
             app_paths = paths or AppPaths.detect()
             custom = config.ffmpeg_custom_path if config else None
             ffmpeg = app_paths.find_ffmpeg(custom)
@@ -412,16 +405,65 @@ def write_audio(
             cancel_token.raise_if_cancelled()
 
         os.replace(tmp_target, output_path)
-        # Verificación post-escritura
-        verified_buf, verified_meta = load_audio(
-            output_path, paths=paths, config=config, cancel_token=cancel_token
-        )
-        if verified_buf.num_samples == 0:
-            raise AudioIOError(f"El archivo exportado resultó vacío: {output_path}")
-        return verified_meta
+        return _verify_written_file(output_path, fmt, paths=paths, config=config, cancel_token=cancel_token)
     except BaseException:
         tmp_target.unlink(missing_ok=True)
         raise
+
+
+WRITE_BLOCK_FRAMES = 1 << 18  # ~5 s a 48 kHz: memoria acotada al exportar grabaciones largas
+_DITHER_SEED = 0x5A17  # dither reproducible: exportar dos veces lo mismo da el mismo archivo
+
+
+def tpdf_dither_to_int16(block: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Cuantiza a 16 bits con dither TPDF de ±1 LSB (triangular), el estándar de masterización.
+
+    Sin dither, el redondeo a 16 bits convierte el error de cuantización en
+    distorsión armónica audible en fundidos, colas de sala y pasajes suaves; el
+    dither lo transforma en un ruido blanco constante a −96 dBFS, inaudible.
+    """
+    scaled = np.asarray(block, dtype=np.float64) * 32767.0
+    noise = rng.random(scaled.shape) - rng.random(scaled.shape)
+    return np.clip(np.round(scaled + noise), -32768, 32767).astype(np.int16)
+
+
+def _write_pcm_in_blocks(buffer: AudioBuffer, target: Path, *, subtype: str, sf_format: str,
+                         cancel_token: CancellationToken | None) -> None:
+    """Escribe WAV/FLAC por bloques (sin copias completas del audio) con dither a 16 bits."""
+    rng = np.random.default_rng(_DITHER_SEED)
+    with sf.SoundFile(str(target), mode="w", samplerate=buffer.sample_rate, channels=buffer.channels,
+                      subtype=subtype, format=sf_format) as handle:
+        for start in range(0, buffer.num_samples, WRITE_BLOCK_FRAMES):
+            if cancel_token:
+                cancel_token.raise_if_cancelled()
+            block = np.clip(buffer.samples[:, start : start + WRITE_BLOCK_FRAMES], -1.0, 1.0).T
+            if subtype == "PCM_16":
+                handle.write(np.ascontiguousarray(tpdf_dither_to_int16(block, rng)))
+            else:
+                handle.write(np.ascontiguousarray(block, dtype=np.float32))
+
+
+def _verify_written_file(path: Path, fmt: str, *, paths: AppPaths | None, config: AppSettings | None,
+                         cancel_token: CancellationToken | None) -> AudioMetadata:
+    """Comprueba el archivo escrito sin decodificarlo entero (antes se cargaba completo en memoria)."""
+    meta = probe_audio_info(path, paths=paths, config=config, cancel_token=cancel_token)
+    if meta.num_samples <= 0:
+        raise AudioIOError(f"El archivo exportado resultó vacío: {path}")
+    if fmt in ("wav", "flac"):
+        # Leer el final confirma que los datos están completos y son decodificables.
+        with sf.SoundFile(str(path)) as handle:
+            handle.seek(max(0, handle.frames - 4096))
+            if handle.read(4096, dtype="float32").size == 0:
+                raise AudioIOError(f"El archivo exportado está incompleto: {path}")
+    return meta
+
+
+def can_encode_mp3(paths: AppPaths | None = None, config: AppSettings | None = None) -> bool:
+    """MP3 se puede exportar con FFmpeg o, si falta, con el codificador LAME de libsndfile."""
+    if _LIBSNDFILE_MP3:
+        return True
+    app_paths = paths or AppPaths.detect()
+    return app_paths.find_ffmpeg(config.ffmpeg_custom_path if config else None) is not None
 
 
 def _describe_ffmpeg_failure(ffmpeg: Path, returncode: int, stderr: str | None) -> str:

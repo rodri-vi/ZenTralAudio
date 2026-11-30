@@ -48,7 +48,7 @@ class EnvironmentCatalog:
                 environment_id=str(item["environment_id"]),
                 name=str(item["name"]),
                 acoustics={k: float(v) for k, v in (item.get("acoustics") or {}).items()},
-                default_layers=[dict(l) for l in (item.get("default_layers") or [])],
+                default_layers=[dict(layer) for layer in (item.get("default_layers") or [])],
             )
             out[env.environment_id] = env
         return out

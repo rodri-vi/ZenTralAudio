@@ -14,13 +14,13 @@ def _check_runtime() -> int:
     """Comprueba imports críticos sin iniciar inferencia ni acceder a Internet."""
     import importlib.util
 
-    import torch
-    import torchaudio
-    import torchvision
+    import clearvoice
     import librosa
     import soundfile
-    import clearvoice
+    import torch
+    import torchaudio
     import torchlibrosa
+    import torchvision
 
     # ``import voicefixer`` descarga ~600 MB de pesos desde Zenodo si no están en
     # ~/.cache/voicefixer. La comprobación solo verifica que el paquete existe.
@@ -163,9 +163,9 @@ def _load_clearvoice(model_id: str, weights_dir: Path) -> tuple[Any, Path]:
     _unload_current()
     os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     _configure_torch_device(model_id)
-    from clearvoice import ClearVoice  # type: ignore[import-not-found]
-
     import tempfile
+
+    from clearvoice import ClearVoice  # type: ignore[import-not-found]
 
     cv_name = _CLEARVOICE_NAMES[model_id]
     workdir = Path(tempfile.mkdtemp(prefix=f"zentral_{model_id}_"))

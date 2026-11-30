@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -55,6 +56,7 @@ ENHANCE_PRESET_ID = "podcast_enhance"
 # Previsualización progresiva: solo en audios largos, con ventanas de 20 s.
 PROGRESSIVE_MIN_SECONDS = 60
 PROGRESSIVE_WINDOW_SECONDS = 20
+MAX_MONITOR_VOLUME = 1.25
 _FADE_CACHE: dict[int, np.ndarray] = {}
 
 
@@ -88,6 +90,16 @@ def build_dsp_parameter_schema() -> list[UIParamDefinition]:
         UIParamDefinition("loudnorm_enabled", "Normalizar sonoridad (LUFS)", "Salida", "bool", False, tooltip="Ajusta el volumen final a una sonoridad integrada fija (ITU-R BS.1770)."),
         UIParamDefinition("loudnorm_target", "Sonoridad objetivo", "Salida", "float", -16.0, -24.0, -12.0, 1.0, 0, "LUFS", "−16 LUFS: estándar de podcast. −14: más fuerte (streaming). −23: broadcast (EBU R128)."),
     ]
+
+
+def apply_delivery_loudness(pipeline_state: dict[str, Any], target_lufs: float | None) -> None:
+    """Sonoridad de entrega elegida al exportar: prevalece sobre «Igualar volumen» con la referencia."""
+    if target_lufs is None:
+        return
+    adv = pipeline_state.setdefault("advanced_params", {})
+    adv["loudnorm_enabled"] = True
+    adv["loudnorm_target"] = float(target_lufs)
+    adv["match_loudness"] = False
 
 
 @dataclass
@@ -128,14 +140,17 @@ class AppController(QObject):
     _sig_render_ready = Signal(object)
     _sig_diagnostics_ready = Signal(object, object, object)  # (report, quality, samples)
     _sig_quality_after = Signal(object, object)  # (score, rendered)
+    _sig_loudness_ready = Signal(str, object)  # (resumen, rendered)
     _sig_match_profile_ready = Signal(object)
     _sig_job_progress = Signal(bool, str, float)
     _sig_job_error = Signal(str)
-    _sig_export_done = Signal(str)
+    _sig_export_done = Signal(str, str)  # (ruta, resumen de sonoridad)
     _sig_model_dl_progress = Signal(bool, str, float)
     _sig_model_dl_done = Signal(str)
     _sig_resource_dl_progress = Signal(bool, str, float)
     _sig_resource_dl_done = Signal(str)
+    # Archivo de la sesión (Path) o None al quitarlo: título de la ventana, menús…
+    source_changed = Signal(object)
 
     def __init__(
         self,
@@ -208,6 +223,11 @@ class AppController(QObject):
         self._preview_render_timer.setInterval(300)
         self._preview_render_timer.timeout.connect(self._schedule_preview_render)
 
+        self._settings_save_timer = QTimer(self)
+        self._settings_save_timer.setSingleShot(True)
+        self._settings_save_timer.setInterval(600)
+        self._settings_save_timer.timeout.connect(self.config_manager.save)
+
         self._connect_signals()
         self._initialize_ui_data()
 
@@ -218,6 +238,7 @@ class AppController(QObject):
         self._sig_render_ready.connect(self._apply_rendered_audio)
         self._sig_diagnostics_ready.connect(self._apply_diagnostics)
         self._sig_quality_after.connect(self._apply_quality_after)
+        self._sig_loudness_ready.connect(self._apply_loudness_readout)
         self.restoration_tab.diagnostics.apply_recommendation_requested.connect(self._apply_recommendation)
         self.restoration_tab.match_reference_requested.connect(self._choose_match_reference)
         self.restoration_tab.match_clear_requested.connect(self._clear_match_reference)
@@ -277,6 +298,7 @@ class AppController(QObject):
 
     def _initialize_ui_data(self) -> None:
         self.preview_player.set_monitor_volume(self.config_manager.settings.preview_monitor_volume)
+        self.restoration_tab.browse_start_dir = self.config_manager.settings.last_open_dir or ""
         self.restoration_tab.set_models_list(self.model_registry.list_ui_summaries(), self._selected_model_id)
         self.restoration_tab.set_presets_list(self.preset_manager.list_all(), self._selected_preset_id)
         self._apply_preset_resolution(self._selected_preset_id, trigger_render=False)
@@ -298,7 +320,14 @@ class AppController(QObject):
             return
         self._intensity = res.intensity
         self.restoration_tab.set_intensity(self._intensity)
-        self._advanced_values.update(res.params)
+        # Un preset fija todos los parámetros: lo que no indica vuelve a su valor por
+        # defecto (si no, el resultado dependería del preset elegido antes). La voz de
+        # referencia («Igualar voces») es del usuario, no del preset, y se conserva.
+        schema = self.model_registry.get_ui_schema_for_model(self._selected_model_id) + build_dsp_parameter_schema()
+        values: dict[str, Any] = {p.key: p.default for p in schema}
+        values.update({k: v for k, v in self._advanced_values.items() if str(k).startswith("match_")})
+        values.update({k: v for k, v in res.params.items() if not str(k).startswith("match_")})
+        self._advanced_values = values
         self.restoration_tab.advanced_panel.set_values(self._advanced_values)
         self.restoration_tab.set_preset_notes(res.notes)
         if trigger_render:
@@ -375,10 +404,17 @@ class AppController(QObject):
             on_cancelled=lambda: None,
         )
 
+    def browse_and_open(self) -> None:
+        """Archivo > Abrir: selector en la última carpeta usada."""
+        self.restoration_tab.browse_start_dir = self.config_manager.settings.last_open_dir or str(Path.home())
+        self.restoration_tab.browse_for_file()
+
     def _apply_loaded_audio(self, samples: np.ndarray, meta: dict[str, Any]) -> None:
         self._source_path = meta["path"]
         self._source_meta = meta
         self.config_manager.add_recent_file(self._source_path)
+        self.restoration_tab.browse_start_dir = str(Path(self._source_path).parent)
+        self.source_changed.emit(self._source_path)
 
         if self.zen_script is not None:
             self.zen_script.on_source_loaded(samples, meta, from_edit=self._applying_edit)
@@ -465,6 +501,7 @@ class AppController(QObject):
         self.restoration_tab.waveform.set_audio(None, 0, "")
         self.restoration_tab.spectrogram.set_spectrogram(None, 0.0, 0)
         self.preview_player.clear_audio()
+        self.source_changed.emit(None)
         logger.info("Audio quitado de la sesión.")
 
     def _schedule_preview_render(self) -> None:
@@ -571,6 +608,26 @@ class AppController(QObject):
             on_completed=lambda out: self._sig_quality_after.emit(*out),
             on_failed=lambda exc: logger.debug("Nota posterior no disponible: %s", exc),
         )
+
+    def _start_loudness_readout(self, rendered: np.ndarray) -> None:
+        """Mide en segundo plano la sonoridad y el pico real de lo que se exportará."""
+        from engine.dsp.loudness_report import describe
+
+        with self._pb_lock:
+            sr = self._playback.sample_rate
+        self.job_manager.submit(
+            "loudness_readout",
+            lambda ctx: (describe(rendered, sr), rendered),
+            group_key="loudness_readout",
+            on_completed=lambda out: self._sig_loudness_ready.emit(*out),
+            on_failed=lambda exc: logger.debug("Medición de sonoridad no disponible: %s", exc),
+        )
+
+    def _apply_loudness_readout(self, summary: str, rendered: np.ndarray) -> None:
+        with self._pb_lock:
+            current = self._playback.samples_processed
+        if current is rendered:
+            self.preview_player.set_loudness_summary(summary)
 
     def _apply_quality_after(self, score: Any, rendered: np.ndarray) -> None:
         with self._pb_lock:
@@ -765,6 +822,7 @@ class AppController(QObject):
         else:
             self.preview_player.set_processing_state(False, "Previsualización actualizada", 1.0)
             self._start_quality_after(rendered)
+            self._start_loudness_readout(rendered)
 
     def _on_render_error(self, message: str) -> None:
         if self._source_path is None:
@@ -1347,11 +1405,13 @@ class AppController(QObject):
         self.config_manager.save()
 
     def _on_monitor_volume_changed(self, volume: float) -> None:
-        safe_volume = max(0.0, min(1.0, float(volume)))
+        # El control llega a 125 %: el callback recorta a ±0,999 como red de seguridad.
+        safe_volume = max(0.0, min(MAX_MONITOR_VOLUME, float(volume)))
         with self._pb_lock:
             self._playback.monitor_volume = safe_volume
         self.config_manager.settings.preview_monitor_volume = safe_volume
-        self.config_manager.save()
+        # Guardar al soltar el control, no en cada paso del arrastre.
+        self._settings_save_timer.start()
 
     def _on_env_enabled_toggled(self, checked: bool) -> None:
         self._env_enabled = bool(checked)
@@ -1442,7 +1502,8 @@ class AppController(QObject):
 
     def _on_master_ambience_vol(self, volume: float) -> None:
         self._master_ambience_vol = max(0.0, min(1.0, float(volume)))
-        self._schedule_preview_render()
+        # Como el resto de controles continuos: renderizar al dejar de moverlo.
+        self._request_debounced_preview_render()
 
     def open_settings(self) -> None:
         dlg = SettingsDialog(self.paths, self.config_manager, parent=self.restoration_tab.window())
@@ -1579,13 +1640,14 @@ class AppController(QObject):
             return
 
         default_dir = Path(self.config_manager.settings.last_export_dir or self.paths.exports_dir)
-        ffmpeg_ok = self.paths.find_ffmpeg(self.config_manager.settings.ffmpeg_custom_path) is not None
+        from engine.audio_io import can_encode_mp3
+
         dlg = ExportDialog(
             default_dir=default_dir,
             source_path=self._source_path,
             source_sample_rate=int(self._source_meta.get("sample_rate", 48000)),
             source_channels=int(self._source_meta.get("channels", 1)),
-            ffmpeg_available=ffmpeg_ok,
+            ffmpeg_available=can_encode_mp3(self.paths, self.config_manager.settings),
             environment_active=self._env_enabled,
             parent=self.restoration_tab.window(),
         )
@@ -1596,11 +1658,14 @@ class AppController(QObject):
         self.config_manager.settings.last_export_dir = str(request.output_path.parent)
         self.config_manager.save()
         pipeline_state = self.export_pipeline_dict(include_environment=request.include_environment)
+        apply_delivery_loudness(pipeline_state, request.loudness_target)
         with self._pb_lock:
             samples = self._playback.samples_original
             sample_rate = self._playback.sample_rate
         if samples is None:
             return
+        source_path = self._source_path  # fijado ahora: el usuario puede abrir otro archivo mientras exporta
+        report: dict[str, Any] = {}
 
         self._sig_job_progress.emit(True, f"Exportando {request.output_path.name}...", 0.0)
         self.job_manager.submit(
@@ -1613,22 +1678,44 @@ class AppController(QObject):
                 self.paths,
                 self.config_manager.settings,
                 ctx,
-                source_path=self._source_path,
+                source_path=source_path,
+                report=report,
             ),
             group_key="export_audio",
             resource_key="pipeline_compute",
             on_progress=lambda fraction, message: self._sig_job_progress.emit(True, message, fraction),
-            on_completed=lambda path: self._sig_export_done.emit(str(path)),
+            on_completed=lambda path: self._sig_export_done.emit(str(path), str(report.get("summary") or "")),
             on_failed=lambda exc: self._sig_job_error.emit(
                 exc.format_for_user() if isinstance(exc, ZenTralAudioError) else str(exc)
             ),
             on_cancelled=lambda: self._sig_job_progress.emit(False, "Exportación cancelada", 0.0),
         )
 
-    def _on_export_done(self, output_path: str) -> None:
-        self._sig_job_progress.emit(False, f"Exportado: {Path(output_path).name}", 1.0)
+    def _on_export_done(self, output_path: str, summary: str = "") -> None:
+        path = Path(output_path)
+        self._sig_job_progress.emit(False, f"Exportado: {path.name}" + (f" · {summary}" if summary else ""), 1.0)
+        box = QMessageBox(self.restoration_tab.window())
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("Exportación terminada")
+        box.setText(f"Se ha guardado «{path.name}».")
+        if summary:
+            box.setInformativeText(summary)
+        reveal = box.addButton("Mostrar en Finder" if sys.platform == "darwin" else "Mostrar en la carpeta",
+                               QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Ok)
+        box.exec()
+        if box.clickedButton() is reveal:
+            from core.platform_utils import reveal_in_file_manager
+
+            reveal_in_file_manager(path)
 
     def shutdown(self) -> None:
+        if self.zen_script is not None:
+            self.zen_script.shutdown()
+        self._preview_render_timer.stop()
+        if self._settings_save_timer.isActive():
+            self._settings_save_timer.stop()
+            self.config_manager.save()
         self.stop()
         self.job_manager.cancel_all()
         self.model_registry.unload_all()

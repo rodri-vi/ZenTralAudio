@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -47,7 +49,8 @@ class MainWindow(QMainWindow):
         if isinstance(app, QApplication):
             apply_zentral_theme(app, paths, config_manager.settings.ui_theme)
 
-        self.setWindowTitle(f"{APP_NAME} v{APP_VERSION} — Restauración IA y Ambientes Acústicos")
+        self._base_title = f"{APP_NAME} v{APP_VERSION} — Restauración IA y Ambientes Acústicos"
+        self.setWindowTitle(self._base_title)
         self.resize(1240, 820)
         self.setMinimumSize(980, 680)
         # Inicia maximizada en Windows y macOS; el usuario puede restaurarla después.
@@ -147,12 +150,51 @@ class MainWindow(QMainWindow):
         self._magic_btn.clicked.connect(self._open_magic_folder)
         self._refresh_magic_button()
 
-        # Barra espaciadora = Play/Pausa en toda la ventana, como en un DAW. Los
-        # campos de texto siguen recibiendo el espacio (Qt les da prioridad), y
-        # los botones con foco no se "pulsan" por accidente.
-        self._play_pause_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
-        self._play_pause_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
-        self._play_pause_shortcut.activated.connect(self.controller.toggle_play_pause)
+        # Menús nativos con atajos. La barra espaciadora (Play/Pausa) actúa en toda la
+        # ventana, como en un DAW; los campos de texto siguen recibiendo el espacio
+        # (Qt les da prioridad) y los botones con foco no se «pulsan» por accidente.
+        from app.menus import MainMenus
+
+        self.menus = MainMenus(self)
+        self._play_pause_shortcut = self.menus.play_pause_action
+
+        # Título con el archivo abierto (y, en macOS, icono del documento en la barra).
+        self.controller.source_changed.connect(self._on_source_changed)
+        # Soltar un audio en cualquier parte de la ventana lo abre.
+        self.setAcceptDrops(True)
+
+    def _on_source_changed(self, path) -> None:  # noqa: ANN001
+        if path:
+            self.setWindowTitle(f"{Path(path).name} — {APP_NAME}")
+            self.setWindowFilePath(str(path))
+        else:
+            self.setWindowTitle(self._base_title)
+            self.setWindowFilePath("")
+
+    @staticmethod
+    def _dropped_audio(event) -> str | None:  # noqa: ANN001
+        from core.validation import SUPPORTED_INPUT_EXTENSIONS
+
+        mime = event.mimeData()
+        if not mime.hasUrls():
+            return None
+        for url in mime.urls():
+            local = url.toLocalFile()
+            if local and Path(local).suffix.lower() in SUPPORTED_INPUT_EXTENSIONS:
+                return local
+        return None
+
+    def dragEnterEvent(self, event) -> None:  # noqa: ANN001, N802
+        if self._dropped_audio(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event) -> None:  # noqa: ANN001, N802
+        path = self._dropped_audio(event)
+        if path:
+            event.acceptProposedAction()
+            self.controller.load_audio_file(path)
 
     @staticmethod
     def _detect_compute_badge() -> str:

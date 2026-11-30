@@ -45,6 +45,23 @@ def open_in_file_manager(folder: str | Path) -> bool:
         return False
 
 
+def reveal_in_file_manager(file_path: str | Path) -> bool:
+    """Muestra un archivo seleccionado en Finder / Explorador (o abre su carpeta)."""
+    target = Path(file_path)
+    if not target.exists():
+        return open_in_file_manager(target.parent)
+    try:
+        if IS_MACOS:
+            subprocess.Popen(["open", "-R", str(target)])
+            return True
+        if IS_WINDOWS:
+            subprocess.Popen(["explorer", f"/select,{target}"])
+            return True
+    except Exception:
+        logger.debug("No se pudo seleccionar %s en el gestor de archivos", target, exc_info=True)
+    return open_in_file_manager(target.parent)
+
+
 def compute_device_label() -> str:
     """Descripción del hardware de inferencia para la barra superior."""
     try:

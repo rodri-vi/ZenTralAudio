@@ -11,12 +11,12 @@ from models.base_adapter import BaseModelAdapter
 from models.deepfilternet_adapter import DeepFilterNet3Adapter
 from models.frcrn_adapter import FRCRNAdapter
 from models.gtcrn_adapter import GTCRNAdapter
+from models.isolated_runners.voicefixer_adapter import VoiceFixerAdapter
 from models.model_manager import ModelManager
 from models.mossformer2_adapter import MossFormer2Adapter
 from models.mossformergan_adapter import MossFormerGANAdapter
-from models.studio_enhance_adapter import StudioEnhanceAdapter
-from models.isolated_runners.voicefixer_adapter import VoiceFixerAdapter
 from models.public_names import scrub
+from models.studio_enhance_adapter import StudioEnhanceAdapter
 
 
 class ModelRegistry:

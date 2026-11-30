@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,8 +14,8 @@ import soundfile as sf
 
 from core.configuration import AppSettings
 from core.exceptions import JobCancelledError, ValidationError
-from core.paths import AppPaths
 from core.job_manager import CancellationToken
+from core.paths import AppPaths
 from engine.audio_io import _run_subprocess_cancellable, load_audio, write_audio
 from tests.conftest import make_sine_buffer
 
@@ -103,7 +103,6 @@ def test_ffmpeg_mp3_roundtrip_if_available(tmp_path: Path, portable_paths: AppPa
 @pytest.mark.unit
 def test_mp3_roundtrip_without_ffmpeg(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     """MP3 se exporta y se lee con libsndfile aunque no haya FFmpeg disponible."""
-    import numpy as np
 
     from core.paths import AppPaths
     from engine import audio_io

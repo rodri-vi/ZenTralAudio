@@ -49,6 +49,8 @@ class RestorationTab(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        # Carpeta en la que se abre el selector (la última usada; la fija el controlador).
+        self.browse_start_dir = ""
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(10)
@@ -393,14 +395,21 @@ class RestorationTab(QWidget):
         self.advanced_panel.set_schema(definitions, values)
 
     def _browse_file(self) -> None:
+        from core.validation import SUPPORTED_INPUT_EXTENSIONS
+
+        patterns = " ".join(f"*{ext}" for ext in sorted(SUPPORTED_INPUT_EXTENSIONS))
         file_path, _ = QFileDialog.getOpenFileName(
             self,
             "Abrir grabación de audio",
-            "",
-            "Archivos de audio (*.wav *.mp3 *.flac *.m4a *.aac *.ogg *.opus *.wma *.aiff);;Todos (*.*)",
+            self.browse_start_dir,
+            f"Archivos de audio ({patterns});;Todos (*)",
         )
         if file_path:
             self.open_file_requested.emit(file_path)
+
+    def browse_for_file(self) -> None:
+        """Abre el selector de archivos (lo usan el botón y el menú Archivo > Abrir)."""
+        self._browse_file()
 
     def _update_visualizer_mode(self) -> None:
         mode = self._view_mode_combo.currentData()
