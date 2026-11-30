@@ -35,6 +35,7 @@ class RestorationTab(QWidget):
 
     open_file_requested = Signal(str)
     clear_audio_requested = Signal()
+    mono_toggled = Signal(bool)
     play_original_requested = Signal()
     model_selected = Signal(str)
     manage_models_requested = Signal()
@@ -78,6 +79,13 @@ class RestorationTab(QWidget):
         )
         self._clear_audio_btn.clicked.connect(self.clear_audio_requested.emit)
 
+        self._mono_btn = QPushButton("Pasar a mono")
+        self._mono_btn.setObjectName("TogglePill")
+        self._mono_btn.setCheckable(True)
+        self._mono_btn.setEnabled(False)
+        self._mono_btn.clicked.connect(lambda on=False: self.mono_toggled.emit(bool(on)))  # clicked: solo el usuario, no set_mono
+        self.set_mono(available=False, on=False)
+
         self._file_name_lbl = QLabel("Ningún archivo cargado")
         self._file_name_lbl.setStyleSheet("font-weight: 600;")
 
@@ -91,6 +99,7 @@ class RestorationTab(QWidget):
 
         file_top.addWidget(self._open_btn)
         file_top.addWidget(self._play_orig_btn)
+        file_top.addWidget(self._mono_btn)
         file_top.addWidget(self._clear_audio_btn)
         file_top.addSpacing(8)
         file_top.addWidget(self._file_name_lbl, stretch=1)
@@ -363,15 +372,32 @@ class RestorationTab(QWidget):
         sample_rate: int,
         bit_depth: int | None,
         channels: int,
+        source_channels: int | None = None,
     ) -> None:
         self._file_name_lbl.setText(filename)
         self._meta_duration.setText(f"Duración: {duration_s:.2f} s")
         self._meta_sr.setText(f"Frecuencia: {sample_rate} Hz")
         self._meta_bits.setText(f"Profundidad: {bit_depth} bits" if bit_depth else "Profundidad: Comprimido/N/D")
         ch_text = "Mono (1)" if channels == 1 else f"Estéreo ({channels})" if channels == 2 else f"{channels} ch"
+        if channels == 1 and (source_channels or 1) > 1:
+            ch_text = "Mono (convertido de estéreo)"
         self._meta_channels.setText(f"Canales: {ch_text}")
         self._play_orig_btn.setEnabled(True)
         self._clear_audio_btn.setEnabled(True)
+
+    def set_mono(self, *, available: bool, on: bool) -> None:
+        """Botón de estéreo a mono. ``available``: la grabación tiene más de un canal."""
+        self._mono_btn.setEnabled(available)
+        self._mono_btn.setChecked(on)
+        self._mono_btn.setText("Mono: activado" if on else "Pasar a mono")
+        if on:
+            tip = "La grabación entra en mono: todo lo demás trabaja sobre ella. Pulsa para volver al estéreo."
+        elif available:
+            tip = ("Junta los dos canales en uno al principio de todo: antes de editar, restaurar, dinámica y ambientes. "
+                   "El archivo original no cambia.")
+        else:
+            tip = "Solo para grabaciones en estéreo."
+        self._mono_btn.setToolTip(tip)
 
     def set_audio_cleared(self) -> None:
         """Restablece etiquetas y botones cuando se quita el audio de la sesión."""
@@ -381,6 +407,7 @@ class RestorationTab(QWidget):
         self._meta_sr.setText("Frecuencia: —")
         self._meta_bits.setText("Profundidad: —")
         self._meta_channels.setText("Canales: —")
+        self.set_mono(available=False, on=False)
         self._play_orig_btn.setEnabled(False)
         self._clear_audio_btn.setEnabled(False)
 

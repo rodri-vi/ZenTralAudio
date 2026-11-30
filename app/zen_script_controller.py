@@ -100,6 +100,7 @@ class ZenScriptController(QObject):
     _sig_project_failed = Signal(str)
     _sig_patch = Signal(object)  # fragmento preparado (dict)
     _sig_session = Signal(object, str)  # (sesión, mensaje)
+    _sig_resampled = Signal(object, object)  # (sesión anterior, la misma sobre el audio nuevo)
     _sig_rendered = Signal(object, str)  # (RenderResult, clave)
     _sig_failed = Signal(str)
     _sig_transcribing = Signal(str, float)  # fase y fracción
@@ -117,11 +118,14 @@ class ZenScriptController(QObject):
         self._clipboard: tuple[int, int] | None = None
         self._listening_original = False
         self._closing = False
+        self._patching = 0  # cambios a medio colocar
+        self._swapping = False
         self._render_timer = QTimer(self)
         self._render_timer.setSingleShot(True)
         self._render_timer.setInterval(RENDER_DEBOUNCE_MS)
         self._render_timer.timeout.connect(self._render_now)
         self._sig_session.connect(self._on_session)
+        self._sig_resampled.connect(self._on_source_swapped)
         self._sig_rendered.connect(self._on_rendered)
         self._sig_failed.connect(self._on_failed)
         self._sig_project_failed.connect(self._on_project_failed)
@@ -195,6 +199,60 @@ class ZenScriptController(QObject):
         self.tab.set_history(False, False)
         self.tab.set_clipboard(False)
         self.refresh_engine_status()
+
+    def busy_reason(self) -> str | None:
+        """Por qué no se puede cambiar ahora el audio de partida (``None``: se puede)."""
+        if self.transcribing:
+            return "Espera a que termine la transcripción"
+        if self.voice.busy or self._patching:
+            return "Espera a que termine el cambio de voz"
+        return "Espera un momento" if self._swapping else None
+
+    def set_source_samples(self, samples: np.ndarray) -> None:
+        """La misma grabación en estéreo o en mono: las ediciones se conservan y se rehacen sobre ella."""
+        if self._source is None:
+            return
+        self._source_samples = samples
+        self._source["channels"] = int(samples.shape[0])
+        session = self.session
+        if session is None:
+            return
+        self._swapping = True
+        self.ctrl._sig_job_progress.emit(True, "Rehaciendo las ediciones...", -1.0)  # noqa: SLF001
+        self.ctrl.job_manager.submit(
+            "zenscript_source", lambda ctx: session.with_samples(samples), group_key="zenscript_source",
+            on_completed=lambda new: self._sig_resampled.emit(session, new),
+            on_failed=lambda exc: self._sig_resampled.emit(session, exc),
+            on_cancelled=lambda: self._sig_resampled.emit(session, None),
+        )
+
+    def _on_source_swapped(self, old: ZenScriptSession, new: Any) -> None:
+        self._swapping = False
+        if self.session is not old or self._closing:
+            return  # mientras tanto se ha cargado otra cosa
+        if not isinstance(new, ZenScriptSession):
+            logger.error("No se pudieron rehacer las ediciones: %s", new)
+            self._source_samples = old.samples
+            if self._source is not None:
+                self._source["channels"] = int(old.samples.shape[0])
+            self.ctrl.revert_mono_input(old.samples)
+            return
+        if len(new.patch_meta) != len(old.patch_meta):  # se ha añadido un fragmento justo mientras tanto
+            self.set_source_samples(new.samples)
+            return
+        new.adopt(old)
+        self.session = new
+        self._result = None
+        self.voice.reset()  # las versiones ya generadas eran para el audio anterior
+        self.voice.refresh_profile()
+        edited = new.state.order != [w.id for w in new.words] or new.history.can_undo()
+        if edited:
+            self._schedule_render()
+        if not edited or self._listening_original:
+            self._load_into_app(new.samples, edited=False)
+        self._refresh_view(None)
+        if self.ctrl.project is not None:
+            self.ctrl.project.on_edited()
 
     def export_comment(self) -> str | None:
         """Aviso para los metadatos si lo que suena lleva voz generada con IA."""
@@ -620,17 +678,24 @@ class ZenScriptController(QObject):
         order = list(s.state.order)
         paths = self.ctrl.paths
         self.tab.set_status("Ajustando los cortes para que no quede resto de la palabra anterior…")
+        self._patching += 1
         self.ctrl.job_manager.submit(
             "zenscript_patch",
             lambda ctx: prepare_patch(paths, s, order, i0, i1, cand, cancel_token=ctx.token),
             group_key="zenscript_patch", replace_group=False,
             on_completed=lambda out: self._sig_patch.emit(dict(out, session=s, units=units, cand=cand)),
-            on_failed=lambda exc: self._sig_failed.emit(str(exc)),
+            on_failed=lambda exc: self._sig_patch.emit({"error": str(exc)}),
+            on_cancelled=lambda: self._sig_patch.emit({}),
         )
 
     def _on_patch_ready(self, out: dict[str, Any]) -> None:
         from engine.zenscript.operations import replace
 
+        self._patching -= 1
+        if "audio" not in out:
+            if "error" in out:
+                self._on_failed(out["error"])
+            return
         s, cand, units = self.session, out["cand"], out["units"]
         if s is None or out["session"] is not s:
             return
@@ -682,7 +747,7 @@ class ZenScriptController(QObject):
 
     def _on_rendered(self, result: RenderResult, key: str) -> None:
         session = self.session
-        if session is None or session._key() != key:  # noqa: SLF001
+        if session is None or session._key() != key or result.samples.shape[0] != session.samples.shape[0]:  # noqa: SLF001
             return  # obsoleto: ya hubo otra edición
         session._cache = (key, result)  # noqa: SLF001
         self._result = result

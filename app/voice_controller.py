@@ -141,6 +141,10 @@ class VoiceController(QObject):
         self.tab.result_bar.hide()
         self.tab.set_voice_progress(None)
 
+    @property
+    def busy(self) -> bool:
+        return self._creating or self._active is not None or bool(self._queue)
+
     def pending_ids(self) -> set[int]:
         reqs = [*self._queue, *([self._active] if self._active is not None else [])]
         return {w for r in reqs for w in r.units}

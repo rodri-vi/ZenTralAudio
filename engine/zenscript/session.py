@@ -78,6 +78,7 @@ class ZenScriptSession:
         self._rewrite: set[int] = set()
         self.recovered: list[str] = []  # fragmentos dañados del proyecto que han vuelto a lo que se dijo
         self.patch_meta: dict[int, dict[str, Any]] = {}  # Voice Patch: fragmentos añadidos
+        self._full_patches: dict[int, np.ndarray] = {}  # como se crearon, si la sesión tiene otros canales
         self.context: SourceContext = build_context(samples, sample_rate, self.words, features)
         self.history = History(EditState(order=[w.id for w in self.words]))
         self._cache: tuple[str, RenderResult] | None = None
@@ -129,11 +130,11 @@ class ZenScriptSession:
         """
         from engine.zenscript.analysis import compute_features
 
+        wid = PATCH_ID_BASE + len(self.patch_meta)
         if audio.shape[0] != self.samples.shape[0]:
             raise ValueError("El fragmento debe tener los mismos canales que la grabación.")
         if not np.all(np.isfinite(audio)):
             raise ValueError("El fragmento contiene audio dañado.")
-        wid = PATCH_ID_BASE + len(self.patch_meta)
         dur = audio.shape[1] / self.sample_rate
         if span is not None:
             start, end = max(0.0, float(span[0])), min(dur, float(span[1]))
@@ -163,6 +164,37 @@ class ZenScriptSession:
         }
         self._cache = None
         return wid
+
+    def _add_conformed(self, audio: np.ndarray, meta: dict[str, Any], edges: PatchEdges | None,
+                       span: tuple[float, float] | None) -> int:
+        """Fragmento de otra sesión de la misma grabación, quizá con otros canales (estéreo o mono)."""
+        from engine.dsp.downmix import conform_channels
+
+        wid = self.add_patch(conform_channels(audio, self.samples.shape[0]), meta["text"], kind=meta["kind"],
+                             synthetic=meta["synthetic"], profile_id=meta.get("profile_id"),
+                             details=meta.get("details"), edges=edges, span=span)
+        if audio.shape[0] != self.samples.shape[0]:
+            self._full_patches[wid] = audio  # al volver a los canales de antes no se pierde nada
+        return wid
+
+    def with_samples(self, samples: np.ndarray) -> ZenScriptSession:
+        """La misma edición sobre otra versión de la grabación (p. ej. en mono). No copia el historial vivo."""
+        if samples.shape[1] != self.samples.shape[1]:
+            raise ValueError("El audio no coincide con el de la sesión (duración distinta).")
+        new = type(self)(samples, self.sample_rate, self.words, language=self.language,
+                         source_path=self.source_path, fingerprint=self.fingerprint)
+        for wid, meta in list(self.patch_meta.items()):
+            edges = PatchEdges(**meta["edges"]) if meta.get("edges") else None
+            span = tuple(meta["span"]) if meta.get("span") else None
+            new._add_conformed(self._full_patches.get(wid, self.context.patches[wid]), meta, edges, span)
+            new.patch_meta[wid]["created_at"] = meta.get("created_at", "")
+        new._rewrite = set(self._rewrite)
+        return new
+
+    def adopt(self, other: ZenScriptSession) -> None:
+        """Toma de ``other`` lo que el usuario puede haber cambiado mientras se preparaba ``with_samples``."""
+        self.history, self.settings = other.history, other.settings
+        self.voice_profile_id, self.recovered = other.voice_profile_id, other.recovered
 
     def _said_instead(self, meta: dict[str, Any]) -> np.ndarray:
         """Audio original de lo que un fragmento sustituye (para recuperar proyectos dañados)."""
@@ -220,7 +252,7 @@ class ZenScriptSession:
             for wid in self.patch_meta:
                 target = assets / f"patch_{wid}.wav"
                 if wid in self._rewrite or not target.is_file():
-                    sf.write(str(target), self.context.patches[wid].T, self.sample_rate, subtype="FLOAT")
+                    sf.write(str(target), self._full_patches.get(wid, self.context.patches[wid]).T, self.sample_rate, subtype="FLOAT")
             self._rewrite.clear()
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
@@ -255,9 +287,7 @@ class ZenScriptSession:
                     audio, edges, span = session._said_instead(meta), None, None
                     meta = dict(meta, kind="reused", synthetic=False)
                     session._rewrite.add(int(meta["id"]))
-                wid = session.add_patch(audio, meta["text"], kind=meta["kind"], synthetic=meta["synthetic"],
-                                        profile_id=meta.get("profile_id"), details=meta.get("details"),
-                                        edges=edges, span=span)
+                wid = session._add_conformed(audio, meta, edges, span)
                 if wid != int(meta["id"]):
                     raise ValueError("Proyecto dañado: los fragmentos de Voice Patch no coinciden.")
                 session.patch_meta[wid]["created_at"] = meta.get("created_at", "")

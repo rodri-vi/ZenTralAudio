@@ -235,6 +235,14 @@ pregunta dónde está). Al cerrar o abrir otra cosa con ediciones sin guardar, p
 cierra de golpe se ofrece recuperar el trabajo al volver a abrirlo. Las ediciones que versiones anteriores
 guardaban solas están en *Abrir proyecto reciente > Ediciones antiguas*.
 
+### Estéreo a mono
+
+El botón **Pasar a mono** de la pestaña principal junta los dos canales (media) al principio de toda la cadena: Zen
+Script, la restauración, la dinámica y los ambientes parten ya del mono. Se puede volver al estéreo cuando se quiera,
+las ediciones se conservan, el archivo original no cambia y queda guardado en el proyecto. Cada audio se abre siempre
+como está en el archivo. Si los canales están en contrafase (al sumarlos se anulan), avisa. Un ambiente con sala o
+capas estéreo puede volver a abrir la salida; los canales del archivo final se eligen al exportar.
+
 ### Dinámica y EQ en tiempo real
 
 La pestaña **DINÁMICA Y EQ** se oye al momento: el ecualizador, la puerta, el expansor, el compresor y el limitador
