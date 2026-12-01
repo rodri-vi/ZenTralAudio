@@ -128,7 +128,7 @@ class MainMenus:
         self._add(play_menu, tr("Bucle"), player.toggle_loop, "L")
         self._add(play_menu, tr("Procesado ON / OFF (comparar con el original)"), player.toggle_bypass, "B")
         self._add(play_menu, tr("Escuchar A / B"), player.toggle_ab, "Shift+B")
-        self._add(play_menu, tr("Guardar B → A"), player.snapshot_a_requested.emit)
+        self._add(play_menu, tr("Guardar B en A"), player.snapshot_a_requested.emit)
         self._add_commands(play_menu, ("compare",))
         play_menu.addSeparator()
         self._add(play_menu, tr("Quitar la selección de fragmento"), player.clear_selection_requested.emit, "Escape")

@@ -113,11 +113,11 @@ class Knob(QAbstractSlider):
 
         if self._large:
             # Anillos concéntricos alrededor de la perilla, como en las reverbs clásicas.
-            for i in range(4):
+            for i in range(3):
                 ring = QColor(accent)
-                ring.setAlpha(150 - i * 30)
-                p.setPen(QPen(ring, track_w * 0.55))
-                inset = track_w * (0.4 + i * 0.9)
+                ring.setAlpha(46 - i * 13)
+                p.setPen(QPen(ring, 1.4))
+                inset = track_w * (2.6 + i * 0.9)
                 p.drawArc(rect.adjusted(inset, inset, -inset, -inset).toRect(), 0, 360 * 16)
 
         # Pista completa del recorrido
@@ -140,10 +140,8 @@ class Knob(QAbstractSlider):
             body.setColorAt(0.0, QColor(Palette.KNOB_LARGE_TOP))
             body.setColorAt(1.0, QColor(Palette.KNOB_LARGE_BOTTOM))
         else:
-            light = QColor(accent).lighter(135)
-            body.setColorAt(0.0, light)
-            body.setColorAt(0.55, accent)
-            body.setColorAt(1.0, QColor(accent).darker(220))
+            body.setColorAt(0.0, QColor(Palette.KNOB_TOP))
+            body.setColorAt(1.0, QColor(Palette.KNOB_BOTTOM))
         p.setPen(QPen(Palette.rgba(Palette.KNOB_OUTLINE), 1.2))
         p.setBrush(body)
         p.drawEllipse(center, body_r, body_r)
@@ -161,7 +159,7 @@ class Knob(QAbstractSlider):
         inner = body_r * (0.35 if not self._large else 0.55)
         outer = body_r * 0.92
         dx, dy = math.cos(ang), -math.sin(ang)
-        pointer = QColor("#0D0D0D") if not self._large else QColor(Palette.ACCENT_PRIMARY)  # sobre oro: oscuro en ambos temas
+        pointer = QColor(accent) if self._large else QColor(Palette.TEXT_PRIMARY if enabled else Palette.BORDER)
         p.setPen(QPen(pointer, max(2.0, side * (0.035 if self._large else 0.05)), Qt.PenStyle.SolidLine,
                       Qt.PenCapStyle.RoundCap))
         p.drawLine(center + QPointF(dx * inner, dy * inner), center + QPointF(dx * outer, dy * outer))

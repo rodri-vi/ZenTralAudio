@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.theme import Palette
+from app.theme import Palette, set_button_look
 from app.widgets.safe_paint import safe_paint
 from app.widgets.transcript_view import TranscriptView
 from core.i18n import plural, tr
@@ -332,6 +332,7 @@ class EditTimeline(QWidget):
 
     def set_data(self, envelope: list[float], duration: float, joins: list[tuple[float, bool]]) -> None:
         self._env, self._duration, self._joins = envelope, duration, joins
+        self.setVisible(bool(envelope))
         self.update()
 
     def set_position(self, seconds: float) -> None:
@@ -346,9 +347,11 @@ class EditTimeline(QWidget):
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        p.fillRect(r, Palette.qcolor(Palette.BG_MAIN, 230))
-        p.setPen(QPen(QColor(Palette.BORDER)))
-        p.drawRect(r)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(Palette.PANEL_PRIMARY))
+        p.drawRoundedRect(r, 8, 8)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         if not self._env or self._duration <= 0:
             p.setPen(QColor(Palette.TEXT_SECONDARY))
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, tr("Transcribe un audio para editarlo desde el texto"))
@@ -423,15 +426,13 @@ class ZenScriptTab(QWidget):
         self._voice_busy = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 10, 12, 10)
+        root.setContentsMargins(16, 8, 16, 12)
         root.setSpacing(8)
 
         # --- cabecera
         head = QHBoxLayout()
-        title = QLabel(
-            tr("<span style=\"font-size:20px;font-weight:800;color:{0}\">Zen</span><span "
-               "style=\"font-size:20px;font-weight:800;color:{1}\">Script</span>").format(Palette.TEXT_PRIMARY, Palette.ACCENT_PRIMARY)
-        )
+        title = QLabel("ZenScript")
+        title.setObjectName("FileTitle")
         self._transcribe_btn = QPushButton(tr("Transcribir"))
         self._transcribe_btn.setObjectName("PrimaryButton")
         self._transcribe_btn.setEnabled(False)
@@ -505,7 +506,9 @@ class ZenScriptTab(QWidget):
         self._text.anchorClicked.connect(self._on_anchor)
         self._text.edit_requested.connect(self._on_edit_requested)
         self._text.menu_requested.connect(self._show_menu)
-        self._text.setStyleSheet(f"font-size: 16px; background: {Palette.BG_MAIN};")
+        self._text.setStyleSheet(
+            f"QTextBrowser {{ font-size: 17px; background: {Palette.PANEL_PRIMARY}; border: none; border-radius: 10px; }}")
+        self._text.set_invitation(tr("Pulsa «Transcribir» para editar el audio desde el texto"))
         self._text.selectionChanged.connect(self._refresh_buttons)
         root.addWidget(self._text, stretch=1)
 
@@ -520,6 +523,7 @@ class ZenScriptTab(QWidget):
 
         # --- línea de tiempo y avisos
         self.timeline = EditTimeline()
+        self.timeline.hide()
         self.timeline.seek_requested.connect(self.seek_requested.emit)
         root.addWidget(self.timeline)
         foot = QHBoxLayout()
@@ -535,6 +539,7 @@ class ZenScriptTab(QWidget):
         foot.addWidget(self._warnings)
         root.addLayout(foot)
         self._warning_times: list[float] = []
+        self._show_voice_status()
         self._refresh_buttons()
 
     # ------------------------------------------------------------------ estado externo
@@ -614,6 +619,7 @@ class ZenScriptTab(QWidget):
     def _show_voice_status(self) -> None:
         """Lo que se está haciendo no lo tapa un aviso: se ven los dos."""
         self._voice_status.setText("  ·  ".join(t for t in (self._voice_task, self._voice_note) if t))
+        self._voice_status.setVisible(bool(self._tokens) or bool(self._voice_task) or self._voice_note != VOICE_HINT)
 
     def refresh_language(self, translate) -> None:  # noqa: ANN001
         self._voice_note = translate(self._voice_note)
@@ -737,6 +743,8 @@ class ZenScriptTab(QWidget):
         before = self._clicked
         chosen = self._tokens[before].word_id if before is not None and before < len(self._tokens) else None
         self._tokens = list(tokens)
+        self._show_voice_status()
+        set_button_look(self._transcribe_btn, "" if self._tokens else "PrimaryButton")  # ya transcrito, deja de ser lo principal
         # La última palabra pulsada se sigue por lo que es, no por el sitio: el texto puede haber cambiado.
         self._clicked = None if chosen is None or chosen < 0 else next(
             (i for i, t in enumerate(self._tokens) if t.word_id == chosen), None)

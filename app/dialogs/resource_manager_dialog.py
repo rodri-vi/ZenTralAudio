@@ -54,6 +54,7 @@ class ResourceManagerDialog(QDialog):
         layout.addWidget(info)
 
         self._table = QTableWidget(0, 6)
+        self._table.verticalHeader().setVisible(False)
         self._table.setHorizontalHeaderLabels(
             [tr("Recurso"), tr("Tipo / Ambiente"), tr("Fuente y Autor"), tr("Licencia"), tr("Estado"), tr("Restricciones / Notas")]
         )

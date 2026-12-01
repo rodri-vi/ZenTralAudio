@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.theme import Palette
 from core.i18n import tr
 
 
@@ -62,10 +61,11 @@ class DynamicParamPanel(QWidget):
         outer.setSpacing(6)
 
         header = QHBoxLayout()
-        title = QLabel(tr("Parámetros Avanzados Reales de la Cadena"))
-        title.setStyleSheet(f"color: {Palette.ACCENT_SECONDARY}; font-weight: 600;")
+        title = QLabel(tr("Opciones avanzadas"))
+        title.setObjectName("SectionTitle")
         self._reset_btn = QPushButton(tr("Restablecer valores"))
         self._reset_btn.setToolTip(tr("Devuelve los parámetros avanzados a los valores del preset/modelo."))
+        self._reset_btn.setObjectName("QuietButton")
         self._reset_btn.clicked.connect(self.reset_requested.emit)
         header.addWidget(title)
         header.addStretch(1)
@@ -111,8 +111,8 @@ class DynamicParamPanel(QWidget):
             box_layout.setContentsMargins(10, 8, 10, 10)
             box_layout.setSpacing(8)
 
-            cat_label = QLabel(category.upper())
-            cat_label.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY}; font-size: 11px; font-weight: 700;")
+            cat_label = QLabel(category)
+            cat_label.setStyleSheet("font-size: 14px; font-weight: 600;")
             box_layout.addWidget(cat_label)
 
             grid = QGridLayout()

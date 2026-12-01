@@ -281,6 +281,11 @@ volver al estéreo cuando se quiera, las ediciones se conservan, el archivo orig
 guardada en el proyecto. Cada audio se abre siempre como está en el archivo. Un ambiente con sala o
 capas estéreo puede volver a abrir la salida; los canales del archivo final se eligen al exportar.
 
+### Reproductor
+
+La barra de abajo enseña **la voz antes y después**: arriba la grabación y abajo el resultado; brilla la mitad que se
+oye. Un clic salta a ese punto y arrastrando se recorre. Está en todas las pestañas.
+
 ### Idiomas y temas
 
 En **Ajustes** se elige el idioma de la interfaz (**español**, **inglés** o **catalán**) y uno de los siete temas:

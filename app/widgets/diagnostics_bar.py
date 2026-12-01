@@ -40,12 +40,8 @@ class DiagnosticsBar(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("DiagnosticsBar")
-        self.setStyleSheet(
-            f"QFrame#DiagnosticsBar {{ background: {Palette.PANEL_SECONDARY}; border: 1px solid {Palette.BORDER};"
-            " border-radius: 6px; }"
-        )
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 4, 10, 4)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
 
         self._quality_lbl = QLabel(tr("Calidad: —"))
@@ -63,7 +59,7 @@ class DiagnosticsBar(QFrame):
         self._details_btn.setEnabled(False)
         self._details_btn.clicked.connect(self._show_details)
         self._apply_btn = QPushButton(tr("Aplicar recomendación"))
-        self._apply_btn.setObjectName("PrimaryButton")
+        self._details_btn.setObjectName("QuietButton")
         self._apply_btn.setEnabled(False)
         self._apply_btn.clicked.connect(self._apply)
 

@@ -116,7 +116,7 @@ def test_language_and_theme_go_and_come_back_without_losing_anything(env) -> Non
     order, playing = list(session.state.order), e.playing
     assert live_ui.apply_language("en") == "en" and live_ui.apply_theme("forest", e.paths) == "forest"
     english = _texts(e.win)
-    assert e.win.tabs.tabText(0) == "AI RESTORATION" and Palette.NAME == "forest"
+    assert e.win.tabs.tabText(0) == "AI Restoration" and Palette.NAME == "forest"
     assert "Mono" in e.tab.waveform._labels[0] and "right channel" in e.tab.waveform._labels[0]  # noqa: SLF001
     assert "Bit depth" in e.tab._meta_bits.text() and e.tab._file_name_lbl.text().endswith(".wav")  # noqa: SLF001
     assert e.win.menus._shortcut_rows and "File" in {r[0] for r in e.win.menus._shortcut_rows}  # noqa: SLF001
@@ -126,7 +126,7 @@ def test_language_and_theme_go_and_come_back_without_losing_anything(env) -> Non
     assert not any("#d4af37" in row[2] for row in english if len(row) > 2)  # nada del dorado de antes
     live_ui.apply_theme("sand", e.paths)
     live_ui.apply_language("ca")
-    assert e.win.tabs.tabText(0) == "RESTAURACIÓ IA"
+    assert e.win.tabs.tabText(0) == "Restauració IA"
     live_ui.apply_theme("dark", e.paths)
     live_ui.apply_language("es")
     assert _texts(e.win) == before
@@ -152,7 +152,7 @@ def test_settings_preview_and_cancel(env, monkeypatch) -> None:  # noqa: ANN001
     assert [d._language_combo.itemText(i) for i in range(3)] == ["Español", "English", "Català"]  # noqa: SLF001
     assert "Bosc" in d._theme_combo.itemText(2)  # noqa: SLF001
     d.reject()
-    assert Palette.NAME == "dark" and i18n.language() == "es" and e.win.tabs.tabText(0) == "RESTAURACIÓN IA"
+    assert Palette.NAME == "dark" and i18n.language() == "es" and e.win.tabs.tabText(0) == "Restauración IA"
     assert cfg.settings.ui_theme == "dark" and cfg.settings.ui_language == "es"
     d = SettingsDialog(e.paths, cfg, e.win)
     d._theme_combo.setCurrentIndex(d._theme_combo.findData("wine"))  # noqa: SLF001

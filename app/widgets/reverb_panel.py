@@ -4,16 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from app.theme import Palette
 from app.widgets.knob import KnobControl
 from app.widgets.safe_paint import safe_paint
 from core.i18n import tr
-
-DEEP_COPPER = Palette.DEEP_COPPER
 
 ENVIRONMENT_DESCRIPTIONS: dict[str, str] = {
     "estudio": tr("sala tratada, casi sin reflexiones; voz cercana y seca"),
@@ -36,24 +34,24 @@ ENVIRONMENT_DESCRIPTIONS: dict[str, str] = {
 Spec = tuple[str, str, int, int, int, str, float, str]
 
 MAIN_SPECS: list[Spec] = [
-    ("reverb_mix", "MIX", 0, 100, 28, "%", 1.0, tr("Mezcla seco/húmedo: cantidad de reverberación aplicada a la voz.")),
-    ("predelay_ms", tr("PRE-DELAY"), 0, 120, 14, "ms", 1.0, tr("Retardo antes de las primeras reflexiones.")),
+    ("reverb_mix", "Mix", 0, 100, 28, "%", 1.0, tr("Mezcla seco/húmedo: cantidad de reverberación aplicada a la voz.")),
+    ("predelay_ms", tr("Pre-delay"), 0, 120, 14, "ms", 1.0, tr("Retardo antes de las primeras reflexiones.")),
 ]
-DECAY_SPEC: Spec = ("decay_s", "DECAY", 10, 800, 120, "s", 0.01, tr("Tiempo de caída (RT60) de la cola reverberante."))
+DECAY_SPEC: Spec = ("decay_s", "Decay", 10, 800, 120, "s", 0.01, tr("Tiempo de caída (RT60) de la cola reverberante."))
 SECTIONS: list[tuple[str, str, list[Spec]]] = [
-    ("ROOM", Palette.ACCENT_PRIMARY, [
+    ("Room", Palette.ACCENT_PRIMARY, [
         ("room_size", tr("Size"), 5, 100, 45, "%", 1.0, tr("Escala las reflexiones tempranas y la amplitud espacial.")),
         ("damping", tr("HF Damping"), 0, 100, 45, "%", 1.0, tr("Absorción de agudos en la cola reverberante.")),
     ]),
-    (tr("DRY / WET"), Palette.WARNING, [
+    (tr("Dry / wet"), Palette.ACCENT_PRIMARY, [
         ("direct_level", tr("Dry"), 0, 150, 100, "%", 1.0, tr("Nivel de la voz seca frente a la sala.")),
         ("reflected_level", tr("Wet"), 0, 150, 40, "%", 1.0, tr("Nivel de las reflexiones y la cola difusa.")),
     ]),
-    ("STEREO", Palette.ACCENT_SECONDARY, [
+    ("Stereo", Palette.ACCENT_PRIMARY, [
         ("stereo_width", tr("Width"), 0, 150, 100, "%", 1.0, tr("Amplitud de la imagen estéreo resultante.")),
         ("pan", tr("Pan"), -100, 100, 0, "%", 1.0, tr("Izquierda (-100) / centro (0) / derecha (+100).")),
     ]),
-    ("DISTANCE", DEEP_COPPER, [
+    ("Distance", Palette.ACCENT_PRIMARY, [
         ("apparent_distance", tr("Distance"), 0, 100, 20, "%", 1.0,
          tr("Simula alejamiento con el balance directo/reflejado y la absorción del aire.")),
     ]),
@@ -74,11 +72,12 @@ class KnobSection(QFrame):
         self.setObjectName("KnobSection")
         self._color = QColor(color)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(14, 10, 14, 10)
         layout.setSpacing(2)
         header = QLabel(title)
-        header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header.setStyleSheet(f"color: {color}; font-size: 14px; font-weight: 800; letter-spacing: 1px;")
+        header.setStyleSheet("font-size: 14px; font-weight: 600;")
+        header.setProperty("userText", True)  # término técnico: igual en todos los idiomas
+        header.setVisible(bool(title))
         layout.addWidget(header)
         self.grid = QGridLayout()
         self.grid.setHorizontalSpacing(6)
@@ -92,8 +91,8 @@ class KnobSection(QFrame):
         r = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
         fill = Palette.rgba(Palette.SECTION_FILL)
         p.setBrush(fill)
-        p.setPen(QPen(self._color, 2.2))
-        p.drawRoundedRect(r, 14, 14)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(r, 10, 10)
         p.end()
 
 
@@ -112,13 +111,16 @@ class ReverbPanel(QFrame):
 
         # Cabecera: nombre del módulo + estado de la IR + botones (los inserta la pestaña)
         self.header = QHBoxLayout()
-        brand = QLabel(
-            tr("<span style=\"color:{0}; font-size:24px; font-weight:800;\">ZenTral</span><span "
-               "style=\"color:{1}; font-size:24px; font-weight:800;\">Room</span>").format(Palette.TEXT_PRIMARY, Palette.ACCENT_PRIMARY)
-        )
-        brand.setTextFormat(Qt.TextFormat.RichText)
+        brand = QLabel("ZenTralRoom")
+        brand.setObjectName("FileTitle")
         self.header.addWidget(brand)
-        self.header.addStretch(1)
+        self.header.addSpacing(16)
+        # Qué sala es y de dónde sale, junto al nombre: deja el alto para los mandos.
+        self.description = QLabel("")
+        self.description.setWordWrap(True)
+        self.description.setTextFormat(Qt.TextFormat.RichText)
+        self.description.setStyleSheet(f"color: {Palette.TEXT_PRIMARY}; font-size: 12px;")
+        self.header.addWidget(self.description, stretch=1)
         root.addLayout(self.header)
 
         body = QHBoxLayout()
@@ -127,24 +129,18 @@ class ReverbPanel(QFrame):
         left = QVBoxLayout()
         left.setSpacing(4)
         for spec in MAIN_SPECS:
-            left.addWidget(self._make(spec, Palette.WARNING, diameter=58))
+            left.addWidget(self._make(spec, Palette.ACCENT_PRIMARY, diameter=58))
         body.addLayout(left)
 
-        body.addWidget(self._make(DECAY_SPEC, Palette.WARNING, diameter=176, large=True),
+        body.addWidget(self._make(DECAY_SPEC, Palette.ACCENT_PRIMARY, diameter=164, large=True),
                        alignment=Qt.AlignmentFlag.AlignVCenter)
 
         for title, color, specs in SECTIONS:
-            section = KnobSection(title, color)
+            section = KnobSection(title if len(specs) > 1 else "", color)  # un solo mando ya lleva su nombre
             for i, spec in enumerate(specs):
-                section.grid.addWidget(self._make(spec, color, diameter=54, bipolar=spec[2] < 0), i, 0)
+                section.grid.addWidget(self._make(spec, color, diameter=64, bipolar=spec[2] < 0), 0, i, Qt.AlignmentFlag.AlignVCenter)
             body.addWidget(section, stretch=len(specs))
         root.addLayout(body, stretch=1)
-
-        self.description = QLabel("")
-        self.description.setWordWrap(True)
-        self.description.setTextFormat(Qt.TextFormat.RichText)
-        self.description.setStyleSheet(f"color: {Palette.TEXT_PRIMARY}; font-size: 13px;")
-        root.addWidget(self.description)
 
     def _make(self, spec: Spec, color: str, *, diameter: int, large: bool = False,
               bipolar: bool = False) -> KnobControl:
@@ -169,16 +165,10 @@ class ReverbPanel(QFrame):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath()
-        path.addRoundedRect(r, 16, 16)
+        path.addRoundedRect(r, 10, 10)
         bg = QLinearGradient(r.topLeft(), r.bottomRight())
         bg.setColorAt(0.0, QColor(Palette.PLUGIN_TOP))
         bg.setColorAt(0.45, QColor(Palette.PLUGIN_MID))
         bg.setColorAt(1.0, QColor(Palette.PLUGIN_BOTTOM))
         p.fillPath(path, bg)
-        glow = QRadialGradient(QPointF(r.width() * 0.3, r.height() * 0.55), r.width() * 0.45)
-        glow.setColorAt(0.0, Palette.qcolor(Palette.WARNING, 40))
-        glow.setColorAt(1.0, Palette.qcolor(Palette.WARNING, 0))
-        p.fillPath(path, glow)
-        p.setPen(QPen(Palette.qcolor(Palette.ACCENT_SECONDARY, 170), 1.5))
-        p.drawPath(path)
         p.end()

@@ -6,6 +6,7 @@ import logging
 import sys
 import threading
 import uuid
+import weakref
 from dataclasses import dataclass, field, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from app.preview_player import PreviewPlayer
 from app.restoration_tab import RestorationTab
 from app.spectrogram_widget import compute_spectrogram_image
 from app.widgets.dynamic_param_panel import UIParamDefinition
+from app.widgets.voice_strip import peaks as strip_peaks
 from core.configuration import ConfigManager
 from core.exceptions import ZenTralAudioError
 from core.i18n import decimal_mark, tr
@@ -150,6 +152,7 @@ class AppController(QObject):
     _sig_load_failed = Signal(str)
     _sig_render_ready = Signal(object)
     _sig_diagnostics_ready = Signal(object, object, object)  # (report, quality, samples)
+    _sig_strip = Signal(object)
     _sig_quality_after = Signal(object, object)  # (score, rendered)
     _sig_loudness_ready = Signal(str, object)  # (resumen, rendered)
     _sig_match_profile_ready = Signal(object)
@@ -215,6 +218,8 @@ class AppController(QObject):
         self._sd_stream: Any = None
         self._render_generation = 0
         self._last_diagnostics: Any = None
+        self._strip_wanted: tuple[int, int] = (0, 0)
+        self._strip_peaks: dict[int, tuple[Any, Any]] = {}
         self._match_profile: dict[str, Any] | None = None
         self.zen_script: Any = None
         self.project: Any = None  # ProjectController
@@ -230,6 +235,10 @@ class AppController(QObject):
         self._ui_timer = QTimer(self)
         self._ui_timer.setInterval(33)
         self._ui_timer.timeout.connect(self._on_playback_tick)
+        self._strip_timer = QTimer(self)  # la tira de voz sigue a la grabación y al resultado, suenen o no
+        self._strip_timer.setInterval(200)
+        self._strip_timer.timeout.connect(self._refresh_strip)
+        self._strip_timer.start()
 
         # Vigila cambios de dispositivo de salida (AirPods, interfaces USB...) y
         # streams que CoreAudio ha cerrado al desconectar el dispositivo.
@@ -255,6 +264,7 @@ class AppController(QObject):
         self._sig_load_failed.connect(self._show_error)
         self._sig_render_ready.connect(self._apply_rendered_audio)
         self._sig_diagnostics_ready.connect(self._apply_diagnostics)
+        self._sig_strip.connect(self._show_strip)
         self._sig_quality_after.connect(self._apply_quality_after)
         self._sig_loudness_ready.connect(self._apply_loudness_readout)
         self.restoration_tab.diagnostics.apply_recommendation_requested.connect(self._apply_recommendation)
@@ -1625,6 +1635,37 @@ class AppController(QObject):
         peaks = np.max(np.abs(block), axis=1)
         return [float(rms[0]), float(rms[1])], [float(peaks[0]), float(peaks[1])]
 
+    def _refresh_strip(self) -> None:
+        """Pide los picos de la tira cuando cambia la grabación o el resultado."""
+        with self._pb_lock:
+            original, result = self._playback.samples_original, self._playback.samples_processed
+        want = (id(original) if original is not None else 0, id(result) if result is not None else 0)
+        if want == self._strip_wanted:
+            return
+        self._strip_wanted = want
+        if original is None:
+            self._strip_peaks.clear()
+            self.preview_player.set_waves(None, None)
+            return
+        pair = [x for x in (original, result) if x is not None]
+        # De cada audio se recuerda cuál era sin retenerlo en memoria (otro puede acabar con el mismo id).
+        known = {id(x): found for x in pair if (found := self._strip_peaks.get(id(x))) and found[0]() is x}
+
+        def _job(ctx: Any) -> dict[int, tuple[Any, Any]]:
+            return {id(x): known.get(id(x)) or (weakref.ref(x), strip_peaks(x)) for x in pair}
+
+        self.job_manager.submit("strip_peaks", _job, group_key="strip_peaks",
+                                on_completed=lambda out: self._sig_strip.emit((want, out)),
+                                on_failed=lambda exc: logger.debug("Tira de voz no disponible: %s", exc))
+
+    def _show_strip(self, done: tuple[tuple[int, int], dict[int, tuple[Any, Any]]]) -> None:
+        want, found = done
+        if want != self._strip_wanted:
+            return
+        self._strip_peaks = found
+        original, result = (found[k][1] if k in found else None for k in want)
+        self.preview_player.set_waves(original, result)
+
     def _on_playback_tick(self) -> None:
         with self._pb_lock:
             playing = self._playback.playing
@@ -2161,6 +2202,7 @@ class AppController(QObject):
             reveal_in_file_manager(path)
 
     def shutdown(self) -> None:
+        self._strip_timer.stop()
         if self.zen_script is not None:
             self.zen_script.shutdown()
         self._preview_render_timer.stop()

@@ -12,8 +12,10 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QContextMenuEvent, QKeyEvent, QMouseEvent, QTextCursor
+from PySide6.QtGui import QContextMenuEvent, QKeyEvent, QMouseEvent, QPainter, QTextCursor
 from PySide6.QtWidgets import QApplication, QTextBrowser, QWidget
+
+from app.widgets.brand_background import draw_invitation
 
 
 class TranscriptView(QTextBrowser):
@@ -31,6 +33,30 @@ class TranscriptView(QTextBrowser):
                                      | Qt.TextInteractionFlag.TextSelectableByKeyboard)
         self._kept: tuple[int, int] | None = None
         self._kept_at = 0.0
+        self._invitation = ""
+
+    def set_invitation(self, text: str) -> None:
+        """Qué hacer mientras no hay texto."""
+        self._invitation = text
+        self.viewport().update()
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802
+        # Líneas de unos 80 caracteres: se leen de un vistazo y no cruzan toda la pantalla.
+        column = min(event.size().width() + self._side() * 2, int(self.fontMetrics().averageCharWidth() * 92))
+        side = max(20, (self.width() - column) // 2)
+        if side != self._side():
+            self.setViewportMargins(side, 16, side, 8)
+        super().resizeEvent(event)
+
+    def _side(self) -> int:
+        return self.viewportMargins().left()
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001, N802
+        super().paintEvent(event)
+        if self._invitation and not self.toPlainText():
+            p = QPainter(self.viewport())
+            draw_invitation(p, self.viewport().rect(), self._invitation)
+            p.end()
 
     def selected_range(self) -> tuple[int, int] | None:
         cur = self.textCursor()

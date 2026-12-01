@@ -127,7 +127,7 @@ def test_turning_a_knob_right_after_opening_is_heard(env):
     e = env()
     e.load()
     tab, pb = e.win.dynamics_tab, e.ctrl._playback
-    assert tab.bypass.text() == "ACTIVO"
+    assert tab.bypass.text() == "Activo"
     assert _wait(e.app, lambda: pb.live_base is not None and pb.samples_processed is not None)
     assert pb.samples_processed is pb.live_base and not pb.live_on  # nada que calcular todavía
     before = pb.live_base.copy()

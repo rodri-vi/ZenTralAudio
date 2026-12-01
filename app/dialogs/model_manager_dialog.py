@@ -51,6 +51,7 @@ class ModelManagerDialog(QDialog):
         layout.addWidget(info)
 
         self._table = QTableWidget(0, 6)
+        self._table.verticalHeader().setVisible(False)
         self._table.setHorizontalHeaderLabels(
             [tr("Modelo"), tr("Frecuencia"), tr("Licencia (Código / Pesos)"), tr("Estado"), tr("Tamaño aprox."), tr("Notas técnicas")]
         )

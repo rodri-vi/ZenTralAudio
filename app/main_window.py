@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QColor
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
@@ -27,8 +27,8 @@ from app.app_controller import AppController
 from app.environment_tab import EnvironmentTab
 from app.preview_player import PreviewPlayer
 from app.restoration_tab import RestorationTab
-from app.theme import apply_zentral_theme
-from app.widgets.brand_background import BrandBackground
+from app.theme import Palette, apply_zentral_theme
+from app.widgets.brand_background import BrandBackground, logo_glyph
 from core.configuration import ConfigManager
 from core.i18n import tr
 from core.job_manager import JobManager
@@ -70,9 +70,10 @@ class MainWindow(QMainWindow):
         header = QFrame()
         header.setObjectName("HeaderBar")
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(16, 10, 16, 10)
-        header_layout.setSpacing(10)
+        header_layout.setContentsMargins(16, 8, 16, 4)
+        header_layout.setSpacing(4)
 
+        self._brand_mark = QLabel()
         brand_main = QLabel("ZenTral")
         brand_main.setObjectName("BrandTitle")
         brand_accent = QLabel("Audio")
@@ -90,12 +91,20 @@ class MainWindow(QMainWindow):
         self._project_btn.setText(tr("Proyecto ▾"))
         self._project_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._project_btn.setToolTip(tr("Guarda el trabajo para seguir otro día. El audio original no se modifica nunca."))
-        self._export_btn = QPushButton(tr("Exportar..."))
+        self._export_btn = QPushButton(tr("Exportar…"))
         self._export_btn.setObjectName("PrimaryButton")
+        for quiet in (self._magic_btn, self._models_btn, self._resources_btn, self._settings_btn, self._project_btn):
+            quiet.setObjectName("QuietButton")
+        self._show_brand_mark()
 
-        header_layout.addWidget(brand_main)
-        header_layout.addWidget(brand_accent)
-        header_layout.addSpacing(12)
+        header_layout.addWidget(self._brand_mark)
+        header_layout.addSpacing(4)
+        name = QHBoxLayout()
+        name.setSpacing(0)
+        name.addWidget(brand_main)
+        name.addWidget(brand_accent)
+        header_layout.addLayout(name)
+        header_layout.addSpacing(14)
         header_layout.addWidget(self._device_badge)
         header_layout.addStretch(1)
         header_layout.addWidget(self._project_btn)
@@ -103,6 +112,7 @@ class MainWindow(QMainWindow):
         header_layout.addWidget(self._models_btn)
         header_layout.addWidget(self._resources_btn)
         header_layout.addWidget(self._settings_btn)
+        header_layout.addSpacing(6)
         header_layout.addWidget(self._export_btn)
         root_layout.addWidget(header)
 
@@ -114,14 +124,14 @@ class MainWindow(QMainWindow):
         from app.dynamics_tab import DynamicsTab
 
         self.dynamics_tab = DynamicsTab()
-        self.tabs.addTab(self.restoration_tab, tr("RESTAURACIÓN IA"))
-        self.tabs.addTab(self.dynamics_tab, tr("DINÁMICA Y EQ"))
-        self.tabs.addTab(self.environment_tab, tr("AMBIENTES ACÚSTICOS"))
+        self.tabs.addTab(self.restoration_tab, tr("Restauración IA"))
+        self.tabs.addTab(self.dynamics_tab, tr("Dinámica y EQ"))
+        self.tabs.addTab(self.environment_tab, tr("Ambientes acústicos"))
         from app.zen_script_tab import ZenScriptTab
 
         self.zen_script_tab = ZenScriptTab()
         self._editor_shortcuts = True
-        self.tabs.addTab(self.zen_script_tab, "ZEN SCRIPT")
+        self.tabs.addTab(self.zen_script_tab, "Zen Script")
         # Los comandos de «Editar» solo valen con el editor delante (⌫ no borra palabras desde otra pestaña).
         self.zen_script_tab.set_active(False)
         self.tabs.currentChanged.connect(
@@ -133,6 +143,8 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.preview_player)
 
         self.setCentralWidget(central)
+        central.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        central.setFocus()  # al abrir no hay ningún botón marcado
 
         self.controller = AppController(
             paths=paths,
@@ -204,8 +216,12 @@ class MainWindow(QMainWindow):
         self.setWindowFilePath(str(path) if path else "")
         self._refresh_title()
 
+    def _show_brand_mark(self) -> None:
+        self._brand_mark.setPixmap(logo_glyph(26, QColor(Palette.ACCENT_PRIMARY), bold=True))
+
     def refresh_theme(self) -> None:
         """Otro tema con todo abierto: lo que se pinta a partir de datos."""
+        self._show_brand_mark()
         self.controller.refresh_theme()
 
     def refresh_language(self, translate) -> None:  # noqa: ANN001
@@ -270,7 +286,7 @@ class MainWindow(QMainWindow):
             self._magic_btn.setObjectName("SecondaryAccentButton")
         else:
             self._magic_btn.setText(tr("Carpeta mágica"))
-            self._magic_btn.setObjectName("")
+            self._magic_btn.setObjectName("QuietButton")
         self._magic_btn.style().unpolish(self._magic_btn)
         self._magic_btn.style().polish(self._magic_btn)
 

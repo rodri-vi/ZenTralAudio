@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -31,7 +31,6 @@ from app.widgets.safe_paint import safe_paint
 from core.i18n import decimal_mark, tr
 from engine.dsp.channel_strip import DEFAULTS, PRESETS, eq_response, normalized, preset_params
 
-DEEP_COPPER = Palette.DEEP_COPPER
 STEPS = 1000  # resolución de las perillas logarítmicas
 
 
@@ -76,44 +75,44 @@ class Param:
 
 
 SECTIONS: list[tuple[str, str, str | None, list[Param]]] = [
-    ("FILTERS", Palette.ACCENT_SECONDARY, None, [
+    ("Filters", Palette.ACCENT_PRIMARY, None, [
         Param("hp_freq", "HPF", 20, 400, "Hz", log=True, tip=tr("Quita graves por debajo (golpes, zumbido).")),
         Param("lp_freq", "LPF", 3000, 20000, "Hz", log=True, tip=tr("Quita agudos por encima (siseo).")),
     ]),
-    (tr("LOW SHELF"), Palette.ACCENT_PRIMARY, None, [
+    (tr("Low shelf"), Palette.ACCENT_PRIMARY, None, [
         Param("low_freq", tr("Freq"), 40, 500, "Hz", log=True),
         Param("low_gain", tr("Gain"), -12, 12, "dB", decimals=1),
     ]),
-    (tr("BELL 1"), Palette.ACCENT_PRIMARY, None, [
+    (tr("Bell 1"), Palette.ACCENT_PRIMARY, None, [
         Param("mid1_freq", tr("Freq"), 100, 2000, "Hz", log=True),
         Param("mid1_gain", tr("Gain"), -12, 12, "dB", decimals=1),
         Param("mid1_q", "Q", 0.3, 6, "", decimals=1),
     ]),
-    (tr("BELL 2"), Palette.ACCENT_PRIMARY, None, [
+    (tr("Bell 2"), Palette.ACCENT_PRIMARY, None, [
         Param("mid2_freq", tr("Freq"), 800, 10000, "Hz", log=True),
         Param("mid2_gain", tr("Gain"), -12, 12, "dB", decimals=1),
         Param("mid2_q", "Q", 0.3, 6, "", decimals=1),
     ]),
-    (tr("HIGH SHELF"), Palette.ACCENT_PRIMARY, None, [
+    (tr("High shelf"), Palette.ACCENT_PRIMARY, None, [
         Param("high_freq", tr("Freq"), 3000, 16000, "Hz", log=True),
         Param("high_gain", tr("Gain"), -12, 12, "dB", decimals=1),
     ]),
 ]
 DYN_SECTIONS: list[tuple[str, str, str | None, list[Param]]] = [
-    ("GATE", Palette.ACCENT_SECONDARY, "gate_enabled", [
+    ("Gate", Palette.ACCENT_PRIMARY, "gate_enabled", [
         Param("gate_threshold", tr("Threshold"), -80, -20, "dB", tip=tr("Por debajo de este nivel se cierra.")),
         Param("gate_range", tr("Range"), 0, 80, "dB", tip=tr("Cuánto baja el sonido cuando está cerrada.")),
         Param("gate_attack", tr("Attack"), 0.1, 20, "ms", decimals=1),
         Param("gate_hold", tr("Hold"), 0, 300, "ms", tip=tr("Tiempo abierta tras la última palabra.")),
         Param("gate_release", tr("Release"), 10, 500, "ms"),
     ]),
-    ("EXPANDER", DEEP_COPPER, "exp_enabled", [
+    ("Expander", Palette.ACCENT_PRIMARY, "exp_enabled", [
         Param("exp_threshold", tr("Threshold"), -80, -10, "dB"),
         Param("exp_ratio", tr("Ratio"), 1, 6, ":1", decimals=1, tip=tr("Más ratio = bajan más los sonidos débiles.")),
         Param("exp_attack", tr("Attack"), 0.5, 50, "ms", decimals=1),
         Param("exp_release", tr("Release"), 10, 500, "ms"),
     ]),
-    ("COMPRESSOR", Palette.WARNING, "comp_enabled", [
+    ("Compressor", Palette.ACCENT_PRIMARY, "comp_enabled", [
         Param("comp_threshold", tr("Threshold"), -50, 0, "dB", decimals=1,
               tip=tr("Nivel a partir del cual comprime. A 0 dB no comprime: bájalo para empezar.")),
         Param("comp_ratio", tr("Ratio"), 1, 20, ":1", decimals=1),
@@ -122,11 +121,11 @@ DYN_SECTIONS: list[tuple[str, str, str | None, list[Param]]] = [
         Param("comp_knee", tr("Knee"), 0, 18, "dB", decimals=1),
         Param("comp_makeup", tr("Makeup"), 0, 24, "dB", decimals=1),
     ]),
-    ("LIMITER", Palette.ERROR, "lim_enabled", [
+    ("Limiter", Palette.ACCENT_PRIMARY, "lim_enabled", [
         Param("lim_drive", tr("Drive"), 0, 18, "dB", decimals=1, tip=tr("Sube el nivel contra el techo.")),
         Param("lim_ceiling", tr("Ceiling"), -12, -0.1, "dB", decimals=1),
     ]),
-    ("OUTPUT", Palette.ACCENT_PRIMARY, None, [
+    ("Output", Palette.ACCENT_PRIMARY, None, [
         Param("output_gain", tr("Gain"), -24, 12, "dB", decimals=1),
     ]),
 ]
@@ -142,12 +141,13 @@ class PowerSection(QFrame):
         self._color = QColor(color)
         self._on = True
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setContentsMargins(12, 10, 12, 10)
         lay.setSpacing(2)
         head = QHBoxLayout()
         self.power: QPushButton | None = None
         if switchable:
             self.power = QPushButton("●")
+            self.power.setAccessibleName(title)
             self.power.setCheckable(True)
             self.power.setChecked(True)
             self.power.setFixedSize(22, 22)
@@ -155,12 +155,14 @@ class PowerSection(QFrame):
             self.power.toggled.connect(self._on_power)
             head.addWidget(self.power)
         label = QLabel(title)
-        label.setStyleSheet(f"color: {color}; font-size: 13px; font-weight: 800; letter-spacing: 1px;")
-        head.addWidget(label, stretch=1, alignment=Qt.AlignmentFlag.AlignCenter)
+        label.setStyleSheet("font-size: 14px; font-weight: 600;")
+        label.setProperty("userText", True)  # término técnico: igual en todos los idiomas
+        head.addSpacing(4)
+        head.addWidget(label, stretch=1, alignment=Qt.AlignmentFlag.AlignLeft)
         self.reduction = QLabel("")
         self.reduction.setFixedWidth(52)
         self.reduction.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.reduction.setStyleSheet(f"color: {color}; font-size: 11px; font-weight: 600;")
+        self.reduction.setStyleSheet(f"color: {Palette.WARNING}; font-size: 11px; font-weight: 600;")
         self.reduction.setToolTip(tr("Reducción de ganancia en este momento."))
         self.reduction.hide()
         head.addWidget(self.reduction)
@@ -208,9 +210,8 @@ class PowerSection(QFrame):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
         p.setBrush(Palette.rgba(Palette.SECTION_FILL))
-        col = QColor(self._color if self._on else QColor(Palette.BORDER))
-        p.setPen(QPen(col, 2.0))
-        p.drawRoundedRect(r, 12, 12)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(r, 10, 10)
         p.end()
 
 
@@ -235,8 +236,8 @@ class EqCurve(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         p.setBrush(Palette.rgba(Palette.CURVE_FILL))
-        p.setPen(QPen(Palette.qcolor(Palette.ACCENT_SECONDARY, 140), 1))
-        p.drawRoundedRect(r, 10, 10)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(r, 8, 8)
         lx = np.log10(self._freqs)
         x0, x1 = lx[0], lx[-1]
 
@@ -277,7 +278,7 @@ class EqCurve(QWidget):
 
 
 class StripPanel(QFrame):
-    """Fondo del «plugin» (degradado cálido como la reverb)."""
+    """Superficie de la tira, como la de la sala."""
 
     @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
@@ -285,18 +286,12 @@ class StripPanel(QFrame):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath()
-        path.addRoundedRect(r, 16, 16)
+        path.addRoundedRect(r, 10, 10)
         bg = QLinearGradient(r.topLeft(), r.bottomRight())
         bg.setColorAt(0.0, QColor(Palette.PLUGIN_TOP))
         bg.setColorAt(0.5, QColor(Palette.PLUGIN_MID))
         bg.setColorAt(1.0, QColor(Palette.PLUGIN_BOTTOM))
         p.fillPath(path, bg)
-        glow = QRadialGradient(QPointF(r.width() * 0.7, r.height() * 0.2), r.width() * 0.5)
-        glow.setColorAt(0.0, Palette.qcolor(Palette.WARNING, 30))
-        glow.setColorAt(1.0, Palette.qcolor(Palette.WARNING, 0))
-        p.fillPath(path, glow)
-        p.setPen(QPen(Palette.qcolor(Palette.ACCENT_SECONDARY, 170), 1.5))
-        p.drawPath(path)
         p.end()
 
 
@@ -313,10 +308,11 @@ class DynamicsTab(QWidget):
         self._syncing = False
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 10, 12, 10)
+        outer.setContentsMargins(16, 8, 16, 12)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         outer.addWidget(scroll)
         self.panel = StripPanel()
         scroll.setWidget(self.panel)
@@ -325,16 +321,13 @@ class DynamicsTab(QWidget):
         root.setSpacing(10)
 
         head = QHBoxLayout()
-        brand = QLabel(
-            tr("<span style=\"color:{0}; font-size:24px; font-weight:800;\">ZenTral</span><span "
-               "style=\"color:{1}; font-size:24px; font-weight:800;\">Strip</span>").format(Palette.TEXT_PRIMARY, Palette.ACCENT_PRIMARY)
-        )
-        brand.setTextFormat(Qt.TextFormat.RichText)
-        self.bypass = QPushButton("BYPASS")
-        self.bypass.setObjectName("BypassButton")
+        brand = QLabel("ZenTralStrip")
+        brand.setObjectName("FileTitle")
+        self.bypass = QPushButton("Bypass")
+        self.bypass.setObjectName("PowerButton")
         self.bypass.setCheckable(True)
         self.bypass.setChecked(True)
-        self.bypass.setToolTip(tr("ACTIVO: la tira suena y se exporta. BYPASS: la voz pasa sin tratar."))
+        self.bypass.setToolTip(tr("Activo: la tira suena y se exporta. Bypass: la voz pasa sin tratar."))
         self.bypass.toggled.connect(self._on_bypass)
         self.preset = QComboBox()
         self.preset.addItem(tr("Preset…"), None)
@@ -345,7 +338,7 @@ class DynamicsTab(QWidget):
         reset.clicked.connect(lambda: self.set_values({"enabled": self._values["enabled"]}, emit=True))
         head.addWidget(brand)
         head.addStretch(1)
-        head.addWidget(QLabel(tr("Preset:")))
+        head.addWidget(QLabel(tr("Preset")))
         head.addWidget(self.preset)
         head.addWidget(reset)
         head.addWidget(self.bypass)
@@ -353,7 +346,7 @@ class DynamicsTab(QWidget):
 
         # --- ecualizador
         eq_head = QHBoxLayout()
-        self._sections["eq"] = eq_box = PowerSection("EQUALIZER", Palette.ACCENT_PRIMARY, True)
+        self._sections["eq"] = eq_box = PowerSection("Equalizer", Palette.ACCENT_PRIMARY, True)
         eq_box.toggled.connect(lambda on: self._set("eq_enabled", on))
         self.curve = EqCurve()
         eq_box.grid.addWidget(self.curve, 0, 0, 1, 12)
@@ -361,7 +354,7 @@ class DynamicsTab(QWidget):
         for title, color, _switch, params in SECTIONS:
             sub = QLabel(title)
             sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            sub.setStyleSheet(f"color: {color}; font-size: 11px; font-weight: 800; letter-spacing: 1px;")
+            sub.setStyleSheet(f"color: {Palette.TEXT_PRIMARY}; font-size: 12px; font-weight: 600;")
             eq_box.grid.addWidget(sub, 1, col, 1, len(params))
             for i, prm in enumerate(params):
                 eq_box.grid.addWidget(self._make(prm, color, 46), 2, col + i)
@@ -380,8 +373,8 @@ class DynamicsTab(QWidget):
                 box.reduction.show()
             per_row = 3 if len(params) > 4 else 2 if len(params) > 1 else 1
             for i, prm in enumerate(params):
-                diameter = 64 if title == "OUTPUT" else 48
-                box.grid.addWidget(self._make(prm, color, diameter), i // per_row, i % per_row)
+                diameter = 64 if title == "Output" else 48
+                box.grid.addWidget(self._make(prm, color, diameter), i // per_row, i % per_row, Qt.AlignmentFlag.AlignTop)
             dyn.addWidget(box, stretch=per_row)
         root.addLayout(dyn)
 
@@ -402,8 +395,8 @@ class DynamicsTab(QWidget):
         control = KnobControl(prm.title, minimum=lo, maximum=hi, value=default, formatter=prm.text,
                               accent=color, diameter=diameter, bipolar=prm.lo < 0 < prm.hi and prm.unit == "dB",
                               tooltip=prm.tip)
-        control.title.setStyleSheet("font-size: 11px;")
-        control.value_label.setStyleSheet("font-size: 11px; font-weight: 600;")
+        control.title.setStyleSheet("font-size: 12px;")
+        control.value_label.setStyleSheet("font-size: 12px; font-weight: 500;")
         if prm.log:
             control.knob.setPageStep(50)
         control.knob.valueChanged.connect(lambda i, p=prm: self._set(p.key, p.to_value(i)))
@@ -448,7 +441,7 @@ class DynamicsTab(QWidget):
             self.strip_changed.emit(self.values())
 
     def _on_bypass(self, bypassed: bool, quiet: bool = False) -> None:
-        self.bypass.setText("BYPASS" if bypassed else tr("ACTIVO"))
+        self.bypass.setText("Bypass" if bypassed else tr("Activo"))
         self.panel.setEnabled(True)
         if not quiet:
             self._set("enabled", not bypassed)

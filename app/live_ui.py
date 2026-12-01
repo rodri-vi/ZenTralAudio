@@ -54,9 +54,9 @@ TEXT_CONSTANTS: dict[str, tuple[str, ...]] = {
     "models.public_names": ("_PATTERNS",),
 }
 COLOR_CONSTANTS: dict[str, tuple[str, ...]] = {
-    "app.dynamics_tab": ("DEEP_COPPER", "SECTIONS", "DYN_SECTIONS"),
+    "app.dynamics_tab": ("SECTIONS", "DYN_SECTIONS"),
     "app.widgets.diagnostics_bar": ("SEVERITY_COLORS",),
-    "app.widgets.reverb_panel": ("DEEP_COPPER", "SECTIONS"),
+    "app.widgets.reverb_panel": ("SECTIONS",),
 }
 _PACKAGES = ("app", "core", "engine", "models", "environments", "presets")
 
