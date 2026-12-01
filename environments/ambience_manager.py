@@ -31,9 +31,9 @@ class ResourceStatus(str, Enum):
     @property
     def label(self) -> str:
         mapping = {
-            ResourceStatus.AVAILABLE: tr("Disponible"),
-            ResourceStatus.NOT_DOWNLOADED: tr("No descargado"),
-            ResourceStatus.DOWNLOADING: tr("Descargando"),
+            ResourceStatus.AVAILABLE: "Disponible",
+            ResourceStatus.NOT_DOWNLOADED: "No descargado",
+            ResourceStatus.DOWNLOADING: "Descargando",
             ResourceStatus.ERROR: "Error",
             ResourceStatus.INCOMPATIBLE: "Incompatible",
         }
@@ -144,7 +144,7 @@ class AmbienceManager:
                     "source_url": res.source_url,
                     "download_url": res.download_url,
                     "status_code": st.value,
-                    "status_label": st.label,
+                    "status_label": tr(st.label),
                     "restrictions": tr(res.restrictions),
                     "local_path": str(self.resolve_local_path(res)),
                 }

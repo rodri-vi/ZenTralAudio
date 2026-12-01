@@ -12,6 +12,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+LAYER_TEXTS = (  # capas de ambiente: se guardan en español en el proyecto
+    "Sin archivo asignado", "Sin información de archivo.", "Local disponible", "Archivo local del usuario: {0}",
+    "Asigna un archivo WAV/FLAC/MP3 local con 'Archivo...'.", "Disponible", "No descargado", "Descargando",
+)
 FOLDERS = ("app", "core", "engine", "models", "presets", "environments")
 
 
@@ -43,7 +47,7 @@ def data_keys() -> list[str]:
     from engine.dsp.channel_strip import PRESETS
     from engine.zenscript.disfluency import NAMES
 
-    keys = ["excelente", "muy bueno", "bueno", "mejorable", *PRESETS, *(name for pair in NAMES.values() for name in pair)]
+    keys = ["excelente", "muy bueno", "bueno", "mejorable", *LAYER_TEXTS, *PRESETS, *(name for pair in NAMES.values() for name in pair)]
     presets = json.loads((ROOT / "presets/restoration/builtin_presets.json").read_text(encoding="utf-8"))
     keys += [str(p["description"]) for p in presets["presets"]]
     envs = json.loads((ROOT / "presets/environments/builtin_environments.json").read_text(encoding="utf-8"))

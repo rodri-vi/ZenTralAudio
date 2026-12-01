@@ -64,6 +64,9 @@ class BrandBackground(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self._tile = pattern_tile()
 
+    def theme_changed(self) -> None:
+        self._tile = pattern_tile()
+
     @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)

@@ -85,6 +85,9 @@ class ModelManager:
         self.paths = paths
         self._entries = self._load_manifest()
 
+    def reload_manifest(self) -> None:
+        self._entries = self._load_manifest()
+
     def _load_manifest(self) -> dict[str, ModelManifestEntry]:
         manifest_path = self.paths.resolve_resource("manifests", "models_manifest.json")
         if not manifest_path.is_file():

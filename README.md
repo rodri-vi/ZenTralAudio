@@ -285,7 +285,9 @@ capas estéreo puede volver a abrir la salida; los canales del archivo final se 
 
 En **Ajustes** se elige el idioma de la interfaz (**español**, **inglés** o **catalán**) y uno de los siete temas:
 Oscuro, Claro, Bosque (verdes), Océano (azules), Amatista (violetas), Burdeos (granate y oro rosa) y Arena (claro,
-crema y terracota). Se aplican al reiniciar (lo ofrece al guardar). El idioma de la interfaz no cambia el de las
+crema y terracota). Se ven al momento, al elegirlos, sin reiniciar ni perder lo que se está haciendo; con *Cancelar*
+vuelve lo de antes. (Los paneles de abrir y guardar, que son de macOS, cambian de idioma la próxima vez que se abre la
+app.) El idioma de la interfaz no cambia el de las
 grabaciones: ese se elige al transcribir. Los textos están en `resources/i18n/` (la clave es el texto en español);
 `python scripts/i18n_keys.py` dice si falta alguno por traducir y `--write` añade los nuevos.
 

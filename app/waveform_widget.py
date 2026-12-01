@@ -50,6 +50,13 @@ class WaveformWidget(QWidget):
         self._wave_cache = None
         self._wave_cache_key = None
 
+    theme_changed = invalidate_cache
+
+    def set_labels(self, labels: tuple[str, ...]) -> None:
+        self._labels = tuple(labels)
+        self.invalidate_cache()
+        self.update()
+
     def resizeEvent(self, event) -> None:  # noqa: ANN001
         self.invalidate_cache()
         super().resizeEvent(event)

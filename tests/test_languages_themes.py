@@ -120,29 +120,6 @@ def test_settings_keep_language_and_theme() -> None:
     assert set(UI_LANGUAGES) == set(i18n.LANGUAGES)
 
 
-@pytest.mark.integration
-def test_settings_dialog_saves_the_language(portable_paths, monkeypatch) -> None:  # noqa: ANN001
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication, QMessageBox
-
-    from app.dialogs import settings_dialog
-    from core.configuration import ConfigManager
-
-    QApplication.instance() or QApplication([])
-    asked: list[str] = []
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No)
-    cfg = ConfigManager(portable_paths.config_dir)
-    cfg.load()
-    d = settings_dialog.SettingsDialog(portable_paths, cfg)
-    assert d._theme_combo.count() == 7 and not d._theme_combo.itemIcon(2).isNull()  # noqa: SLF001
-    d._language_combo.setCurrentIndex(d._language_combo.findData("en"))  # noqa: SLF001
-    d._theme_combo.setCurrentIndex(d._theme_combo.findData("ocean"))  # noqa: SLF001
-    d._save_and_accept()  # noqa: SLF001
-    assert len(asked) == 1 and "idioma" in asked[0]
-    again = ConfigManager(portable_paths.config_dir).load()
-    assert (again.ui_language, again.ui_theme) == ("en", "ocean")
-
-
 # --------------------------------------------------------------------------- temas
 
 

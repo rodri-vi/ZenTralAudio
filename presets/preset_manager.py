@@ -34,6 +34,9 @@ class PresetManager:
         self.paths = paths
         self._builtin = self._load_builtin()
 
+    def reload_builtin(self) -> None:
+        self._builtin = self._load_builtin()
+
     def _load_builtin(self) -> list[dict[str, Any]]:
         candidates = (
             self.paths.presets_dir / "restoration" / "builtin_presets.json",

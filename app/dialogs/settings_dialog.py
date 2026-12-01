@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from core.configuration import ConfigManager
 from core.i18n import LANGUAGES, tr
+from core.i18n import language as i18n_language
 from core.paths import AppPaths
 from core.platform_utils import IS_MACOS, IS_WINDOWS, open_in_file_manager
 
@@ -102,23 +104,25 @@ class SettingsDialog(QDialog):
         self._language_combo = QComboBox()
         for code, name in LANGUAGES.items():
             self._language_combo.addItem(name, code)
-        self._language_combo.setCurrentIndex(max(0, self._language_combo.findData(settings.ui_language)))
-        self._language_combo.setToolTip(tr("El cambio de idioma se aplica al reiniciar ZenTralAudio."))
+        self._language_combo.setCurrentIndex(max(0, self._language_combo.findData(i18n_language())))
         form.addRow(tr("Idioma:"), self._language_combo)
 
-        from app.theme import THEME_LABELS, theme_swatch
+        from app.theme import THEME_LABELS, Palette, theme_swatch
 
         self._theme_combo = QComboBox()
         self._theme_combo.setIconSize(QSize(44, 16))
         for key, label in THEME_LABELS.items():
             self._theme_combo.addItem(theme_swatch(key), label, key)
-        self._theme_combo.setCurrentIndex(max(0, self._theme_combo.findData(settings.ui_theme)))
-        self._theme_combo.setToolTip(tr("El cambio de tema se aplica al reiniciar ZenTralAudio."))
+        self._theme_combo.setCurrentIndex(max(0, self._theme_combo.findData(Palette.NAME)))
         form.addRow(tr("Tema de la interfaz:"), self._theme_combo)
 
         self._debug_chk = QCheckBox(tr("Activar registro detallado (DEBUG) en logs"))
         self._debug_chk.setChecked(settings.debug_logging)
         form.addRow("", self._debug_chk)
+
+        self._opened_with = (Palette.NAME, i18n_language())
+        self._theme_combo.currentIndexChanged.connect(lambda _i: self._preview())
+        self._language_combo.currentIndexChanged.connect(lambda _i: self._preview())
 
         layout.addLayout(form)
 
@@ -131,7 +135,7 @@ class SettingsDialog(QDialog):
         folder_row = QHBoxLayout()
         open_root_btn = QPushButton(tr("Abrir carpeta de datos"))
         open_root_btn.clicked.connect(lambda: self._open_folder(data_root))
-        open_logs_btn = QPushButton(tr("Abrir carpeta de logs"))
+        open_logs_btn = QPushButton(tr("Abrir carpeta de registros"))
         open_logs_btn.clicked.connect(lambda: self._open_folder(paths.logs_dir))
         folder_row.addWidget(open_root_btn)
         folder_row.addWidget(open_logs_btn)
@@ -206,21 +210,29 @@ class SettingsDialog(QDialog):
             ui_theme=new_theme,
             ui_language=new_language,
         )
-        theme_changed, language_changed = new_theme != cur.ui_theme, new_language != cur.ui_language
         self._config_manager.save(updated)
-        self.accept()
-        if language_changed:
+        self._opened_with = (new_theme, new_language)
+        if new_language != cur.ui_language:
             set_system_language(new_language)
-        if theme_changed or language_changed:
-            if theme_changed and language_changed:
-                text = tr("El nuevo tema y el nuevo idioma se aplican al reiniciar ZenTralAudio. ¿Reiniciar ahora?")
-            elif language_changed:
-                text = tr("El nuevo idioma se aplica al reiniciar ZenTralAudio. ¿Reiniciar ahora?")
-            else:
-                text = tr("El nuevo tema se aplica al reiniciar ZenTralAudio. ¿Reiniciar ahora?")
-            answer = QMessageBox.question(self.parentWidget(), tr("Ajustes de ZenTralAudio"), text)
-            if answer == QMessageBox.StandardButton.Yes:
-                restart_application()
+        self.accept()
+
+    def _preview(self) -> None:
+        """El tema y el idioma se ven al elegirlos; si se cancela, vuelven los de antes."""
+        self._apply(str(self._theme_combo.currentData()), str(self._language_combo.currentData()))
+
+    def _apply(self, theme: str, language: str) -> None:
+        from app import live_ui
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            live_ui.apply_theme(theme, self._paths)
+            live_ui.apply_language(language)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def reject(self) -> None:
+        self._apply(*self._opened_with)
+        super().reject()
 
 
 def set_system_language(code: str) -> None:
@@ -235,26 +247,3 @@ def set_system_language(code: str) -> None:
                        check=False, capture_output=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         logger.warning("No se pudo cambiar el idioma de los paneles del sistema")
-
-
-def restart_application() -> None:
-    """Cierra la app y la vuelve a abrir (para aplicar el tema o el idioma)."""
-    import sys
-
-    from PySide6.QtCore import QProcess
-    from PySide6.QtWidgets import QApplication, QMainWindow
-
-    for window in QApplication.topLevelWidgets():  # pregunta por lo no guardado; si se cancela, no se reinicia
-        if isinstance(window, QMainWindow) and window.isVisible() and not window.close():
-            return
-
-    if getattr(sys, "frozen", False) and IS_MACOS:
-        bundle = Path(sys.executable).resolve().parents[2]  # …/ZenTralAudio.app
-        QProcess.startDetached("/bin/sh", ["-c", f'sleep 1; open -n "{bundle}"'])
-    else:
-        QProcess.startDetached(sys.executable, list(sys.argv))
-    app = QApplication.instance()
-    if app is not None:
-        for w in app.topLevelWidgets():
-            w.close()
-        app.quit()

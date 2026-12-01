@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.knob import KnobControl
-from core.i18n import tr
+from core.i18n import show, tr
 
 
 class AmbienceLayerWidget(QFrame):
@@ -40,14 +40,14 @@ class AmbienceLayerWidget(QFrame):
 
         info = QVBoxLayout()
         info.setSpacing(2)
-        self._enable_chk = QCheckBox(str(layer_data.get("name", self.layer_id)))
+        self._enable_chk = QCheckBox(show(str(layer_data.get("name", self.layer_id))))
         self._enable_chk.setChecked(bool(layer_data.get("enabled", True)))
         self._enable_chk.setStyleSheet("font-weight: 600;")
         self._enable_chk.toggled.connect(self._emit_state)
 
         self._file_lbl = QLabel(self._format_file_label(layer_data))
         self._file_lbl.setObjectName("SecondaryText")
-        self._file_lbl.setToolTip(str(layer_data.get("license_info", tr("Sin información de archivo."))))
+        self._file_lbl.setToolTip(show(str(layer_data.get("license_info", "Sin información de archivo."))))
         info.addWidget(self._enable_chk)
         info.addWidget(self._file_lbl)
         root.addLayout(info, stretch=1)
@@ -99,7 +99,7 @@ class AmbienceLayerWidget(QFrame):
 
     def update_file_info(self, layer_data: dict[str, Any]) -> None:
         self._file_lbl.setText(self._format_file_label(layer_data))
-        self._file_lbl.setToolTip(str(layer_data.get("license_info", "")))
+        self._file_lbl.setToolTip(show(str(layer_data.get("license_info", ""))))
 
     def _on_vol_changed(self, value: int) -> None:
         self._emit_state()
@@ -143,7 +143,7 @@ class AmbienceLayerWidget(QFrame):
     @staticmethod
     def _format_file_label(layer_data: dict[str, Any]) -> str:
         file_name = layer_data.get("filename")
-        status = layer_data.get("status", tr("Sin archivo asignado"))
+        status = show(str(layer_data.get("status", "Sin archivo asignado")))
         if file_name:
             return f"[{status}] {file_name}"
         return f"[{status}]"
