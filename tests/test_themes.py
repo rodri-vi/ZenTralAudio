@@ -65,5 +65,5 @@ def test_settings_dialog_saves_theme_and_keeps_other_settings(portable_paths, mo
     assert again.settings.ui_theme == "light"
     assert again.settings.magic_enabled and again.settings.magic_input_dir == "/tmp/entrada"  # antes se perdían
     assert again.settings.channel_strip == {}  # el sonido empieza siempre con los valores de serie
-    assert asked  # ofrece reiniciar para aplicar el tema
+    assert Palette.NAME == "light" and not asked  # se aplica al momento, sin reiniciar
     _ = app
