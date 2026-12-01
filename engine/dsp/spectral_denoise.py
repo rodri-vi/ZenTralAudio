@@ -1,11 +1,18 @@
-"""Reducción de ruido espectral mediante STFT con seguimiento de suelo de ruido y suavizado."""
+"""Reducción de ruido espectral (Wiener con estimación «decision-directed», en los dos sentidos del tiempo).
+
+La resta espectral de antes suavizaba la ganancia solo hacia delante: cada palabra empezaba con la ganancia todavía
+baja (hasta 1,7 dB menos en los primeros 40 ms) y cambiaba también la voz limpia. Como la grabación está en memoria, la
+relación señal/ruido se estima hacia delante y hacia atrás y se toma la mayor: los ataques y los finales llegan enteros.
+"""
 
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import lfilter
+from numpy.lib.stride_tricks import sliding_window_view
+from scipy import fft as sp_fft
 
 from engine.audio_types import AudioBuffer
+from engine.dsp.kernels import decision_directed
 from engine.dsp.stft import (
     frame_count,
     inverse_chunk,
@@ -25,75 +32,69 @@ def apply_spectral_denoise(
 ) -> AudioBuffer:
     """Atenúa ruido estacionario/cuasi-estacionario preservando transitorios vocales.
 
-    Se procesa por bloques de tramas para acotar la memoria en grabaciones largas:
-    1) energía por trama, 2) perfil de ruido con las tramas más silenciosas y
-    3) aplicación de la ganancia tipo Wiener con suavizado temporal continuo.
+    Se procesa por bloques de tramas para acotar la memoria en grabaciones largas.
     """
     amt = max(0.0, min(1.0, float(amount)))
     if amt <= 0.01 or buffer.num_samples < 128:
         return buffer.copy()
 
     smooth = max(0.0, min(0.95, float(smoothing)))
-    n_fft = 1024
-    hop = 256
+    n_fft, hop = 1024, 256
     win = np.sqrt(np.hanning(n_fft)).astype(np.float32)
     win_sq = win * win
-
-    out_channels = np.zeros_like(buffer.samples, dtype=np.float32)
     min_floor = max(0.03, 1.0 - 0.94 * amt)
-    alpha = 0.8 + 2.2 * amt
+    memory = 0.94 + 0.05 * smooth / 0.95  # cuánto pesa lo anterior: menos ruido musical
+    bias = 0.6 + 0.8 * amt
     percentile = max(5.0, min(40.0, noise_percentile))
 
-    for ch in range(buffer.channels):
-        x = buffer.samples[ch]
-        n = x.shape[0]
-        x_pad, lead = pad_for_frames(x, n_fft, hop)
-        total = x_pad.shape[0]
-        frames = frame_count(total, n_fft, hop)
+    channels = buffer.channels
+    padded = [pad_for_frames(ch, n_fft, hop) for ch in buffer.samples]
+    lead, total = padded[0][1], padded[0][0].shape[0]
+    frames = frame_count(total, n_fft, hop)
 
-        # 1. Energía media por trama.
-        frame_energy = np.empty(frames, dtype=np.float64)
+    # 1. Energía por trama y 2. perfil de ruido con las tramas más silenciosas. Todos los canales a la vez: con una
+    # ganancia común la imagen estéreo no se mueve.
+    energy = np.zeros(frames, dtype=np.float64)
+    for x_pad, _lead in padded:
         for first, spec in iter_spectra(x_pad, win, hop):
-            mag = np.abs(spec)
-            frame_energy[first : first + spec.shape[0]] = np.mean(
-                np.square(mag, dtype=np.float64), axis=1
-            )
-
-        # 2. Perfil de ruido a partir de las tramas de menor energía.
-        thresh = np.percentile(frame_energy, percentile)
-        quiet_mask = frame_energy <= thresh
-        if np.any(quiet_mask):
-            noise_sum = np.zeros(n_fft // 2 + 1, dtype=np.float64)
-            for first, spec in iter_spectra(x_pad, win, hop):
-                local = quiet_mask[first : first + spec.shape[0]]
-                if np.any(local):
-                    noise_sum += np.abs(spec[local]).sum(axis=0, dtype=np.float64)
-            noise_profile = (noise_sum / float(np.count_nonzero(quiet_mask)))[np.newaxis, :]
-        else:
-            mags = np.concatenate([np.abs(spec) for _, spec in iter_spectra(x_pad, win, hop)])
-            noise_profile = np.percentile(mags, noise_percentile, axis=0, keepdims=True)
-        noise_profile = (alpha * noise_profile).astype(np.float32)
-
-        # 3. Ganancia espectral, suavizado temporal y reconstrucción overlap-add.
-        use_smoothing = smooth > 0.01 and frames > 1
-        smoothing_state: np.ndarray | None = None
-        y = np.zeros(total, dtype=np.float32)
+            energy[first : first + spec.shape[0]] += np.mean(_power(spec), axis=1, dtype=np.float64)
+    quiet = energy <= np.percentile(energy, percentile)
+    noise = np.zeros(n_fft // 2 + 1, dtype=np.float64)
+    for x_pad, _lead in padded:
         for first, spec in iter_spectra(x_pad, win, hop):
-            mag = np.abs(spec)
-            gains = np.maximum(mag - noise_profile, 0.0) / np.maximum(mag, 1e-8)
-            np.maximum(gains, min_floor, out=gains)
-            if use_smoothing:
-                if smoothing_state is None:
-                    smoothing_state = (smooth * gains[0])[np.newaxis, :]
-                gains, smoothing_state = lfilter(
-                    [1.0 - smooth], [1.0, -smooth], gains, axis=0, zi=smoothing_state
-                )
-                gains = gains.astype(np.float32, copy=False)
-            recon = inverse_chunk(spec * gains, n_fft)
+            local = quiet[first : first + spec.shape[0]]
+            if np.any(local):
+                noise += _power(spec[local]).sum(axis=0, dtype=np.float64)
+    noise = np.maximum(noise / max(1, int(np.count_nonzero(quiet))) * bias, 1e-16)
+
+    # 3. Ganancia y reconstrucción, por bloques con un margen de futuro para la pasada hacia atrás.
+    views = [sliding_window_view(x_pad, n_fft)[::hop] for x_pad, _lead in padded]
+    out = np.zeros((channels, total), dtype=np.float32)
+    state = np.ones(n_fft // 2 + 1, dtype=np.float32)
+    for first in range(0, frames, _CHUNK):
+        count = min(_CHUNK, frames - first)
+        specs = [sp_fft.rfft(v[first : first + count + _AHEAD] * win, axis=1, workers=-1) for v in views]
+        gamma = np.zeros(specs[0].shape, dtype=np.float32)
+        for spec in specs:
+            gamma += _power(spec)
+        gamma = np.minimum(gamma / noise.astype(np.float32), 1e3)
+        gains = np.empty((count, gamma.shape[1]), dtype=np.float32)
+        decision_directed(gamma[:count], float(memory), state, gains)
+        backward = np.empty_like(gamma)
+        decision_directed(gamma[::-1], float(memory), np.ones_like(state), backward)
+        gain = np.maximum(np.maximum(gains, backward[::-1][:count]), min_floor)
+        for ch, spec in enumerate(specs):
+            recon = inverse_chunk(spec[:count] * gain, n_fft)
             recon *= win
-            overlap_add_chunk(y, recon, first, hop)
+            overlap_add_chunk(out[ch], recon, first, hop)
+    norm = np.maximum(overlap_add_norm(total, win_sq, hop, frames), 1e-6)
+    out /= norm
+    return AudioBuffer(samples=out[:, lead : lead + buffer.num_samples], sample_rate=buffer.sample_rate)
 
-        y /= np.maximum(overlap_add_norm(total, win_sq, hop, frames), 1e-6)
-        out_channels[ch] = y[lead : lead + n]
 
-    return AudioBuffer(samples=out_channels, sample_rate=buffer.sample_rate)
+_CHUNK = 4096
+_AHEAD = 128  # tramas de futuro (0,7 s): a partir de ahí la pasada hacia atrás ya no recuerda nada
+
+
+def _power(spec: np.ndarray) -> np.ndarray:
+    return (spec.real * spec.real + spec.imag * spec.imag).astype(np.float32, copy=False)

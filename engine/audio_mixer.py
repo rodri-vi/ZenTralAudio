@@ -9,6 +9,14 @@ import numpy as np
 
 from engine.audio_resampler import resample_audio
 from engine.audio_types import AudioBuffer
+from engine.dsp.stft import (
+    frame_count,
+    inverse_chunk,
+    iter_spectra,
+    overlap_add_chunk,
+    overlap_add_norm,
+    pad_for_frames,
+)
 
 
 def dry_wet_mix(dry: AudioBuffer, wet: AudioBuffer, wet_ratio: float) -> AudioBuffer:
@@ -146,3 +154,37 @@ def mix_ambience_layers(
 
     combined = voice_st.samples + amb_mix * master
     return AudioBuffer(samples=combined, sample_rate=target_sr)
+
+
+def spectral_mix(dry: AudioBuffer, wet: AudioBuffer, wet_ratio: float) -> AudioBuffer:
+    """Mezcla para los modelos que vuelven a generar la voz, cuya onda no coincide en fase con la original.
+
+    Sumar las dos ondas las cancela a trozos (hasta −6 dB) y suena metálico. Aquí se mezcla cuánto hay de cada
+    frecuencia y la onda la pone la que más pesa.
+    """
+    ratio = max(0.0, min(1.0, float(wet_ratio)))
+    if ratio <= 0.0 or ratio >= 1.0:
+        return dry_wet_mix(dry, wet, ratio)
+    if wet.sample_rate != dry.sample_rate or wet.num_samples != dry.num_samples:
+        wet = resample_audio(wet, dry.sample_rate, target_length=dry.num_samples)
+    channels = max(dry.channels, wet.channels)
+    d, w = dry.match_channels(channels).samples, wet.match_channels(channels).samples
+    n_fft, hop = 2048, 512
+    win = np.sqrt(np.hanning(n_fft)).astype(np.float32)
+    out = np.zeros_like(d, dtype=np.float32)
+    for ch in range(channels):
+        dp, lead = pad_for_frames(d[ch], n_fft, hop)
+        wp, _lead = pad_for_frames(w[ch], n_fft, hop)
+        y = np.zeros(dp.shape[0], dtype=np.float32)
+        frames = frame_count(dp.shape[0], n_fft, hop)
+        for (first, a), (_f, b) in zip(iter_spectra(dp, win, hop, chunk_frames=1024),
+                                       iter_spectra(wp, win, hop, chunk_frames=1024), strict=True):
+            base = b if ratio >= 0.5 else a
+            mag_a, mag_b = np.abs(a), np.abs(b)
+            own = mag_b if ratio >= 0.5 else mag_a
+            recon = inverse_chunk(base * (((1.0 - ratio) * mag_a + ratio * mag_b) / np.maximum(own, 1e-9)), n_fft)
+            recon *= win
+            overlap_add_chunk(y, recon, first, hop)
+        y /= np.maximum(overlap_add_norm(dp.shape[0], win * win, hop, frames), 1e-6)
+        out[ch] = y[lead : lead + dry.num_samples]
+    return AudioBuffer(samples=out, sample_rate=dry.sample_rate)

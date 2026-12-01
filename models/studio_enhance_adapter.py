@@ -74,6 +74,7 @@ class StudioEnhanceAdapter(BaseModelAdapter):
             attribution_required=False,
             source_url="https://huggingface.co/ResembleAI/resemble-enhance",
             estimated_ram_mb=5000,
+            phase_coherent=False,
             limitations_note=(
                 tr("Mejora tipo estudio: elimina ruido y reverberación y reconstruye la voz a 44,1 kHz. "
                 "Lento en CPU (~5× la duración del audio en un M1): pensado para el resultado final.")
