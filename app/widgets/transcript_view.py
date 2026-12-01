@@ -16,6 +16,7 @@ from PySide6.QtGui import QContextMenuEvent, QKeyEvent, QMouseEvent, QPainter, Q
 from PySide6.QtWidgets import QApplication, QTextBrowser, QWidget
 
 from app.widgets.brand_background import draw_invitation
+from app.widgets.safe_paint import safe_paint
 
 
 class TranscriptView(QTextBrowser):
@@ -51,6 +52,7 @@ class TranscriptView(QTextBrowser):
     def _side(self) -> int:
         return self.viewportMargins().left()
 
+    @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         super().paintEvent(event)
         if self._invitation and not self.toPlainText():

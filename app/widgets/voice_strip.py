@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QPainter, QPainterPath, QPen
+from PySide6.QtGui import QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QSlider, QStyle, QWidget
 
 from app.theme import Palette
@@ -34,9 +34,11 @@ class VoiceStrip(QSlider):
         self._original: np.ndarray | None = None
         self._result: np.ndarray | None = None
         self._hearing_result = True
+        self._cache: tuple[tuple, tuple[QPixmap, QPixmap]] | None = None
         self._selection: tuple[float, float] | None = None
         self.setMinimumHeight(52)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # con el ratón no hace falta marcarla
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(400, 52)
@@ -45,6 +47,7 @@ class VoiceStrip(QSlider):
 
     def set_waves(self, original: np.ndarray | None, result: np.ndarray | None) -> None:
         self._original, self._result = original, result
+        self._cache = None
         self.update()
 
     def set_hearing_result(self, result: bool) -> None:
@@ -96,6 +99,42 @@ class VoiceStrip(QSlider):
         path.closeSubpath()
         return path
 
+    def theme_changed(self) -> None:
+        self._cache = None
+
+    def _layers(self) -> tuple[QPixmap, QPixmap]:
+        """La onda apagada y la encendida. Se dibujan una vez: al reproducir solo se mueve el corte entre las dos."""
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        key = (self.width(), self.height(), dpr, self._hearing_result)
+        if self._cache is not None and self._cache[0] == key:
+            return self._cache[1]
+        r = QRectF(self.rect())
+        layers = []
+        loud = [float(w.max()) for w in (self._original, self._result) if w is not None and w.size]
+        scale = max([1e-4, *loud])
+        halves = ((self._original, True, not self._hearing_result or self._result is None),
+                  (self._result, False, self._hearing_result))
+        shapes = [(self._half(v, top, scale, r), heard) for v, top, heard in halves if v is not None and v.size]
+        for bright in (False, True):
+            pix = QPixmap(max(1, int(self.width() * dpr)), max(1, int(self.height() * dpr)))
+            pix.setDevicePixelRatio(dpr)
+            pix.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pix)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if not bright:
+                p.setPen(QPen(Palette.qcolor(Palette.BORDER), 1))
+                p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
+            for shape, heard in shapes:
+                if bright and heard:
+                    p.fillPath(shape, Palette.qcolor(Palette.ACCENT_PRIMARY))
+                elif not bright:
+                    p.fillPath(shape, Palette.qcolor(Palette.ACCENT_PRIMARY, 120) if heard
+                               else Palette.qcolor(Palette.TEXT_SECONDARY, 70))
+            p.end()
+            layers.append(pix)
+        self._cache = (key, (layers[0], layers[1]))
+        return self._cache[1]
+
     @safe_paint
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802
         p = QPainter(self)
@@ -111,23 +150,12 @@ class VoiceStrip(QSlider):
             a, b = self._selection
             p.fillRect(QRectF(r.width() * a, 0, max(2.0, r.width() * (b - a)), r.height()),
                        Palette.qcolor(Palette.ACCENT_SECONDARY, 50))
-        p.setPen(QPen(Palette.qcolor(Palette.BORDER), 1))
-        p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
-        loud = [float(w.max()) for w in (self._original, self._result) if w is not None and w.size]
-        scale = max([1e-4, *loud])
-        for values, top, heard in ((self._original, True, not self._hearing_result or self._result is None),
-                                   (self._result, False, self._hearing_result)):
-            if values is None or not values.size:
-                continue
-            path = self._half(values, top, scale, r)
-            if not heard:
-                p.fillPath(path, Palette.qcolor(Palette.TEXT_SECONDARY, 70))
-                continue
-            p.fillPath(path, Palette.qcolor(Palette.ACCENT_PRIMARY, 120))
-            p.save()
-            p.setClipRect(QRectF(r.left(), r.top(), x - r.left(), r.height()), Qt.ClipOperation.IntersectClip)
-            p.fillPath(path, Palette.qcolor(Palette.ACCENT_PRIMARY))
-            p.restore()
+        quiet, lit = self._layers()
+        p.drawPixmap(0, 0, quiet)
+        p.save()
+        p.setClipRect(QRectF(r.left(), r.top(), x - r.left(), r.height()), Qt.ClipOperation.IntersectClip)
+        p.drawPixmap(0, 0, lit)
+        p.restore()
         if self.isEnabled():
             p.setPen(QPen(Palette.qcolor(Palette.TEXT_PRIMARY), 2))
             at = min(max(x, r.left() + 1), r.right() - 1)
