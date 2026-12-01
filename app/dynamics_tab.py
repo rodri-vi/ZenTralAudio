@@ -193,6 +193,9 @@ class PowerSection(QFrame):
                     w.setEnabled(on)
             self.update()
 
+    def theme_changed(self) -> None:
+        self._style_power()
+
     def _style_power(self) -> None:
         if self.power is not None:
             c = self._color.name() if self._on else Palette.BORDER

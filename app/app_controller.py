@@ -6,7 +6,7 @@ import logging
 import sys
 import threading
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass
 from pathlib import Path
 from typing import Any
 
@@ -497,10 +497,7 @@ class AppController(QObject):
         )
         self._show_mono()
         full = self._full_source.shape[0] if self._full_source is not None else samples.shape[0]
-        if samples.shape[0] == 1:
-            labels = (tr("Mono · {0}").format(self._mono_name()) if self._mono_name() else tr("Mono"),)
-        else:
-            labels = ("L", "R") if samples.shape[0] == 2 else (tr("Canal 1"), tr("Canal 2"))
+        labels = self._wave_labels(samples.shape[0])
         self.restoration_tab.waveform.set_audio(
             samples, int(meta["sample_rate"]), meta["filename"], labels=labels, lanes=full)
         self.preview_player.set_audio_loaded(float(meta["duration_s"]), enabled=True)
@@ -511,6 +508,59 @@ class AppController(QObject):
         if project is not None and self.project is not None:
             self.project.attach(project)
         self._schedule_preview_render()
+
+    def _wave_labels(self, channels: int) -> tuple[str, ...]:
+        if channels == 1:
+            return (tr("Mono · {0}").format(self._mono_name()) if self._mono_name() else tr("Mono"),)
+        return ("L", "R") if channels == 2 else (tr("Canal 1"), tr("Canal 2"))
+
+    # ------------------------------------------------------------------ tema e idioma sin reiniciar
+
+    def refresh_theme(self) -> None:
+        if self.zen_script is not None:
+            self.zen_script.refresh_look()
+        self.environment_tab._refresh_description()  # noqa: SLF001
+
+    def refresh_language(self, translate) -> None:  # noqa: ANN001
+        """Vuelve a escribir lo que sale de los datos. No cambia ningún ajuste ni recalcula audio."""
+        from app.live_ui import _deep
+
+        rt = self.restoration_tab
+        for adapter in self.model_registry.list_adapters():
+            for name, value in list(vars(adapter).items()):
+                if is_dataclass(value) and not isinstance(value, type):
+                    setattr(adapter, name, _deep(value, translate))
+        self.model_registry.manager.reload_manifest()
+        self.preset_manager.reload_builtin()
+        rt.set_models_list(self.model_registry.list_ui_summaries(), self._selected_model_id)
+        rt.set_presets_list(self.preset_manager.list_all(), self._selected_preset_id)
+        self._refresh_advanced_schema()
+        try:
+            rt.set_preset_notes(self.preset_manager.resolve_for_model(self._selected_preset_id, self._selected_model_id).notes)
+        except ZenTralAudioError:
+            rt.set_preset_notes([])
+        rt.refresh_mono_width()
+        self._show_mono()
+        with self._pb_lock:
+            original = self._playback.samples_original
+        if original is not None and self._source_meta:
+            meta = self._source_meta
+            rt.set_metadata(
+                filename=meta["filename"], duration_s=float(meta["duration_s"]), sample_rate=int(meta["sample_rate"]),
+                bit_depth=meta["bit_depth"], channels=int(meta["channels"]), mono_from=self._mono_name())
+            rt.waveform.set_labels(self._wave_labels(original.shape[0]))
+        report = self._last_diagnostics
+        if report is not None:
+            adapter = self.model_registry.get_adapter(report.recommendation.model_id)
+            preset = self.preset_manager.get_by_id(report.recommendation.preset_id) or {}
+            rt.diagnostics.refresh(
+                lambda r: _deep(r, translate),
+                (adapter.get_capabilities().display_name if adapter else report.recommendation.model_id,
+                 str(preset.get("name", report.recommendation.preset_id))))
+        self.environment_tab.set_layers(self._layers)
+        self.environment_tab._refresh_description()  # noqa: SLF001
+        if self.zen_script is not None:
+            self.zen_script.refresh_look(translate)
 
     # ------------------------------------------------------------------ estéreo a mono
 
@@ -1849,8 +1899,8 @@ class AppController(QObject):
             "name": path.stem,
             "filename": path.name,
             "file_path": str(path),
-            "status": tr("Local disponible"),
-            "license_info": tr("Archivo local del usuario: {0}").format(path),
+            "status": "Local disponible",
+            "license_info": f"Archivo local del usuario: {path}",
             "enabled": True,
             "volume": 0.35,
             "pan": 0.0,
@@ -1869,8 +1919,8 @@ class AppController(QObject):
             if layer.get("layer_id") == layer_id:
                 layer["file_path"] = str(path)
                 layer["filename"] = path.name
-                layer["status"] = tr("Local disponible")
-                layer["license_info"] = tr("Archivo local del usuario: {0}").format(path)
+                layer["status"] = "Local disponible"
+                layer["license_info"] = f"Archivo local del usuario: {path}"
                 break
         self.environment_tab.set_layers(self._layers)
         self._schedule_preview_render()

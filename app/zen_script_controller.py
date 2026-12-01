@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -916,6 +917,15 @@ class ZenScriptController(QObject):
                 tokens += [Token(d, None, s.text_of(d)) for d in deleted_after.get(wid, [])]
             tokens += added.get(pos, [])
         return tokens
+
+    def refresh_look(self, translate=None) -> None:  # noqa: ANN001
+        """Vuelve a pintar el editor con otro tema o, con ``translate``, en otro idioma."""
+        if translate is not None:
+            self.tab.refresh_language(translate)
+            if self._result is not None:
+                self._result.joins = [replace(j, warnings=tuple(translate(w) for w in j.warnings))
+                                      for j in self._result.joins]
+        self._refresh_view(None)
 
     def _refresh_view(self, message: str | None) -> None:
         s = self.session

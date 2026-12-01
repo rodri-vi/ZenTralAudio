@@ -29,10 +29,10 @@ DRAG_PIXELS_FULL_RANGE = 220.0
 class Knob(QAbstractSlider):
     """Perilla circular con arco de valor; ``large`` dibuja la variante con anillos (decaimiento)."""
 
-    def __init__(self, *, accent: str = Palette.ACCENT_PRIMARY, diameter: int = 52, large: bool = False,
+    def __init__(self, *, accent: str | None = None, diameter: int = 52, large: bool = False,
                  bipolar: bool = False, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._accent = QColor(accent)
+        self._accent = QColor(accent or Palette.ACCENT_PRIMARY)
         self._diameter = diameter
         self._large = large
         self._bipolar = bipolar
@@ -181,7 +181,7 @@ class KnobControl(QWidget):
     value_text_changed = Signal(str)
 
     def __init__(self, title: str, *, minimum: int, maximum: int, value: int, formatter,
-                 accent: str = Palette.ACCENT_PRIMARY, diameter: int = 52, large: bool = False,
+                 accent: str | None = None, diameter: int = 52, large: bool = False,
                  bipolar: bool = False, tooltip: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._formatter = formatter
@@ -218,3 +218,6 @@ class KnobControl(QWidget):
         self.value_label.setText(text)
         self.knob.setAccessibleDescription(text)
         self.value_text_changed.emit(text)
+
+    def retranslate(self) -> None:
+        self._refresh(self.knob.value())  # la coma o el punto de los decimales

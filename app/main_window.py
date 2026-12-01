@@ -204,6 +204,17 @@ class MainWindow(QMainWindow):
         self.setWindowFilePath(str(path) if path else "")
         self._refresh_title()
 
+    def refresh_theme(self) -> None:
+        """Otro tema con todo abierto: lo que se pinta a partir de datos."""
+        self.controller.refresh_theme()
+
+    def refresh_language(self, translate) -> None:  # noqa: ANN001
+        """Otro idioma con todo abierto: lo que se escribe a partir de datos."""
+        self._base_title = translate(self._base_title)
+        self._refresh_title()
+        self.menus.refresh_language(translate)
+        self.controller.refresh_language(translate)
+
     def _refresh_title(self) -> None:
         path = getattr(self, "_title_path", None)
         if path is None:

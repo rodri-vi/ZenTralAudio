@@ -158,6 +158,9 @@ class MainMenus:
         self.window.addAction(action)
         return action
 
+    def refresh_language(self, translate) -> None:  # noqa: ANN001
+        self._shortcut_rows = [(translate(menu), translate(action), keys) for menu, action, keys in self._shortcut_rows]
+
     def _add_commands(self, menu: QMenu, keys: Iterable[str | None]) -> None:
         """Comandos de Zen Script en un menú (``None``: separador), con su atajo en toda la ventana."""
         for key in keys:

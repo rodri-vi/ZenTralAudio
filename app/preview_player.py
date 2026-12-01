@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.level_meter_widget import LevelMeterWidget
-from core.i18n import tr
+from core.i18n import decimal_mark, tr
 from models.public_names import scrub
 
 
@@ -240,6 +240,10 @@ class PreviewPlayer(QFrame):
     def set_loudness_summary(self, text: str) -> None:
         """Muestra «Resultado: −16,0 LUFS · −1,0 dBTP» del audio procesado (vacío = sin medida)."""
         self._loudness_lbl.setText(tr("Resultado: {0}").format(text) if text else "")
+
+    def retranslate(self) -> None:
+        text = self._loudness_lbl.text()  # solo lleva números: la coma o el punto de los decimales
+        self._loudness_lbl.setText(text.replace(",", decimal_mark()).replace(".", decimal_mark()))
 
     def set_bypass_processed(self, enabled: bool) -> None:
         """Cambia programáticamente el estado ON (procesado) / OFF (original)."""

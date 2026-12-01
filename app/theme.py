@@ -19,8 +19,8 @@ logger = logging.getLogger("zentralaudio.theme")
 class Palette:
     """Colores de la identidad visual. Los valores cambian con ``set_theme`` (oscuro por defecto).
 
-    El tema se elige antes de crear la ventana: los widgets leen estos colores al
-    construirse y al pintarse, así que cambiar de tema requiere reiniciar la app.
+    Los widgets leen estos colores al construirse y al pintarse; ``app.live_ui`` los
+    cambia después con todo abierto.
     """
 
     NAME = "dark"

@@ -86,7 +86,7 @@ class RestorationTab(QWidget):
         self._mono_btn = QPushButton(tr("Pasar a mono"))
         self._mono_btn.setObjectName("TogglePill")
         self._mono_btn.setCheckable(True)
-        self._mono_btn.setMinimumWidth(self._mono_btn.fontMetrics().horizontalAdvance(tr("Mono auto: izquierdo")) + 56)
+        self.refresh_mono_width()
         self._mono_menu = QMenu(self._mono_btn)
         self._mono_group = QActionGroup(self._mono_menu)
         self._mono_menu.aboutToShow.connect(self._fill_mono_menu)
@@ -382,6 +382,7 @@ class RestorationTab(QWidget):
         mono_from: str | None = None,
     ) -> None:
         self._file_name_lbl.setText(filename)
+        self._file_name_lbl.setProperty("userText", True)
         self._meta_duration.setText(tr("Duración: {0:.2f} s").format(duration_s))
         self._meta_sr.setText(tr("Frecuencia: {0} Hz").format(sample_rate))
         self._meta_bits.setText(tr("Profundidad: {0} bits").format(bit_depth) if bit_depth else tr("Profundidad: Comprimido/N/D"))
@@ -391,6 +392,9 @@ class RestorationTab(QWidget):
         self._meta_channels.setText(tr("Canales: {0}").format(ch_text))
         self._play_orig_btn.setEnabled(True)
         self._clear_audio_btn.setEnabled(True)
+
+    def refresh_mono_width(self) -> None:
+        self._mono_btn.setMinimumWidth(self._mono_btn.fontMetrics().horizontalAdvance(tr("Mono auto: izquierdo")) + 56)
 
     def set_mono(self, channels: int, mode: str, source: str | None) -> None:
         """Botón de estéreo a mono. ``channels``: los de la grabación; ``mode``: lo elegido; ``source``: lo que suena."""
@@ -436,6 +440,7 @@ class RestorationTab(QWidget):
         """Restablece etiquetas y botones cuando se quita el audio de la sesión."""
         self.diagnostics.clear()
         self._file_name_lbl.setText(tr("Ningún archivo cargado"))
+        self._file_name_lbl.setProperty("userText", False)
         self._meta_duration.setText(tr("Duración: —"))
         self._meta_sr.setText(tr("Frecuencia: —"))
         self._meta_bits.setText(tr("Profundidad: —"))

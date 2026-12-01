@@ -119,6 +119,20 @@ class DiagnosticsBar(QFrame):
         self._apply_btn.setToolTip(scrub(tr("Usar {0} con el preset «{1}».").format(model_name, preset_name)))
         self._render_quality()
 
+    def theme_changed(self) -> None:
+        self.refresh()
+
+    def refresh(self, translate=None, names: tuple[str, str] | None = None) -> None:  # noqa: ANN001
+        """Vuelve a escribir lo mostrado (otro tema u otro idioma)."""
+        self._quality_lbl.setMinimumWidth(
+            self._quality_lbl.fontMetrics().horizontalAdvance(tr("Calidad: 3,2 → 3,5 (+0,3) /5")) + 24)
+        if self._report is None:
+            return
+        after = self._after
+        self.set_report(translate(self._report) if translate else self._report, self._before, *(names or self._names))
+        if after is not None:
+            self.set_quality_after(after)
+
     def set_quality_after(self, quality: Any) -> None:
         self._after = quality
         self._render_quality()

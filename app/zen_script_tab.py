@@ -615,6 +615,11 @@ class ZenScriptTab(QWidget):
         """Lo que se está haciendo no lo tapa un aviso: se ven los dos."""
         self._voice_status.setText("  ·  ".join(t for t in (self._voice_task, self._voice_note) if t))
 
+    def refresh_language(self, translate) -> None:  # noqa: ANN001
+        self._voice_note = translate(self._voice_note)
+        self._voice_task = translate(self._voice_task) if self._voice_task else self._voice_task
+        self._show_voice_status()
+
     def set_summary(self, text: str) -> None:
         self._summary.setText(text)
 
