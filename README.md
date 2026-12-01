@@ -267,10 +267,18 @@ guardaban solas están en *Abrir proyecto reciente > Ediciones antiguas*.
 
 ### Estéreo a mono
 
-El botón **Pasar a mono** de la pestaña principal junta los dos canales (media) al principio de toda la cadena: Zen
-Script, la restauración, la dinámica y los ambientes parten ya del mono. Se puede volver al estéreo cuando se quiera,
-las ediciones se conservan, el archivo original no cambia y queda guardado en el proyecto. Cada audio se abre siempre
-como está en el archivo. Si los canales están en contrafase (al sumarlos se anulan), avisa. Un ambiente con sala o
+El botón **Pasar a mono** de la pestaña principal deja la grabación en un canal al principio de toda la cadena: Zen
+Script, la restauración, la dinámica y los ambientes parten ya del mono. En su menú se elige de dónde sale:
+
+- **Automático**: L+R, salvo que al juntarlos se anule parte de la voz (contrafase, micros con retardo) o que un canal
+  esté vacío, saturado o tenga claramente más ruido; entonces coge el bueno, y dice por qué. Si cada persona está en
+  un canal, los junta para no perder a nadie.
+- **L+R**: la media de los dos canales (no puede saturar). Si están en contrafase, avisa.
+- **Canal izquierdo** o **canal derecho**, tal cual.
+
+La onda se ve en un solo carril, con su nombre y a la misma escala que los canales del estéreo. Se puede cambiar o
+volver al estéreo cuando se quiera, las ediciones se conservan, el archivo original no cambia y la elección queda
+guardada en el proyecto. Cada audio se abre siempre como está en el archivo. Un ambiente con sala o
 capas estéreo puede volver a abrir la salida; los canales del archivo final se eligen al exportar.
 
 ### Dinámica y EQ en tiempo real

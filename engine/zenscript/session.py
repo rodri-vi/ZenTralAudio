@@ -170,19 +170,22 @@ class ZenScriptSession:
         return wid
 
     def _add_conformed(self, audio: np.ndarray, meta: dict[str, Any], edges: PatchEdges | None,
-                       span: tuple[float, float] | None) -> int:
+                       span: tuple[float, float] | None, mono_source: str) -> int:
         """Fragmento de otra sesión de la misma grabación, quizá con otros canales (estéreo o mono)."""
         from engine.dsp.downmix import conform_channels
 
-        wid = self.add_patch(conform_channels(audio, self.samples.shape[0]), meta["text"], kind=meta["kind"],
+        wid = self.add_patch(conform_channels(audio, self.samples.shape[0], mono_source), meta["text"], kind=meta["kind"],
                              synthetic=meta["synthetic"], profile_id=meta.get("profile_id"),
                              details=meta.get("details"), edges=edges, span=span)
         if audio.shape[0] != self.samples.shape[0]:
             self._full_patches[wid] = audio  # al volver a los canales de antes no se pierde nada
         return wid
 
-    def with_samples(self, samples: np.ndarray) -> ZenScriptSession:
-        """La misma edición sobre otra versión de la grabación (p. ej. en mono). No copia el historial vivo."""
+    def with_samples(self, samples: np.ndarray, mono_source: str = "mix") -> ZenScriptSession:
+        """La misma edición sobre otra versión de la grabación (p. ej. en mono). No copia el historial vivo.
+
+        ``mono_source``: de dónde sale ese mono (``engine.dsp.downmix``), para sacar igual el de los fragmentos.
+        """
         if samples.shape[1] != self.samples.shape[1]:
             raise ValueError("El audio no coincide con el de la sesión (duración distinta).")
         new = type(self)(samples, self.sample_rate, self.words, language=self.language,
@@ -190,7 +193,7 @@ class ZenScriptSession:
         for wid, meta in list(self.patch_meta.items()):
             edges = PatchEdges(**meta["edges"]) if meta.get("edges") else None
             span = tuple(meta["span"]) if meta.get("span") else None
-            new._add_conformed(self._full_patches.get(wid, self.context.patches[wid]), meta, edges, span)
+            new._add_conformed(self._full_patches.get(wid, self.context.patches[wid]), meta, edges, span, mono_source)
             new.patch_meta[wid]["created_at"] = meta.get("created_at", "")
         new._rewrite = set(self._rewrite)
         return new
@@ -269,7 +272,7 @@ class ZenScriptSession:
         return path
 
     @classmethod
-    def load(cls, path: Path, samples: np.ndarray, sample_rate: int) -> ZenScriptSession:
+    def load(cls, path: Path, samples: np.ndarray, sample_rate: int, mono_source: str = "mix") -> ZenScriptSession:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if int(data.get("version", 0)) > PROJECT_VERSION:
             raise ValueError("El proyecto se creó con una versión más nueva de ZenTralAudio.")
@@ -296,7 +299,7 @@ class ZenScriptSession:
                     audio, edges, span = session._said_instead(meta), None, None
                     meta = dict(meta, kind="reused", synthetic=False)
                     session._rewrite.add(int(meta["id"]))
-                wid = session._add_conformed(audio, meta, edges, span)
+                wid = session._add_conformed(audio, meta, edges, span, mono_source)
                 if wid != int(meta["id"]):
                     raise ValueError("Proyecto dañado: los fragmentos de Voice Patch no coinciden.")
                 session.patch_meta[wid]["created_at"] = meta.get("created_at", "")

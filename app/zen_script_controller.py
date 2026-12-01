@@ -218,7 +218,7 @@ class ZenScriptController(QObject):
         return "Espera un momento" if self._swapping else None
 
     def set_source_samples(self, samples: np.ndarray) -> None:
-        """La misma grabación en estéreo o en mono: las ediciones se conservan y se rehacen sobre ella."""
+        """La misma grabación en estéreo o en mono (la media o un canal): las ediciones se conservan y se rehacen sobre ella."""
         if self._source is None:
             return
         self._source_samples = samples
@@ -227,9 +227,10 @@ class ZenScriptController(QObject):
         if session is None:
             return
         self._swapping = True
+        mono_source = self.ctrl.mono_source or "mix"
         self.ctrl._sig_job_progress.emit(True, "Rehaciendo las ediciones...", -1.0)  # noqa: SLF001
         self.ctrl.job_manager.submit(
-            "zenscript_source", lambda ctx: session.with_samples(samples), group_key="zenscript_source",
+            "zenscript_source", lambda ctx: session.with_samples(samples, mono_source), group_key="zenscript_source",
             on_completed=lambda new: self._sig_resampled.emit(session, new),
             on_failed=lambda exc: self._sig_resampled.emit(session, exc),
             on_cancelled=lambda: self._sig_resampled.emit(session, None),
@@ -244,7 +245,7 @@ class ZenScriptController(QObject):
             self._source_samples = old.samples
             if self._source is not None:
                 self._source["channels"] = int(old.samples.shape[0])
-            self.ctrl.revert_mono_input(old.samples)
+            self.ctrl.revert_mono_input()
             return
         if len(new.patch_meta) != len(old.patch_meta):  # se ha añadido un fragmento justo mientras tanto
             self.set_source_samples(new.samples)
@@ -320,10 +321,11 @@ class ZenScriptController(QObject):
         if not source or samples is None:
             return
         sr = int(source.get("sample_rate", 48000))
+        mono_source = self.ctrl.mono_source or "mix"
         self.tab.set_busy(f"Abriendo el proyecto «{project.name}»…")
 
         def _job(ctx: Any) -> tuple[Any, str]:
-            session = project.load_session(samples, sr)
+            session = project.load_session(samples, sr, mono_source)
             msg = f"Proyecto «{project.name}» abierto: puedes seguir editando."
             if project.sha256 and file_fingerprint(Path(source["path"])) != project.sha256:
                 msg += " Ojo: el audio no es exactamente el mismo archivo con el que se guardó."

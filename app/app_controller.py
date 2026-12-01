@@ -31,7 +31,7 @@ from core.paths import AppPaths
 from core.validation import validate_audio_input_path
 from engine.audio_io import load_audio
 from engine.audio_types import AudioBuffer
-from engine.dsp.downmix import cancels, downmix
+from engine.dsp.downmix import AUTO, MIX, cancels, channel_name, choose_mono, downmix, valid_source
 from engine.export_engine import export_with_pipeline
 from engine.playback_utils import calculate_loudness_compensation, splice_with_crossfade
 from engine.preview_engine import (
@@ -187,7 +187,10 @@ class AppController(QObject):
 
         self._source_path: Path | None = None
         self._source_meta: dict[str, Any] = {}
-        self._mono_input = False  # la grabación entra en mono (lo primero de la cadena)
+        # Lo primero de la cadena: "" estéreo; si no, lo elegido (automático, L+R o un canal) y lo que da.
+        self._mono_mode = ""
+        self.mono_source: str | None = None
+        self._mono_before: tuple[str, str | None] = ("", None)
         self._full_source: np.ndarray | None = None  # como está en el archivo
         self._selected_model_id: str = config_manager.settings.last_selected_model
         self._selected_preset_id: str = self._preset_for_model(self._selected_model_id, "studio_voice")
@@ -268,7 +271,7 @@ class AppController(QObject):
         rt = self.restoration_tab
         rt.open_file_requested.connect(self.load_audio_file)
         rt.clear_audio_requested.connect(self.clear_audio)
-        rt.mono_toggled.connect(self.set_mono_input)
+        rt.mono_mode_selected.connect(self.set_mono_mode)
         rt.play_original_requested.connect(self._play_original_shortcut)
         rt.model_selected.connect(self._on_model_selected)
         rt.manage_models_requested.connect(self.open_model_manager)
@@ -449,10 +452,9 @@ class AppController(QObject):
                 self.project.on_new_source()
             self._full_source = samples
             state = project.state if project is not None and project.state else {}
-            self._mono_input = bool(state.get("mono_input")) and samples.shape[0] > 1
-            meta["source_channels"] = int(meta["channels"])
-            if self._mono_input:  # antes que nada: Zen Script y toda la cadena parten ya del mono
-                samples = downmix(samples)
+            self._mono_mode, self.mono_source = self._mono_of_project(state, samples, int(meta["sample_rate"]))
+            if self.mono_source is not None:  # antes que nada: Zen Script y toda la cadena parten ya del mono
+                samples = downmix(samples, self.mono_source)
                 meta["channels"] = 1
         self._source_path = meta["path"]
         self._source_meta = meta
@@ -490,10 +492,16 @@ class AppController(QObject):
             sample_rate=int(meta["sample_rate"]),
             bit_depth=meta["bit_depth"],
             channels=int(meta["channels"]),
-            source_channels=int(meta.get("source_channels") or meta["channels"]),
+            mono_from=self._mono_name(),
         )
         self._show_mono()
-        self.restoration_tab.waveform.set_audio(samples, int(meta["sample_rate"]), meta["filename"])
+        full = self._full_source.shape[0] if self._full_source is not None else samples.shape[0]
+        if samples.shape[0] == 1:
+            labels = (f"Mono · {self._mono_name()}" if self._mono_name() else "Mono",)
+        else:
+            labels = ("L", "R") if samples.shape[0] == 2 else ("Canal 1", "Canal 2")
+        self.restoration_tab.waveform.set_audio(
+            samples, int(meta["sample_rate"]), meta["filename"], labels=labels, lanes=full)
         self.preview_player.set_audio_loaded(float(meta["duration_s"]), enabled=True)
         self.preview_player.set_selection_range(None, None)
         self.preview_player.set_processing_state(False, f"Listo ({meta['filename']})", 1.0)
@@ -505,15 +513,33 @@ class AppController(QObject):
 
     # ------------------------------------------------------------------ estéreo a mono
 
+    @staticmethod
+    def _mono_of_project(state: dict[str, Any], samples: np.ndarray, sr: int) -> tuple[str, str | None]:
+        """Mono guardado en un proyecto (los antiguos solo sabían juntar los canales)."""
+        channels = samples.shape[0]
+        if not state.get("mono_input") or channels < 2:
+            return "", None
+        mode, source = str(state.get("mono_mode") or MIX), state.get("mono_source")
+        if mode == AUTO:  # lo que se eligió entonces: las ediciones se hicieron con ese sonido
+            return AUTO, source if valid_source(source, channels) else choose_mono(samples, sr).source
+        return (mode, mode) if valid_source(mode, channels) else (MIX, MIX)
+
+    def _mono_name(self) -> str:
+        if self.mono_source is None or self._full_source is None:
+            return ""
+        return channel_name(self.mono_source, self._full_source.shape[0])
+
     def _show_mono(self) -> None:
         full = self._full_source
-        self.restoration_tab.set_mono(available=full is not None and full.shape[0] > 1, on=self._mono_input)
+        self.restoration_tab.set_mono(full.shape[0] if full is not None else 0, self._mono_mode, self.mono_source)
 
-    def set_mono_input(self, on: bool) -> None:
-        """Pasa la grabación a mono (o vuelve al estéreo) al principio de la cadena. El archivo no se toca."""
+    def set_mono_mode(self, mode: str) -> None:
+        """Pasa la grabación a mono (automático, L+R o un canal) o a estéreo, al principio de la cadena.
+
+        El archivo no se toca.
+        """
         full, zen = self._full_source, self.zen_script
-        on = bool(on) and full is not None and full.shape[0] > 1
-        if full is None or on == self._mono_input:
+        if full is None or full.shape[0] < 2 or mode == self._mono_mode:
             self._show_mono()
             return
         busy = zen.busy_reason() if zen is not None else None
@@ -523,11 +549,26 @@ class AppController(QObject):
             self._show_mono()
             self.preview_player.set_processing_state(False, f"{busy} para cambiar entre estéreo y mono.", 1.0)
             return
-        samples = downmix(full) if on else full
-        self._mono_input = on
-        self._show_mono()
-        message = "La grabación está en mono." if on else "La grabación vuelve a estar en estéreo."
         sr = int(self._source_meta.get("sample_rate", 48000))
+        choice = choose_mono(full, sr) if mode == AUTO else None
+        source = choice.source if choice is not None else (mode or None)
+        if source is not None and not valid_source(source, full.shape[0]):
+            self._show_mono()
+            return
+        self._mono_before = (self._mono_mode, self.mono_source)
+        same = source == self.mono_source
+        self._mono_mode, self.mono_source = mode, source
+        self._show_mono()
+        if source is None:
+            message = "La grabación vuelve a estar en estéreo."
+        else:
+            message = f"La grabación está en mono: {self._mono_name()}."
+            if choice is not None:
+                message = f"Mono automático: {self._mono_name()} ({choice.reason})."
+        if same:  # solo cambia cómo se ha elegido: suena igual
+            self._sig_job_progress.emit(False, message, 1.0)
+            return
+        samples = full if source is None else downmix(full, source)
         self._start_diagnostics(samples, sr, str(self._source_meta.get("codec_name") or ""))
         if zen is not None:
             zen.set_source_samples(samples)  # con ediciones, el audio editado se rehace desde aquí
@@ -541,18 +582,20 @@ class AppController(QObject):
                 pb.position_frames, pb.selection_frames = position, selection
             if selection is not None:
                 self.preview_player.set_selection_range(selection[0] / sr, selection[1] / sr)
+                self.restoration_tab.waveform.set_selection(selection[0] / sr, selection[1] / sr)
+            self.restoration_tab.waveform.set_position(position / sr)
             if playing:
                 self.play()
         self._sig_job_progress.emit(False, message, 1.0)
-        if on and cancels(full, samples):
+        if source == MIX and cancels(full, samples):
             QMessageBox.warning(
                 self.restoration_tab.window(), "Canales en contrafase",
                 "Los dos canales de esta grabación están en contrafase: al juntarlos se anulan casi del todo y la voz "
-                "puede no oírse. Pulsa otra vez el botón para volver al estéreo.")
+                "puede no oírse. En el mismo botón puedes elegir «Mono automático» o uno de los dos canales.")
 
-    def revert_mono_input(self, samples: np.ndarray) -> None:
+    def revert_mono_input(self) -> None:
         """No se ha podido cambiar (fallo al rehacer las ediciones): se queda como estaba."""
-        self._mono_input = self._full_source is not None and samples.shape[0] < self._full_source.shape[0]
+        self._mono_mode, self.mono_source = self._mono_before
         self._show_mono()
         self._show_error("No se ha podido cambiar entre estéreo y mono: las ediciones siguen como estaban.")
 
@@ -585,7 +628,7 @@ class AppController(QObject):
         self.stop()
         self._source_path = None
         self._source_meta = {}
-        self._full_source, self._mono_input = None, False
+        self._full_source, self._mono_mode, self.mono_source = None, "", None
         get_shared_pipeline().clear_cache()
 
         with self._pb_lock:
@@ -1104,7 +1147,8 @@ class AppController(QObject):
         adv.pop("device", None)  # es de este equipo, no del proyecto
         state["match_profile"] = adv.pop("match_profile", None)
         state.pop("output_safety", None)
-        state["mono_input"] = self._mono_input
+        state["mono_input"] = bool(self._mono_mode)
+        state["mono_mode"], state["mono_source"] = self._mono_mode, self.mono_source
         return state
 
     def apply_project_state(self, state: dict[str, Any]) -> None:

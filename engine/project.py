@@ -60,10 +60,10 @@ class Project:
     name: str
     _temp: Any = field(default=None, repr=False)
 
-    def load_session(self, samples: np.ndarray, sample_rate: int) -> ZenScriptSession | None:
+    def load_session(self, samples: np.ndarray, sample_rate: int, mono_source: str = "mix") -> ZenScriptSession | None:
         if self.zen_file is None:
             return None
-        session = ZenScriptSession.load(self.zen_file, samples, sample_rate)
+        session = ZenScriptSession.load(self.zen_file, samples, sample_rate, mono_source)
         session.source_path = str(self.source_path)
         return session
 
