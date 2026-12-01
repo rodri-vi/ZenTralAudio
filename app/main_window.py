@@ -30,6 +30,7 @@ from app.restoration_tab import RestorationTab
 from app.theme import apply_zentral_theme
 from app.widgets.brand_background import BrandBackground
 from core.configuration import ConfigManager
+from core.i18n import tr
 from core.job_manager import JobManager
 from core.paths import APP_NAME, APP_VERSION, AppPaths
 
@@ -54,7 +55,7 @@ class MainWindow(QMainWindow):
         if isinstance(app, QApplication):
             apply_zentral_theme(app, paths, config_manager.settings.ui_theme)
 
-        self._base_title = f"{APP_NAME} v{APP_VERSION} — Restauración IA y Ambientes Acústicos"
+        self._base_title = tr("{0} v{1} — Restauración IA y Ambientes Acústicos").format(APP_NAME, APP_VERSION)
         self.setWindowTitle(self._base_title)
         self.resize(1240, 820)
         self.setMinimumSize(1020, 680)
@@ -80,16 +81,16 @@ class MainWindow(QMainWindow):
         self._device_badge = QLabel(self._detect_compute_badge())
         self._device_badge.setObjectName("StatusBadgeInfo")
 
-        self._magic_btn = QPushButton("Carpeta mágica")
-        self._magic_btn.setToolTip("Procesa automáticamente los audios que dejes en una carpeta.")
-        self._models_btn = QPushButton("Modelos IA")
-        self._resources_btn = QPushButton("Recursos")
-        self._settings_btn = QPushButton("Ajustes")
+        self._magic_btn = QPushButton(tr("Carpeta mágica"))
+        self._magic_btn.setToolTip(tr("Procesa automáticamente los audios que dejes en una carpeta."))
+        self._models_btn = QPushButton(tr("Modelos IA"))
+        self._resources_btn = QPushButton(tr("Recursos"))
+        self._settings_btn = QPushButton(tr("Ajustes"))
         self._project_btn = QToolButton()
-        self._project_btn.setText("Proyecto ▾")
+        self._project_btn.setText(tr("Proyecto ▾"))
         self._project_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._project_btn.setToolTip("Guarda el trabajo para seguir otro día. El audio original no se modifica nunca.")
-        self._export_btn = QPushButton("Exportar...")
+        self._project_btn.setToolTip(tr("Guarda el trabajo para seguir otro día. El audio original no se modifica nunca."))
+        self._export_btn = QPushButton(tr("Exportar..."))
         self._export_btn.setObjectName("PrimaryButton")
 
         header_layout.addWidget(brand_main)
@@ -113,9 +114,9 @@ class MainWindow(QMainWindow):
         from app.dynamics_tab import DynamicsTab
 
         self.dynamics_tab = DynamicsTab()
-        self.tabs.addTab(self.restoration_tab, "RESTAURACIÓN IA")
-        self.tabs.addTab(self.dynamics_tab, "DINÁMICA Y EQ")
-        self.tabs.addTab(self.environment_tab, "AMBIENTES ACÚSTICOS")
+        self.tabs.addTab(self.restoration_tab, tr("RESTAURACIÓN IA"))
+        self.tabs.addTab(self.dynamics_tab, tr("DINÁMICA Y EQ"))
+        self.tabs.addTab(self.environment_tab, tr("AMBIENTES ACÚSTICOS"))
         from app.zen_script_tab import ZenScriptTab
 
         self.zen_script_tab = ZenScriptTab()
@@ -254,10 +255,10 @@ class MainWindow(QMainWindow):
         folder = self.magic_folder
         if folder.active:
             pending = folder.pending
-            self._magic_btn.setText(f"Carpeta mágica ● {pending}" if pending else "Carpeta mágica ●")
+            self._magic_btn.setText(tr("Carpeta mágica ● {0}").format(pending) if pending else tr("Carpeta mágica ●"))
             self._magic_btn.setObjectName("SecondaryAccentButton")
         else:
-            self._magic_btn.setText("Carpeta mágica")
+            self._magic_btn.setText(tr("Carpeta mágica"))
             self._magic_btn.setObjectName("")
         self._magic_btn.style().unpolish(self._magic_btn)
         self._magic_btn.style().polish(self._magic_btn)

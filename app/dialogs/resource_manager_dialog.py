@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.paths import AppPaths
 from core.platform_utils import open_in_file_manager
 
@@ -37,7 +38,7 @@ class ResourceManagerDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Gestor de Recursos Ambientales e IR — ZenTralAudio")
+        self.setWindowTitle(tr("Gestor de Recursos Ambientales e IR — ZenTralAudio"))
         self.resize(920, 460)
         self._paths = paths
         self._resources = resources
@@ -45,8 +46,8 @@ class ResourceManagerDialog(QDialog):
 
         layout = QVBoxLayout(self)
         info = QLabel(
-            "Los sonidos ambientales y respuestas impulsionales documentan su fuente, autor y licencia. "
-            "Puedes importar tus propios archivos WAV/FLAC/MP3 desde la pestaña Ambientes o descargar recursos verificados."
+            tr("Los sonidos ambientales y respuestas impulsionales documentan su fuente, autor y licencia. "
+            "Puedes importar tus propios archivos WAV/FLAC/MP3 desde la pestaña Ambientes o descargar recursos verificados.")
         )
         info.setObjectName("SecondaryText")
         info.setWordWrap(True)
@@ -54,7 +55,7 @@ class ResourceManagerDialog(QDialog):
 
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
-            ["Recurso", "Tipo / Ambiente", "Fuente y Autor", "Licencia", "Estado", "Restricciones / Notas"]
+            [tr("Recurso"), tr("Tipo / Ambiente"), tr("Fuente y Autor"), tr("Licencia"), tr("Estado"), tr("Restricciones / Notas")]
         )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -65,11 +66,11 @@ class ResourceManagerDialog(QDialog):
         layout.addWidget(self._table, stretch=1)
 
         prog_row = QHBoxLayout()
-        self._status_lbl = QLabel("Listo")
+        self._status_lbl = QLabel(tr("Listo"))
         self._status_lbl.setObjectName("SecondaryText")
         self._progress = QProgressBar()
         self._progress.setVisible(False)
-        self._cancel_dl_btn = QPushButton("Cancelar")
+        self._cancel_dl_btn = QPushButton(tr("Cancelar"))
         self._cancel_dl_btn.setObjectName("DangerButton")
         self._cancel_dl_btn.setVisible(False)
         self._cancel_dl_btn.clicked.connect(self.cancel_download_requested.emit)
@@ -79,18 +80,18 @@ class ResourceManagerDialog(QDialog):
         layout.addLayout(prog_row)
 
         btn_row = QHBoxLayout()
-        self._dl_btn = QPushButton("Descargar recurso...")
+        self._dl_btn = QPushButton(tr("Descargar recurso..."))
         self._dl_btn.setObjectName("PrimaryButton")
         self._dl_btn.clicked.connect(self._on_download)
 
-        self._del_btn = QPushButton("Eliminar archivo local")
+        self._del_btn = QPushButton(tr("Eliminar archivo local"))
         self._del_btn.setObjectName("DangerButton")
         self._del_btn.clicked.connect(self._on_delete)
 
-        open_btn = QPushButton("Abrir carpeta ambience_data")
+        open_btn = QPushButton(tr("Abrir carpeta ambience_data"))
         open_btn.clicked.connect(self._open_ambience_dir)
 
-        close_btn = QPushButton("Cerrar")
+        close_btn = QPushButton(tr("Cerrar"))
         close_btn.clicked.connect(self.accept)
 
         btn_row.addWidget(self._dl_btn)
@@ -110,7 +111,7 @@ class ResourceManagerDialog(QDialog):
             self._table.setItem(row, 1, QTableWidgetItem(str(r.get("kind_label", ""))))
             self._table.setItem(row, 2, QTableWidgetItem(str(r.get("source_author", ""))))
             self._table.setItem(row, 3, QTableWidgetItem(str(r.get("license", ""))))
-            self._table.setItem(row, 4, QTableWidgetItem(str(r.get("status_label", "No descargado"))))
+            self._table.setItem(row, 4, QTableWidgetItem(str(r.get("status_label", tr("No descargado")))))
             self._table.setItem(row, 5, QTableWidgetItem(str(r.get("restrictions", ""))))
         self._update_buttons()
 
@@ -147,8 +148,8 @@ class ResourceManagerDialog(QDialog):
             return
         ans = QMessageBox.question(
             self,
-            "Confirmar descarga de recurso",
-            f"¿Autorizas descargar '{r['name']}'?\n\nFuente: {r.get('download_url', '')}\nLicencia: {r.get('license', '')}",
+            tr("Confirmar descarga de recurso"),
+            tr("¿Autorizas descargar '{0}'?\n\nFuente: {1}\nLicencia: {2}").format(r['name'], r.get('download_url', ''), r.get('license', '')),
         )
         if ans == QMessageBox.StandardButton.Yes:
             self.download_resource_requested.emit(str(r["id"]))
@@ -159,8 +160,8 @@ class ResourceManagerDialog(QDialog):
             return
         ans = QMessageBox.question(
             self,
-            "Eliminar recurso local",
-            f"¿Eliminar '{r['name']}' de ambience_data?",
+            tr("Eliminar recurso local"),
+            tr("¿Eliminar '{0}' de ambience_data?").format(r['name']),
         )
         if ans == QMessageBox.StandardButton.Yes:
             self.delete_resource_requested.emit(str(r["id"]))

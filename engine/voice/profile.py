@@ -35,6 +35,8 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from core.i18n import tr
+
 PROFILE_VERSION = 1
 TARGET_SR = 24000  # suficiente para voz y es lo que usan los modelos de clonación habituales
 MIN_REFERENCE_S = 10.0
@@ -43,9 +45,9 @@ MAX_REFERENCE_S = 45.0
 MAX_AI_REFERENCE_S = 90.0
 SAMPLE_FILE = "muestra.wav"
 CONSENT_TEXT = (
-    "Confirmo que esta voz es la mía o que su titular me ha autorizado expresamente a crear y usar "
+    tr("Confirmo que esta voz es la mía o que su titular me ha autorizado expresamente a crear y usar "
     "un perfil de voz para corregir sus propias grabaciones. Las partes generadas quedarán marcadas "
-    "como sintéticas."
+    "como sintéticas.")
 )
 
 
@@ -79,8 +81,8 @@ class VoiceProfile:
         """Frase corta para la interfaz: parecido medido."""
         q = self.quality
         if not q.get("ratio"):
-            return f"{self.reference_seconds:.0f} s de referencia"
-        return f"parecido {q['ratio'] * 100:.0f} % ({q.get('grade', '')})"
+            return tr("{0:.0f} s de referencia").format(self.reference_seconds)
+        return tr("parecido {0:.0f} % ({1})").format(q['ratio'] * 100, tr(q.get('grade', '')))
 
     @property
     def reference_seconds(self) -> float:
@@ -263,11 +265,11 @@ class ProfileStore:
                max_seconds: float = MAX_REFERENCE_S) -> VoiceProfile:
         """``segments``: (audio [canales, muestras], frecuencia, origen). Exige autorización expresa."""
         if not consent_given:
-            raise PermissionError("Sin la confirmación expresa de autorización no se puede crear un perfil de voz.")
+            raise PermissionError(tr("Sin la confirmación expresa de autorización no se puede crear un perfil de voz."))
         if relationship not in ("self", "authorized"):
-            raise ValueError("Indica si la voz es tuya o si tienes autorización expresa del hablante.")
+            raise ValueError(tr("Indica si la voz es tuya o si tienes autorización expresa del hablante."))
         if not name.strip() or not speaker.strip() or not confirmed_by.strip():
-            raise ValueError("Faltan el nombre del perfil, el hablante o quién confirma la autorización.")
+            raise ValueError(tr("Faltan el nombre del perfil, el hablante o quién confirma la autorización."))
         from engine.audio_resampler import resample_audio
         from engine.audio_types import AudioBuffer
 
@@ -280,7 +282,7 @@ class ProfileStore:
             clips_audio.append((buf.samples, source))
         total = sum(a.shape[1] for a, _ in clips_audio) / TARGET_SR
         if total < MIN_REFERENCE_S:
-            raise ValueError(f"Hacen falta al menos {MIN_REFERENCE_S:.0f} s de voz limpia; hay {total:.1f} s.")
+            raise ValueError(tr("Hacen falta al menos {0:.0f} s de voz limpia; hay {1:.1f} s.").format(MIN_REFERENCE_S, total))
 
         self._ensure_root()
         pid = f"{_safe(name)}-{uuid.uuid4().hex[:8]}"
@@ -336,7 +338,7 @@ class ProfileStore:
                 x[-fade:] *= ramp[::-1]
                 parts.append(x)
         if not parts:
-            raise ValueError("El perfil de voz no tiene audio de referencia.")
+            raise ValueError(tr("El perfil de voz no tiene audio de referencia."))
         joined, _ = to_model_level(np.concatenate(parts), TARGET_SR)
         return mono16(joined[None, :], TARGET_SR).samples[0]
 
@@ -345,7 +347,7 @@ class ProfileStore:
         if profile is None:
             raise KeyError(profile_id)
         if not new_name.strip():
-            raise ValueError("El nombre no puede estar vacío.")
+            raise ValueError(tr("El nombre no puede estar vacío."))
         profile.name = new_name.strip()
         profile.updated_at = _now()
         self._write(profile)

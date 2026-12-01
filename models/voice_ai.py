@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -54,19 +55,19 @@ def runtime_python(paths: AppPaths) -> Path:
 
 def installed(paths: AppPaths) -> tuple[bool, str]:
     if sys.platform != "darwin" or platform.machine() != "arm64":
-        return False, "La voz con IA necesita un Mac con chip de Apple."
+        return False, tr("La voz con IA necesita un Mac con chip de Apple.")
     if not runtime_python(paths).is_file():
-        return False, "Falta el motor de voz con IA (scripts/setup_macos.sh --with-voice-ai)."
+        return False, tr("Falta el motor de voz con IA (scripts/setup_macos.sh --with-voice-ai).")
     if any(not (weights_dir(paths) / f).is_file() for f in REQUIRED):
-        return False, "Faltan los pesos de la voz con IA (scripts/setup_macos.sh --with-voice-ai)."
-    return True, "Voz con IA local (48 kHz)."
+        return False, tr("Faltan los pesos de la voz con IA (scripts/setup_macos.sh --with-voice-ai).")
+    return True, tr("Voz con IA local (48 kHz).")
 
 
 def availability(paths: AppPaths, language: str | None) -> tuple[bool, str]:
     if language is not None and language not in LANGUAGES:
-        name = {"ca": "catalán"}.get(language, f"el idioma «{language}»")
-        return False, (f"La voz con IA todavía no está disponible en {name}. Puedes buscar la palabra en la grabación "
-                       "o regrabarla.")
+        name = {"ca": tr("catalán")}.get(language, tr("el idioma «{0}»").format(language))
+        return False, (tr("La voz con IA todavía no está disponible en {0}. Puedes buscar la palabra en la grabación o "
+                          "regrabarla.").format(name))
     return installed(paths)
 
 
@@ -168,7 +169,7 @@ def generate(
     for name, buf in (("reference", reference), ("prompt", prompt), ("check_prefix", check_prefix), ("after", after)):
         if buf is not None:
             if buf.sample_rate != ENCODE_SR or buf.samples.shape[0] != 1:
-                raise ValueError(f"{name}: hace falta audio mono a {ENCODE_SR} Hz.")
+                raise ValueError(tr("{0}: hace falta audio mono a {1} Hz.").format(name, ENCODE_SR))
             inputs[name] = buf
     worker = Path(__file__).resolve().parent / "isolated_runners" / "worker_entry.py"
     checker = _checker_weights(paths, language)

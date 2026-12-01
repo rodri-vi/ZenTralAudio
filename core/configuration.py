@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from core.exceptions import ConfigurationError
+from core.i18n import tr
 from core.validation import validate_numeric_range
 
 logger = logging.getLogger("zentralaudio.config")
@@ -63,7 +64,7 @@ class AppSettings:
             self.ui_language = "es"
         if self.preferred_device not in VALID_COMPUTE_DEVICES:
             raise ConfigurationError(
-                f"Dispositivo de cómputo inválido en configuración: '{self.preferred_device}'."
+                tr("Dispositivo de cómputo inválido en configuración: '{0}'.").format(self.preferred_device)
             )
         self.max_worker_threads = int(
             validate_numeric_range(
@@ -112,14 +113,14 @@ class ConfigManager:
             raw_text = self.config_path.read_text(encoding="utf-8")
             data = json.loads(raw_text)
             if not isinstance(data, dict):
-                raise ConfigurationError("El archivo settings.json no contiene un objeto JSON válido.")
+                raise ConfigurationError(tr("El archivo settings.json no contiene un objeto JSON válido."))
             self._settings = self._from_dict(data)
             self._settings.validate()
             logger.info("Configuración cargada desde %s", self.config_path)
             return self._settings
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
             raise ConfigurationError(
-                f"No se pudo cargar la configuración en {self.config_path}.",
+                tr("No se pudo cargar la configuración en {0}.").format(self.config_path),
                 details=str(exc),
             ) from exc
 
@@ -139,7 +140,7 @@ class ConfigManager:
         except OSError as exc:
             tmp_path.unlink(missing_ok=True)
             raise ConfigurationError(
-                f"No se pudo guardar la configuración en {self.config_path}.",
+                tr("No se pudo guardar la configuración en {0}.").format(self.config_path),
                 details=str(exc),
             ) from exc
 

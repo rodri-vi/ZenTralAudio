@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -45,14 +46,14 @@ def weights_dir(paths: AppPaths) -> Path:
 
 def availability(paths: AppPaths, language: str | None) -> tuple[bool, str]:
     if language not in LANGUAGES:
-        return False, ("La generación de voz no está disponible en catalán (no hay modelo local con licencia "
-                       "comercial). Puedes regrabar o reutilizar una palabra.") if language == "ca" else \
-            f"La generación de voz no está disponible para el idioma «{language}»."
+        return False, (tr("La generación de voz no está disponible en catalán (no hay modelo local con licencia "
+                       "comercial). Puedes regrabar o reutilizar una palabra.")) if language == "ca" else \
+            tr("La generación de voz no está disponible para el idioma «{0}».").format(language)
     if not shared_runtime_python(paths.data_root or paths.app_root, RUNTIME).is_file():
-        return False, "Falta el runtime de voz (runtimes/voice-python)."
+        return False, tr("Falta el runtime de voz (runtimes/voice-python).")
     if any(not (weights_dir(paths) / f).is_file() for f in REQUIRED):
-        return False, "Faltan los pesos del generador de voz."
-    return True, "Generación de voz local con perfil autorizado."
+        return False, tr("Faltan los pesos del generador de voz.")
+    return True, tr("Generación de voz local con perfil autorizado.")
 
 
 def reference_audio(clip_paths: list[Path]) -> AudioBuffer:
@@ -96,7 +97,7 @@ def generate_correction(
         raise RuntimeError(detail)
     full = " ".join([*before_words, new_text, *after_words]).strip()
     if progress_cb:
-        progress_cb(0.1, "Generando la corrección con el perfil de voz…")
+        progress_cb(0.1, tr("Generando la corrección con el perfil de voz…"))
     worker = Path(__file__).resolve().parent / "isolated_runners" / "worker_entry.py"
     out = run_in_isolated_subprocess(
         shared_runtime_python(paths.data_root or paths.app_root, RUNTIME),
@@ -118,9 +119,9 @@ def generate_correction(
     from models.aligner import availability as align_ok
 
     if not align_ok(paths, language)[0]:
-        raise RuntimeError("Hace falta la alineación fonética para recortar la corrección de su contexto.")
+        raise RuntimeError(tr("Hace falta la alineación fonética para recortar la corrección de su contexto."))
     if progress_cb:
-        progress_cb(0.8, "Recortando la corrección de su contexto…")
+        progress_cb(0.8, tr("Recortando la corrección de su contexto…"))
 
     @dataclass
     class _W:
@@ -138,7 +139,7 @@ def generate_correction(
     a = aligned[first] if first < len(aligned) else None
     b = aligned[last] if last < len(aligned) else None
     if a is None or b is None:
-        raise RuntimeError("No se pudo localizar la corrección dentro de la frase generada; prueba otra generación.")
+        raise RuntimeError(tr("No se pudo localizar la corrección dentro de la frase generada; prueba otra generación."))
     prev_end = aligned[first - 1][1] if first > 0 and aligned[first - 1] else a[0] - 0.04
     next_start = aligned[last + 1][0] if last + 1 < len(aligned) and aligned[last + 1] else b[1] + 0.06
     s0 = max(0.0, (prev_end + a[0]) / 2)

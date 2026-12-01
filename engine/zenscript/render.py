@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from core.i18n import decimal_mark, tr
 from engine.zenscript.analysis import (
     HOP_S,
     Features,
@@ -614,12 +615,12 @@ def _validate(ctx: SourceContext, out: np.ndarray, sr: int, joins_meta, starts: 
         click = bool(not linked and local.size and ref.size
                      and local.max() > 3.0 * (np.percentile(ref, 99) + 1e-9) and local.max() > 0.005)
         warnings = []
-        when = f"{at / sr:.1f}".replace(".", ",")
+        when = f"{at / sr:.1f}".replace(".", decimal_mark())
         if jump is not None and abs(jump) > JUMP_WARN_DB:
-            warnings.append(f"Salto de nivel de {jump:+.1f} dB en la unión a {when} s.".replace(".", ",", 1))
+            warnings.append(tr("Salto de nivel de {0:+.1f} dB en la unión a {1} s.").format(jump, when).replace(".", decimal_mark(), 1))
         if click:
-            warnings.append(f"Posible clic en la unión a {when} s.")
+            warnings.append(tr("Posible clic en la unión a {0} s.").format(when))
         if continuous:
-            warnings.append(f"Corte dentro de habla continua a {when} s: revísalo.")
+            warnings.append(tr("Corte dentro de habla continua a {0} s: revísalo.").format(when))
         reports.append(JoinReport(a_id, b_id, at / sr, pause, xf_ms, jump, click, continuous, tuple(warnings)))
     return reports

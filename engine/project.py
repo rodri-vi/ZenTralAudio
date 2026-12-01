@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from core.i18n import tr
 from engine.zenscript.session import PROJECT_SUFFIX, ZenScriptSession, assets_dir_for
 
 SUFFIX = ".zentral"
@@ -125,14 +126,14 @@ def _read_folder(folder: Path, *, path: Path | None, name: str, temp: Any = None
     try:
         data = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
         if int(data.get("version", 0)) > VERSION:
-            raise ProjectError("El proyecto se creó con una versión más nueva de ZenTralAudio.")
+            raise ProjectError(tr("El proyecto se creó con una versión más nueva de ZenTralAudio."))
         src = data["source"]
         zen = folder / ZEN if data.get("zen") and (folder / ZEN).is_file() else None
         return Project(Path(str(src["path"])), src.get("sha256"), data.get("state"), zen, path, name, temp)
     except ProjectError:
         raise
     except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
-        raise ProjectError("El archivo no es un proyecto de ZenTralAudio válido.") from exc
+        raise ProjectError(tr("El archivo no es un proyecto de ZenTralAudio válido.")) from exc
 
 
 def read(path: Path) -> Project:
@@ -145,7 +146,7 @@ def read(path: Path) -> Project:
     try:
         with zipfile.ZipFile(path) as z:
             if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
-                raise ProjectError("El proyecto es demasiado grande.")
+                raise ProjectError(tr("El proyecto es demasiado grande."))
             assets = assets_dir_for(Path(ZEN)).name
             for info in z.infolist():
                 parts = info.filename.split("/")
@@ -159,7 +160,7 @@ def read(path: Path) -> Project:
         return _read_folder(folder, path=path, name=display_name(path), temp=temp)
     except (OSError, zipfile.BadZipFile) as exc:
         temp.cleanup()
-        raise ProjectError("El archivo no es un proyecto de ZenTralAudio válido.") from exc
+        raise ProjectError(tr("El archivo no es un proyecto de ZenTralAudio válido.")) from exc
     except ProjectError:
         temp.cleanup()
         raise
@@ -171,7 +172,7 @@ def read_backup(folder: Path) -> Project:
     target = Path(temp.name) / "copia"
     shutil.copytree(folder, target)
     try:
-        return _read_folder(target, path=None, name="Trabajo recuperado", temp=temp)
+        return _read_folder(target, path=None, name=tr("Trabajo recuperado"), temp=temp)
     except ProjectError:
         temp.cleanup()
         raise
@@ -183,4 +184,4 @@ def _read_old(path: Path) -> Project:
         src = data["source"]
         return Project(Path(str(src["path"])), src.get("sha256"), None, path, None, display_name(path))
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        raise ProjectError("El archivo no es un proyecto de ZenTralAudio válido.") from exc
+        raise ProjectError(tr("El archivo no es un proyecto de ZenTralAudio válido.")) from exc

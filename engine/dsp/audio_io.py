@@ -19,6 +19,7 @@ from core.exceptions import (
     AudioIOError,
     FFmpegNotFoundError,
 )
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from core.validation import validate_audio_input_path
@@ -75,7 +76,7 @@ def probe_audio_info(
         try:
             info = sf.info(str(resolved))
             if info.frames <= 0 or info.samplerate <= 0:
-                raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' no contiene tramas válidas.")
+                raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene tramas válidas.").format(resolved.name))
             return AudioMetadata(
                 file_path=str(resolved),
                 sample_rate=int(info.samplerate),
@@ -93,8 +94,8 @@ def probe_audio_info(
     ffprobe = app_paths.find_ffprobe(custom)
     if ffprobe is None:
         raise FFmpegNotFoundError(
-            f"No se pudo inspeccionar '{resolved.name}' sin FFmpeg/FFprobe.",
-            details="Coloca ffmpeg.exe y ffprobe.exe en la carpeta 'bin/' o en el PATH.",
+            tr("No se pudo inspeccionar '{0}' sin FFmpeg/FFprobe.").format(resolved.name),
+            details=tr("Coloca ffmpeg.exe y ffprobe.exe en la carpeta 'bin/' o en el PATH."),
         )
 
     cmd = [
@@ -114,13 +115,13 @@ def probe_audio_info(
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", **_subprocess_kwargs())
     if proc.returncode != 0:
         raise AudioFormatUnsupportedError(
-            f"No se pudo leer la cabecera de audio de '{resolved.name}'.",
+            tr("No se pudo leer la cabecera de audio de '{0}'.").format(resolved.name),
             details=proc.stderr.strip(),
         )
     data = json.loads(proc.stdout or "{}")
     streams = data.get("streams") or []
     if not streams:
-        raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' no contiene ninguna pista de audio.")
+        raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene ninguna pista de audio.").format(resolved.name))
     st = streams[0]
     sr = int(st.get("sample_rate") or 0)
     ch = int(st.get("channels") or 0)
@@ -128,7 +129,7 @@ def probe_audio_info(
     raw_bits = st.get("bits_per_raw_sample")
     bit_depth = int(raw_bits) if raw_bits and str(raw_bits).isdigit() else None
     if sr <= 0 or ch <= 0:
-        raise AudioFormatUnsupportedError(f"Metadatos de audio inválidos en '{resolved.name}'.")
+        raise AudioFormatUnsupportedError(tr("Metadatos de audio inválidos en '{0}'.").format(resolved.name))
 
     return AudioMetadata(
         file_path=str(resolved),
@@ -156,7 +157,7 @@ def load_audio(
             info = sf.info(str(resolved))
             samples, sr = sf.read(str(resolved), dtype="float32", always_2d=True)
             if samples.size == 0:
-                raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' no contiene audio.")
+                raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene audio.").format(resolved.name))
             buf = AudioBuffer(samples=samples.T, sample_rate=int(sr))
             meta = AudioMetadata(
                 file_path=str(resolved),
@@ -187,8 +188,8 @@ def _decode_with_ffmpeg(
     ffmpeg = app_paths.find_ffmpeg(custom)
     if ffmpeg is None:
         raise FFmpegNotFoundError(
-            f"Se requiere FFmpeg para decodificar el formato '{resolved.suffix}'.",
-            details="Coloca ffmpeg.exe en 'bin/' o configúralo en Ajustes.",
+            tr("Se requiere FFmpeg para decodificar el formato '{0}'.").format(resolved.suffix),
+            details=tr("Coloca ffmpeg.exe en 'bin/' o configúralo en Ajustes."),
         )
 
     probed: AudioMetadata | None = None
@@ -214,13 +215,13 @@ def _decode_with_ffmpeg(
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", **_subprocess_kwargs())
         if proc.returncode != 0 or not tmp_wav.is_file():
             raise AudioFormatUnsupportedError(
-                f"FFmpeg no pudo decodificar '{resolved.name}'.",
+                tr("FFmpeg no pudo decodificar '{0}'.").format(resolved.name),
                 details=proc.stderr.strip(),
             )
 
         data, sr = sf.read(str(tmp_wav), dtype="float32", always_2d=True)
         if data.size == 0:
-            raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' decodificado está vacío.")
+            raise AudioFormatUnsupportedError(tr("El archivo '{0}' decodificado está vacío.").format(resolved.name))
 
         buf = AudioBuffer(samples=data.T, sample_rate=int(sr))
         meta = AudioMetadata(
@@ -273,8 +274,8 @@ def write_audio(
             ffmpeg = app_paths.find_ffmpeg(custom)
             if ffmpeg is None:
                 raise FFmpegNotFoundError(
-                    "Se requiere FFmpeg para exportar en formato MP3.",
-                    details="Configura ffmpeg.exe en Ajustes o exporta en WAV/FLAC.",
+                    tr("Se requiere FFmpeg para exportar en formato MP3."),
+                    details=tr("Configura ffmpeg.exe en Ajustes o exporta en WAV/FLAC."),
                 )
             with tempfile.TemporaryDirectory(prefix="zentral_enc_") as tmp_dir:
                 wav_in = Path(tmp_dir) / "stage.wav"
@@ -297,11 +298,11 @@ def write_audio(
                 proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", **_subprocess_kwargs())
                 if proc.returncode != 0 or not tmp_target.is_file():
                     raise AudioIOError(
-                        "Error al codificar el archivo MP3 con FFmpeg.",
+                        tr("Error al codificar el archivo MP3 con FFmpeg."),
                         details=proc.stderr.strip(),
                     )
         else:
-            raise AudioFormatUnsupportedError(f"Formato de salida no soportado: '{export_format}'")
+            raise AudioFormatUnsupportedError(tr("Formato de salida no soportado: '{0}'").format(export_format))
 
         if cancel_token:
             cancel_token.raise_if_cancelled()
@@ -309,7 +310,7 @@ def write_audio(
         os.replace(tmp_target, output_path)
         verified_buf, verified_meta = load_audio(output_path, paths=paths, config=config)
         if verified_buf.num_samples == 0:
-            raise AudioIOError(f"El archivo exportado resultó vacío: {output_path}")
+            raise AudioIOError(tr("El archivo exportado resultó vacío: {0}").format(output_path))
         return verified_meta
     except BaseException:
         tmp_target.unlink(missing_ok=True)

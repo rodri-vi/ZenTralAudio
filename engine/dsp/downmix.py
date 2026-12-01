@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from core.i18n import tr
+
 CANCEL_RATIO = 0.25  # por debajo de esto, sumar los canales se lleva casi toda la señal
 
 # Qué se coge para el mono. «mix» es la media de los canales y «chN» un canal tal cual.
@@ -35,13 +37,15 @@ def valid_source(source: str | None, channels: int) -> bool:
     return ch is not None and ch < channels
 
 
-def channel_name(source: str, channels: int = 2) -> str:
+def channel_name(source: str, channels: int = 2, *, short: bool = False) -> str:
     ch = channel_of(source)
     if ch is None:
-        return "L+R" if channels <= 2 else "todos los canales"
+        return "L+R" if channels <= 2 else tr("todos los canales")
+    if channels <= 2 and short:
+        return (tr("izquierdo"), tr("derecho"))[ch]
     if channels <= 2:
-        return ("canal izquierdo", "canal derecho")[ch]
-    return f"canal {ch + 1}"
+        return (tr("canal izquierdo"), tr("canal derecho"))[ch]
+    return str(ch + 1) if short else tr("canal {0}").format(ch + 1)
 
 
 def downmix(samples: np.ndarray, source: str = MIX) -> np.ndarray:
@@ -133,10 +137,10 @@ def choose_mono(samples: np.ndarray, sample_rate: int) -> MonoChoice:
     loud = np.percentile(levels, 95, axis=1)
     best_loud = float(loud.max())
     if best_loud < -80.0:
-        return MonoChoice(MIX, "no hay sonido que comparar")
+        return MonoChoice(MIX, tr("no hay sonido que comparar"))
     alive = [c for c in range(channels) if loud[c] > best_loud - 30.0]
     if len(alive) == 1:
-        return MonoChoice(f"ch{alive[0]}", "el otro canal está vacío" if channels == 2 else "los demás están vacíos")
+        return MonoChoice(f"ch{alive[0]}", tr("el otro canal está vacío") if channels == 2 else tr("los demás están vacíos"))
 
     snr = np.array([_snr(levels[c]) for c in range(channels)])
     clipped = np.mean(np.abs(frames) >= _CLIP, axis=(1, 2))
@@ -159,11 +163,11 @@ def choose_mono(samples: np.ndarray, sample_rate: int) -> MonoChoice:
     best = ranked[0]
     loss = _phase_loss(frames[alive], sample_rate)
     if loss > 0.5 or (loss > _COMB_SHARE and whole):
-        return MonoChoice(f"ch{best}", "al juntar los canales se anula parte de la voz")
+        return MonoChoice(f"ch{best}", tr("al juntar los canales se anula parte de la voz"))
     if best in whole:
         if best not in broken and any(c in broken for c in alive):
-            return MonoChoice(f"ch{best}", "el otro canal está saturado" if channels == 2 else "hay canales saturados")
+            return MonoChoice(f"ch{best}", tr("el otro canal está saturado") if channels == 2 else tr("hay canales saturados"))
         mixed = _levels(np.mean(frames, axis=0, keepdims=True))[0]
         if snr[best] - _snr(mixed) >= _SNR_GAIN_DB:
-            return MonoChoice(f"ch{best}", "es el canal más limpio")
-    return MonoChoice(MIX, "los dos canales suman bien" if channels == 2 else "los canales suman bien")
+            return MonoChoice(f"ch{best}", tr("es el canal más limpio"))
+    return MonoChoice(MIX, tr("los dos canales suman bien") if channels == 2 else tr("los canales suman bien"))

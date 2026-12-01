@@ -14,8 +14,10 @@ from pathlib import Path
 import requests
 
 from core.exceptions import IntegrityCheckError, ResourceDownloadError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
+from models.public_names import public_name
 
 logger = logging.getLogger("zentralaudio.model_manager")
 
@@ -71,7 +73,7 @@ def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> None:
             member_path = (dest_resolved / member.filename).resolve()
             if not str(member_path).startswith(str(dest_resolved)):
                 raise IntegrityCheckError(
-                    f"Archivo comprimido inseguro detectado (ruta fuera de destino): {member.filename}"
+                    tr("Archivo comprimido inseguro detectado (ruta fuera de destino): {0}").format(member.filename)
                 )
         zf.extractall(dest_resolved)
 
@@ -102,7 +104,7 @@ class ModelManager:
             )
             entry = ModelManifestEntry(
                 model_id=str(item["model_id"]),
-                display_name=str(item["display_name"]),
+                display_name=public_name(str(item["model_id"])),
                 required_sample_rate=int(item["required_sample_rate"]),
                 license_code=str(item.get("license_code", "")),
                 license_weights=str(item.get("license_weights", "")),
@@ -150,13 +152,13 @@ class ModelManager:
         """Descarga los pesos del modelo exclusivamente tras consentimiento expreso del usuario."""
         if not user_consented:
             raise ResourceDownloadError(
-                "Descarga bloqueada: se requiere consentimiento explícito del usuario antes de descargar pesos."
+                tr("Descarga bloqueada: se requiere consentimiento explícito del usuario antes de descargar pesos.")
             )
 
         entry = self.get_entry(model_id)
         if entry is None or not entry.download_supported or not entry.files:
             raise ResourceDownloadError(
-                f"El modelo '{model_id}' no dispone de una fuente de descarga verificada.",
+                tr("El modelo '{0}' no dispone de una fuente de descarga verificada.").format(model_id),
                 details=entry.runtime_requirement if entry else None,
             )
 
@@ -186,13 +188,13 @@ class ModelManager:
 
             if file_spec.sha256:
                 if progress_cb:
-                    progress_cb((idx + 0.95) / total_files, f"Verificando SHA-256 de {file_spec.filename}...")
+                    progress_cb((idx + 0.95) / total_files, tr("Verificando SHA-256 de {0}...").format(file_spec.filename))
                 actual = compute_sha256(dest_file)
                 if actual != file_spec.sha256.lower():
                     dest_file.unlink(missing_ok=True)
                     raise IntegrityCheckError(
-                        f"El hash SHA-256 de '{file_spec.filename}' no coincide con el oficial.",
-                        details=f"Esperado: {file_spec.sha256}\nObtenido: {actual}",
+                        tr("El hash SHA-256 de '{0}' no coincide con el oficial.").format(file_spec.filename),
+                        details=tr("Esperado: {0}\nObtenido: {1}").format(file_spec.sha256, actual),
                     )
             else:
                 all_hashed = False
@@ -204,13 +206,13 @@ class ModelManager:
 
             if entry.archive_type == "zip" and dest_file.suffix.lower() == ".zip":
                 if progress_cb:
-                    progress_cb(0.98, f"Extrayendo {file_spec.filename}...")
+                    progress_cb(0.98, tr("Extrayendo {0}...").format(file_spec.filename))
                 _safe_extract_zip(dest_file, target_dir)
 
         note = (
-            "Integridad verificada mediante SHA-256 oficial."
+            tr("Integridad verificada mediante SHA-256 oficial.")
             if all_hashed
-            else "Descarga completada; alguno(s) de los archivos no disponen de hash SHA-256 oficial publicado."
+            else tr("Descarga completada; alguno(s) de los archivos no disponen de hash SHA-256 oficial publicado.")
         )
         marker = target_dir / ".download_verified.json"
         marker.write_text(
@@ -218,7 +220,7 @@ class ModelManager:
             encoding="utf-8",
         )
         if progress_cb:
-            progress_cb(1.0, f"{entry.display_name} listo")
+            progress_cb(1.0, tr("{0} listo").format(entry.display_name))
         return DownloadResult(
             model_id=model_id,
             target_dir=target_dir,
@@ -268,16 +270,16 @@ class ModelManager:
                             file_frac = (downloaded / float(total_bytes)) if total_bytes > 0 else 0.5
                             overall = (file_index + min(0.94, file_frac)) / float(total_files)
                             mb = downloaded / (1024 * 1024)
-                            progress_cb(overall, f"Descargando {label} ({mb:.1f} MB)...")
+                            progress_cb(overall, tr("Descargando {0} ({1:.1f} MB)...").format(label, mb))
         except requests.RequestException as exc:
             raise ResourceDownloadError(
-                f"Error de descarga para '{dest_file.name}'. Puedes reintentar para reanudar si el servidor lo permite.",
+                tr("Error de descarga para '{0}'. Puedes reintentar para reanudar si el servidor lo permite.").format(dest_file.name),
                 details=str(exc),
             ) from exc
 
         if part_file.stat().st_size == 0:
             part_file.unlink(missing_ok=True)
-            raise ResourceDownloadError(f"El archivo descargado resultó vacío: {dest_file.name}")
+            raise ResourceDownloadError(tr("El archivo descargado resultó vacío: {0}").format(dest_file.name))
         part_file.replace(dest_file)
 
     def delete_model(self, model_id: str) -> None:

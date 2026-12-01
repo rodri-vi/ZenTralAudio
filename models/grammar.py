@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from models.isolated_runners.subprocess_runner import run_isolated_files_task, shared_runtime_python
@@ -28,13 +29,13 @@ def weights_dir(paths: AppPaths) -> Path:
 
 def availability(paths: AppPaths, language: str | None) -> tuple[bool, str]:
     if sys.platform != "darwin" or platform.machine() != "arm64":
-        return False, "La corrección del texto necesita un Mac con chip de Apple."
+        return False, tr("La corrección del texto necesita un Mac con chip de Apple.")
     if language is not None and language not in LANGUAGES:
-        return False, f"La corrección del texto no está disponible para el idioma «{language}»."
+        return False, tr("La corrección del texto no está disponible para el idioma «{0}».").format(language)
     python = shared_runtime_python(paths.data_root or paths.app_root, RUNTIME)
     if not python.is_file() or any(not (weights_dir(paths) / f).is_file() for f in REQUIRED):
-        return False, "Falta el corrector de texto (scripts/setup_macos.sh --with-transcription)."
-    return True, "Corrector de texto local."
+        return False, tr("Falta el corrector de texto (scripts/setup_macos.sh --with-transcription).")
+    return True, tr("Corrector de texto local.")
 
 
 def correct(

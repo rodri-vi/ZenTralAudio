@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from core.i18n import tr
 from engine.audio_resampler import resample_audio
 from engine.audio_types import AudioBuffer
 
@@ -35,14 +36,14 @@ class QualityScore:
 
     def label(self) -> str:
         if self.overall >= 3.5:
-            return "Muy buena"
+            return tr("Muy buena")
         if self.overall >= 3.1:
-            return "Buena"
+            return tr("Buena")
         if self.overall >= 2.6:
-            return "Aceptable"
+            return tr("Aceptable")
         if self.overall >= 2.0:
-            return "Pobre"
-        return "Muy pobre"
+            return tr("Pobre")
+        return tr("Muy pobre")
 
 
 def model_path() -> Path:

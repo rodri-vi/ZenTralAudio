@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.configuration import ConfigManager
+from core.i18n import decimal_mark, tr
 from core.job_manager import JobContext, JobManager
 from core.paths import AppPaths
 from core.platform_utils import open_in_file_manager
@@ -46,7 +47,7 @@ POLL_INTERVAL_MS = 3000
 
 
 def _fmt(value: float | None) -> str:
-    return "—" if value is None else f"{value:.1f}".replace(".", ",")
+    return "—" if value is None else f"{value:.1f}".replace(".", decimal_mark())
 
 
 class MagicFolderController(QObject):
@@ -110,18 +111,18 @@ class MagicFolderController(QObject):
         input_dir = Path(s.magic_input_dir)
         output_dir = Path(s.magic_output_dir)
         if not input_dir.is_dir():
-            self._log(f"La carpeta de entrada no existe: {input_dir}")
+            self._log(tr("La carpeta de entrada no existe: {0}").format(input_dir))
             self.state_changed.emit()
             return
         if input_dir.resolve() == output_dir.resolve():
-            self._log("Las carpetas de entrada y salida deben ser distintas.")
+            self._log(tr("Las carpetas de entrada y salida deben ser distintas."))
             self.state_changed.emit()
             return
         output_dir.mkdir(parents=True, exist_ok=True)
         self._ledger = ProcessedLedger(output_dir)
         self._scanner = FolderScanner(input_dir, self._ledger)
         self._timer.start()
-        self._log(f"Vigilando {input_dir.name} → {output_dir.name}")
+        self._log(tr("Vigilando {0} → {1}").format(input_dir.name, output_dir.name))
         self.poll()
         self.state_changed.emit()
 
@@ -146,7 +147,7 @@ class MagicFolderController(QObject):
                 continue
             self._queued_keys.add(key)
             self._queue.append(path)
-            self._log(f"Nuevo archivo en cola: {path.name}")
+            self._log(tr("Nuevo archivo en cola: {0}").format(path.name))
         self._start_next()
         self.state_changed.emit()
 
@@ -160,7 +161,7 @@ class MagicFolderController(QObject):
         fmt = s.magic_format
         output_dir = Path(s.magic_output_dir or "")
         state = self._current_state() if mode == "current" else None
-        self._log(f"Procesando {source.name}...")
+        self._log(tr("Procesando {0}...").format(source.name))
 
         def _job(ctx: JobContext) -> MagicResult:
             return process_file(
@@ -198,8 +199,7 @@ class MagicFolderController(QObject):
                 self._ledger.add(key, {"output": outcome.output.name, "model": outcome.model_id,
                                        "preset": outcome.preset_id, "seconds": round(outcome.seconds, 1)})
             self._log(
-                f"✓ {source.name} → {outcome.output.name} ({public_name(outcome.model_id)}, "
-                f"calidad {_fmt(outcome.quality_before)} → {_fmt(outcome.quality_after)}, {outcome.seconds:.0f} s)"
+                tr("✓ {0} → {1} ({2}, calidad {3} → {4}, {5:.0f} s)").format(source.name, outcome.output.name, public_name(outcome.model_id), _fmt(outcome.quality_before), _fmt(outcome.quality_after), outcome.seconds)
             )
         else:
             # Se registra para no reintentarlo en bucle; renombrarlo fuerza un nuevo intento.
@@ -218,27 +218,27 @@ class MagicFolderDialog(QDialog):
         super().__init__(parent)
         self.controller = controller
         s = controller.settings
-        self.setWindowTitle("Carpeta mágica")
+        self.setWindowTitle(tr("Carpeta mágica"))
         self.resize(640, 480)
         layout = QVBoxLayout(self)
 
         intro = QLabel(
-            "Deja audios en la carpeta de entrada y ZenTralAudio los procesará solo, "
-            "uno a uno, y guardará el resultado en la carpeta de salida. Funciona mientras la app esté abierta."
+            tr("Deja audios en la carpeta de entrada y ZenTralAudio los procesará solo, "
+            "uno a uno, y guardará el resultado en la carpeta de salida. Funciona mientras la app esté abierta.")
         )
         intro.setWordWrap(True)
         intro.setObjectName("SecondaryText")
         layout.addWidget(intro)
 
         form = QFormLayout()
-        self._enabled = QCheckBox("Activar la carpeta mágica")
+        self._enabled = QCheckBox(tr("Activar la carpeta mágica"))
         self._enabled.setChecked(s.magic_enabled)
         form.addRow("", self._enabled)
-        self._input = self._folder_row(form, "Carpeta de entrada:", s.magic_input_dir)
-        self._output = self._folder_row(form, "Carpeta de salida:", s.magic_output_dir)
+        self._input = self._folder_row(form, tr("Carpeta de entrada:"), s.magic_input_dir)
+        self._output = self._folder_row(form, tr("Carpeta de salida:"), s.magic_output_dir)
 
-        self._mode_auto = QRadioButton("Automático: cada archivo con la recomendación de su diagnóstico")
-        self._mode_current = QRadioButton("Usar los ajustes actuales de la app (modelo, preset y ambiente)")
+        self._mode_auto = QRadioButton(tr("Automático: cada archivo con la recomendación de su diagnóstico"))
+        self._mode_current = QRadioButton(tr("Usar los ajustes actuales de la app (modelo, preset y ambiente)"))
         group = QButtonGroup(self)
         group.addButton(self._mode_auto)
         group.addButton(self._mode_current)
@@ -246,23 +246,23 @@ class MagicFolderDialog(QDialog):
         mode_box = QVBoxLayout()
         mode_box.addWidget(self._mode_auto)
         mode_box.addWidget(self._mode_current)
-        form.addRow("Modo:", mode_box)
+        form.addRow(tr("Modo:"), mode_box)
 
         self._format = QComboBox()
-        for label, value in (("WAV 24 bits", "wav"), ("FLAC", "flac"), ("MP3 320 kbps", "mp3")):
+        for label, value in ((tr("WAV 24 bits"), "wav"), ("FLAC", "flac"), ("MP3 320 kbps", "mp3")):
             self._format.addItem(label, value)
         self._format.setCurrentIndex(max(0, self._format.findData(s.magic_format)))
-        form.addRow("Formato:", self._format)
+        form.addRow(tr("Formato:"), self._format)
         layout.addLayout(form)
 
-        layout.addWidget(QLabel("Actividad reciente:"))
+        layout.addWidget(QLabel(tr("Actividad reciente:")))
         self._history = QListWidget()
         self._history.addItems(controller.history)
         layout.addWidget(self._history, stretch=1)
         controller.activity.connect(self._on_activity)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Close)
-        open_out = buttons.addButton("Abrir carpeta de salida", QDialogButtonBox.ButtonRole.ActionRole)
+        open_out = buttons.addButton(tr("Abrir carpeta de salida"), QDialogButtonBox.ButtonRole.ActionRole)
         open_out.clicked.connect(lambda: self._output.text() and open_in_file_manager(self._output.text()))
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
@@ -271,7 +271,7 @@ class MagicFolderDialog(QDialog):
     def _folder_row(self, form: QFormLayout, label: str, value: str | None) -> QLineEdit:
         row = QHBoxLayout()
         edit = QLineEdit(value or "")
-        browse = QPushButton("Elegir...")
+        browse = QPushButton(tr("Elegir..."))
         browse.clicked.connect(lambda: self._browse(edit))
         row.addWidget(edit, stretch=1)
         row.addWidget(browse)
@@ -279,7 +279,7 @@ class MagicFolderDialog(QDialog):
         return edit
 
     def _browse(self, edit: QLineEdit) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Elegir carpeta", edit.text() or str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(self, tr("Elegir carpeta"), edit.text() or str(Path.home()))
         if folder:
             edit.setText(folder)
 

@@ -12,6 +12,7 @@ from enum import Enum
 from typing import Any, Generic, TypeVar
 
 from core.exceptions import JobCancelledError
+from core.i18n import tr
 
 logger = logging.getLogger("zentralaudio.jobs")
 
@@ -43,7 +44,7 @@ class CancellationToken:
 
     def raise_if_cancelled(self) -> None:
         if self._event.is_set():
-            raise JobCancelledError("Operación cancelada por el usuario o reemplazada por una nueva.")
+            raise JobCancelledError(tr("Operación cancelada por el usuario o reemplazada por una nueva."))
 
 
 @dataclass
@@ -89,9 +90,9 @@ class JobHandle(Generic[T]):
     def wait(self, timeout: float | None = None) -> T:
         """Espera de forma bloqueante (útil en tests o cierre) y devuelve el resultado."""
         if not self._done_event.wait(timeout=timeout):
-            raise TimeoutError(f"La tarea '{self.name}' ({self.job_id}) superó el tiempo de espera.")
+            raise TimeoutError(tr("La tarea '{0}' ({1}) superó el tiempo de espera.").format(self.name, self.job_id))
         if self.status == JobStatus.CANCELLED:
-            raise JobCancelledError(f"La tarea '{self.name}' fue cancelada.")
+            raise JobCancelledError(tr("La tarea '{0}' fue cancelada.").format(self.name))
         if self.error is not None:
             raise self.error
         return self.result  # type: ignore[return-value]
@@ -136,7 +137,7 @@ class JobManager:
         previous_to_cancel: JobHandle[Any] | None = None
         with self._lock:
             if self._shutdown:
-                raise RuntimeError("No se pueden enviar tareas: JobManager está cerrado.")
+                raise RuntimeError(tr("No se pueden enviar tareas: JobManager está cerrado."))
 
             if group_key and replace_group:
                 previous = self._group_latest.get(group_key)
@@ -173,7 +174,7 @@ class JobManager:
 
         def _runner() -> T:
             if token.is_cancelled:
-                raise JobCancelledError(f"Tarea '{name}' cancelada antes de iniciar.")
+                raise JobCancelledError(tr("Tarea '{0}' cancelada antes de iniciar.").format(name))
 
             if resource_lock is not None:
                 # Esperar de forma cancelable a que quede libre el recurso exclusivo

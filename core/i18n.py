@@ -58,3 +58,19 @@ def tr(text: str) -> str:
 def plural(n: int | float, one: str, many: str) -> str:
     """``one`` si es uno y ``many`` si no, ya traducidos y con el número en ``{0}``."""
     return tr(one if n == 1 else many).format(n)
+
+
+def decimal_mark() -> str:
+    return "." if _language == "en" else ","
+
+
+def install_qt_translation(app) -> bool:  # noqa: ANN001
+    """Pone en el idioma elegido los textos del propio Qt (Guardar, Cancelar, Copiar…)."""
+    from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+
+    QLocale.setDefault(QLocale({"en": "en_GB", "ca": "ca_ES"}.get(_language, "es_ES")))
+    translator = QTranslator(app)
+    folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if not translator.load(f"qtbase_{_language}", folder):
+        return False
+    return app.installTranslator(translator)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.i18n import tr
+
 
 class ZenTralAudioError(Exception):
     """Excepción base de toda la aplicación ZenTralAudio."""
@@ -14,7 +16,7 @@ class ZenTralAudioError(Exception):
     def format_for_user(self) -> str:
         """Devuelve un mensaje legible para mostrar en diálogos de interfaz."""
         if self.details:
-            return f"{self.message}\n\nDetalle técnico: {self.details}"
+            return tr("{0}\n\nDetalle técnico: {1}").format(self.message, self.details)
         return self.message
 
 

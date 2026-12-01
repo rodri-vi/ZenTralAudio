@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.exceptions import ValidationError
+from core.i18n import tr
 from core.validation import (
     VALID_BIT_DEPTHS,
     VALID_MP3_BITRATES_KBPS,
@@ -49,10 +50,10 @@ class ExportRequest:
 
 # (etiqueta, LUFS integrados). Todas con pico real ≤ −1 dBTP (lo garantiza el limitador).
 DELIVERY_LOUDNESS: tuple[tuple[str, float | None], ...] = (
-    ("Como en la previsualización", None),
-    ("Podcast: Apple Podcasts y similares (−16 LUFS)", -16.0),
-    ("Streaming: Spotify, YouTube (−14 LUFS)", -14.0),
-    ("Radio y TV: EBU R128 (−23 LUFS)", -23.0),
+    (tr("Como en la previsualización"), None),
+    (tr("Podcast: Apple Podcasts y similares (−16 LUFS)"), -16.0),
+    (tr("Streaming: Spotify, YouTube (−14 LUFS)"), -14.0),
+    (tr("Radio y TV: EBU R128 (−23 LUFS)"), -23.0),
 )
 
 
@@ -71,7 +72,7 @@ class ExportDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Exportar Audio — ZenTralAudio")
+        self.setWindowTitle(tr("Exportar Audio — ZenTralAudio"))
         self.resize(560, 380)
         self._source_path = source_path
         self._ffmpeg_available = ffmpeg_available
@@ -83,75 +84,75 @@ class ExportDialog(QDialog):
 
         dir_row = QHBoxLayout()
         self._dir_edit = QLineEdit(str(default_dir))
-        dir_btn = QPushButton("Elegir...")
+        dir_btn = QPushButton(tr("Elegir..."))
         dir_btn.clicked.connect(self._browse_dir)
         dir_row.addWidget(self._dir_edit, stretch=1)
         dir_row.addWidget(dir_btn)
-        form.addRow("Carpeta destino:", dir_row)
+        form.addRow(tr("Carpeta destino:"), dir_row)
 
         base = sanitize_filename(source_path.stem if source_path else "zentralaudio_export") + "_restaurado"
         self._name_edit = QLineEdit(base)
-        form.addRow("Nombre archivo:", self._name_edit)
+        form.addRow(tr("Nombre archivo:"), self._name_edit)
 
         self._format_combo = QComboBox()
-        self._format_combo.addItem("WAV (sin compresión PCM)", "wav")
-        self._format_combo.addItem("FLAC (sin pérdida comprimido)", "flac")
-        mp3_label = "MP3 (LAME)" if ffmpeg_available else "MP3 (requiere FFmpeg)"
+        self._format_combo.addItem(tr("WAV (sin compresión PCM)"), "wav")
+        self._format_combo.addItem(tr("FLAC (sin pérdida comprimido)"), "flac")
+        mp3_label = "MP3 (LAME)" if ffmpeg_available else tr("MP3 (requiere FFmpeg)")
         self._format_combo.addItem(mp3_label, "mp3")
         self._format_combo.currentIndexChanged.connect(self._on_format_changed)
-        form.addRow("Formato:", self._format_combo)
+        form.addRow(tr("Formato:"), self._format_combo)
 
         self._sr_combo = QComboBox()
         for sr in VALID_SAMPLE_RATES:
-            label = f"{sr} Hz (Original)" if sr == source_sample_rate else f"{sr} Hz"
+            label = tr("{0} Hz (Original)").format(sr) if sr == source_sample_rate else tr("{0} Hz").format(sr)
             self._sr_combo.addItem(label, sr)
         idx_sr = self._sr_combo.findData(source_sample_rate)
         if idx_sr >= 0:
             self._sr_combo.setCurrentIndex(idx_sr)
-        form.addRow("Frecuencia de muestreo:", self._sr_combo)
+        form.addRow(tr("Frecuencia de muestreo:"), self._sr_combo)
 
         self._bits_combo = QComboBox()
-        bit_labels = {16: "16 bits (CD, con dither)", 24: "24 bits", 32: "32 bits (coma flotante)"}
+        bit_labels = {16: tr("16 bits (CD, con dither)"), 24: tr("24 bits"), 32: tr("32 bits (coma flotante)")}
         for bits in VALID_BIT_DEPTHS:
             self._bits_combo.addItem(bit_labels.get(bits, f"{bits} bits"), bits)
         self._bits_combo.setCurrentIndex(1)
-        form.addRow("Profundidad de bits:", self._bits_combo)
+        form.addRow(tr("Profundidad de bits:"), self._bits_combo)
 
         self._bitrate_combo = QComboBox()
         for br in VALID_MP3_BITRATES_KBPS:
             self._bitrate_combo.addItem(f"{br} kbps", br)
         self._bitrate_combo.setCurrentIndex(4)
-        form.addRow("Bitrate MP3:", self._bitrate_combo)
+        form.addRow(tr("Bitrate MP3:"), self._bitrate_combo)
 
         self._channels_combo = QComboBox()
-        self._channels_combo.addItem("Mono (1 canal)", 1)
-        self._channels_combo.addItem("Estéreo (2 canales)", 2)
+        self._channels_combo.addItem(tr("Mono (1 canal)"), 1)
+        self._channels_combo.addItem(tr("Estéreo (2 canales)"), 2)
         self._channels_combo.setCurrentIndex(0 if source_channels == 1 else 1)
-        form.addRow("Canales de salida:", self._channels_combo)
+        form.addRow(tr("Canales de salida:"), self._channels_combo)
 
         self._scope_combo = QComboBox()
-        self._scope_combo.addItem("Audio restaurado sin ambiente", False)
-        self._scope_combo.addItem("Audio restaurado con ambiente acústico", True)
+        self._scope_combo.addItem(tr("Audio restaurado sin ambiente"), False)
+        self._scope_combo.addItem(tr("Audio restaurado con ambiente acústico"), True)
         self._scope_combo.setCurrentIndex(1 if environment_active else 0)
-        form.addRow("Contenido a exportar:", self._scope_combo)
+        form.addRow(tr("Contenido a exportar:"), self._scope_combo)
 
         self._loudness_combo = QComboBox()
         for label, target in DELIVERY_LOUDNESS:
             self._loudness_combo.addItem(label, target)
         self._loudness_combo.setToolTip(
-            "Ajusta solo el volumen final a la sonoridad integrada estándar de cada destino (ITU-R BS.1770),\n"
-            "con el pico real limitado a −1 dBTP. «Como en la previsualización» exporta exactamente lo que oyes."
+            tr("Ajusta solo el volumen final a la sonoridad integrada estándar de cada destino (ITU-R BS.1770),\n"
+            "con el pico real limitado a −1 dBTP. «Como en la previsualización» exporta exactamente lo que oyes.")
         )
-        form.addRow("Sonoridad de entrega:", self._loudness_combo)
+        form.addRow(tr("Sonoridad de entrega:"), self._loudness_combo)
 
-        self._overwrite_chk = QCheckBox("Permitir sobrescribir si el archivo de destino ya existe")
+        self._overwrite_chk = QCheckBox(tr("Permitir sobrescribir si el archivo de destino ya existe"))
         form.addRow("", self._overwrite_chk)
 
         layout.addLayout(form)
 
         parity_note = QLabel(
-            "La exportación ejecuta exactamente la misma cadena de procesamiento, orden de efectos y "
-            "capas que escuchas en el reproductor. Elegir una sonoridad de entrega solo cambia el volumen final."
+            tr("La exportación ejecuta exactamente la misma cadena de procesamiento, orden de efectos y "
+            "capas que escuchas en el reproductor. Elegir una sonoridad de entrega solo cambia el volumen final.")
         )
         parity_note.setObjectName("SecondaryText")
         parity_note.setWordWrap(True)
@@ -160,7 +161,7 @@ class ExportDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Exportar ahora")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Exportar ahora"))
         buttons.accepted.connect(self._validate_and_accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -173,7 +174,7 @@ class ExportDialog(QDialog):
         self._bitrate_combo.setEnabled(fmt == "mp3")
 
     def _browse_dir(self) -> None:
-        chosen = QFileDialog.getExistingDirectory(self, "Seleccionar carpeta de exportación", self._dir_edit.text())
+        chosen = QFileDialog.getExistingDirectory(self, tr("Seleccionar carpeta de exportación"), self._dir_edit.text())
         if chosen:
             self._dir_edit.setText(chosen)
 
@@ -182,8 +183,8 @@ class ExportDialog(QDialog):
         if fmt == "mp3" and not self._ffmpeg_available:
             QMessageBox.warning(
                 self,
-                "FFmpeg requerido para MP3",
-                "No hay ningún codificador MP3 disponible (FFmpeg). Indica su ruta en Ajustes o exporta en WAV/FLAC.",
+                tr("FFmpeg requerido para MP3"),
+                tr("No hay ningún codificador MP3 disponible (FFmpeg). Indica su ruta en Ajustes o exporta en WAV/FLAC."),
             )
             return
 
@@ -202,7 +203,7 @@ class ExportDialog(QDialog):
                 allow_overwrite=allow_overwrite,
             )
         except ValidationError as exc:
-            QMessageBox.warning(self, "Destino de exportación inválido", exc.format_for_user())
+            QMessageBox.warning(self, tr("Destino de exportación inválido"), exc.format_for_user())
             return
 
         self.export_request = ExportRequest(

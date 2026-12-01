@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
 from app.widgets.safe_paint import safe_paint
+from core.i18n import tr
 from core.job_manager import CancellationToken
 
 
@@ -109,7 +110,7 @@ class SpectrogramWidget(QWidget):
         super().__init__(parent)
         self.setMinimumHeight(130)
         self.setAcceptDrops(True)
-        self.setToolTip("Espectrograma de frecuencias (Hz/kHz). Clic para mover cursor.")
+        self.setToolTip(tr("Espectrograma de frecuencias (Hz/kHz). Clic para mover cursor."))
         self._image: QImage | None = None
         self._duration: float = 0.0
         self._sample_rate: int = 0
@@ -166,7 +167,7 @@ class SpectrogramWidget(QWidget):
 
         if self._image is None or self._duration <= 0:
             painter.setPen(Palette.qcolor(Palette.TEXT_SECONDARY))
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Espectrograma disponible al cargar un audio")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tr("Espectrograma disponible al cargar un audio"))
             painter.setPen(Palette.qcolor(Palette.BORDER))
             painter.drawRect(rect.adjusted(0, 0, -1, -1))
             painter.end()

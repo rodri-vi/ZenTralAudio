@@ -20,6 +20,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
 from core.exceptions import JobCancelledError
+from core.i18n import decimal_mark, tr
 from engine.zenscript import corrections as fixes
 from engine.zenscript import disfluency
 from engine.zenscript.model import EditMode, EditSettings, JoinSetting, PauseMode
@@ -88,14 +89,14 @@ def prepare_patch(paths: Any, s: ZenScriptSession, order: list[int], i0: int, i1
     after = ctx.gap_after(base[-1]) if base else 0.0
     dirty = []
     if fitted.left_dirty:
-        dirty.append(f"«{s.text_of(full[i0 - 1])}»")
+        dirty.append(tr("«{0}»").format(s.text_of(full[i0 - 1])))
     if fitted.right_dirty:
-        dirty.append(f"«{s.text_of(full[b1])}»")
+        dirty.append(tr("«{0}»").format(s.text_of(full[b1])))
     details = {"gain_db": round(rep.gain_db, 1), "tonal_match": rep.tonal_match, "room_added": rep.room_added,
                "noise_added_db": rep.noise_added_db, "duration_s": round(audio.shape[1] / sr, 3),
                "reused_from": ids, "replaces": base,
                "watermark": "Perth (Chatterbox)" if cand["kind"] == "generated" else None}
-    return {"audio": audio, "edges": fitted.edges, "span": fitted.span, "details": details, "dirty": " y ".join(dirty),
+    return {"audio": audio, "edges": fitted.edges, "span": fitted.span, "details": details, "dirty": tr(" y ").join(dirty),
             "joins": (keep if fitted.left_linked else join(before), keep if fitted.right_linked else join(after))}
 
 
@@ -157,16 +158,16 @@ class ZenScriptController(QObject):
         t.transcribe_requested.connect(self.transcribe)
         t.seek_requested.connect(lambda s: self.ctrl.seek(max(0.0, s)))
         t.seek_word_requested.connect(self._seek_word)
-        t.delete_requested.connect(lambda a, b: self._edit("Eliminar", lambda st: delete(st, a, b)))
-        t.restore_requested.connect(lambda ids: self._edit("Recuperar", lambda st: restore(st, ids)))
-        t.fix_text_requested.connect(lambda wid, text: self._edit("Corregir texto", lambda st: fix_text(st, wid, text),
+        t.delete_requested.connect(lambda a, b: self._edit(tr("Eliminar"), lambda st: delete(st, a, b)))
+        t.restore_requested.connect(lambda ids: self._edit(tr("Recuperar"), lambda st: restore(st, ids)))
+        t.fix_text_requested.connect(lambda wid, text: self._edit(tr("Corregir texto"), lambda st: fix_text(st, wid, text),
                                                                   audio_changes=False))
         t.pause_requested.connect(self._pause)
         t.cut_block_requested.connect(self._cut_block)
         t.paste_block_requested.connect(self._paste_block)
-        t.duplicate_requested.connect(lambda a, b: self._edit("Duplicar", lambda st: duplicate(st, a, b, b)))
-        t.split_requested.connect(lambda p: self._edit("Dividir", lambda st: split_after(st, p)))
-        t.join_requested.connect(lambda p: self._edit("Unir", lambda st: join_at(st, p)))
+        t.duplicate_requested.connect(lambda a, b: self._edit(tr("Duplicar"), lambda st: duplicate(st, a, b, b)))
+        t.split_requested.connect(lambda p: self._edit(tr("Dividir"), lambda st: split_after(st, p)))
+        t.join_requested.connect(lambda p: self._edit(tr("Unir"), lambda st: join_at(st, p)))
         t.fillers_requested.connect(self._remove_fillers)
         t.slips_requested.connect(self._remove_slips)
         t.shorten_requested.connect(self._shorten)
@@ -212,10 +213,10 @@ class ZenScriptController(QObject):
     def busy_reason(self) -> str | None:
         """Por qué no se puede cambiar ahora el audio de partida (``None``: se puede)."""
         if self.transcribing:
-            return "Espera a que termine la transcripción"
+            return tr("Espera a que termine la transcripción")
         if self.voice.busy or self._patching:
-            return "Espera a que termine el cambio de voz"
-        return "Espera un momento" if self._swapping else None
+            return tr("Espera a que termine el cambio de voz")
+        return tr("Espera un momento") if self._swapping else None
 
     def set_source_samples(self, samples: np.ndarray) -> None:
         """La misma grabación en estéreo o en mono (la media o un canal): las ediciones se conservan y se rehacen sobre ella."""
@@ -228,7 +229,7 @@ class ZenScriptController(QObject):
             return
         self._swapping = True
         mono_source = self.ctrl.mono_source or "mix"
-        self.ctrl._sig_job_progress.emit(True, "Rehaciendo las ediciones...", -1.0)  # noqa: SLF001
+        self.ctrl._sig_job_progress.emit(True, tr("Rehaciendo las ediciones..."), -1.0)  # noqa: SLF001
         self.ctrl.job_manager.submit(
             "zenscript_source", lambda ctx: session.with_samples(samples, mono_source), group_key="zenscript_source",
             on_completed=lambda new: self._sig_resampled.emit(session, new),
@@ -272,7 +273,7 @@ class ZenScriptController(QObject):
         words = [s.text_of(w) for w in s.state.order if s.is_synthetic(w)]
         if not words:
             return None
-        return f"Contiene {len(words)} fragmento(s) de voz generados con IA (ZenTralAudio)."
+        return tr("Contiene {0} fragmento(s) de voz generados con IA (ZenTralAudio).").format(len(words))
 
     def is_source(self, samples: np.ndarray) -> bool:
         """¿Es ``samples`` el audio original sobre el que se está editando?"""
@@ -322,16 +323,16 @@ class ZenScriptController(QObject):
             return
         sr = int(source.get("sample_rate", 48000))
         mono_source = self.ctrl.mono_source or "mix"
-        self.tab.set_busy(f"Abriendo el proyecto «{project.name}»…")
+        self.tab.set_busy(tr("Abriendo el proyecto «{0}»…").format(project.name))
 
         def _job(ctx: Any) -> tuple[Any, str]:
             session = project.load_session(samples, sr, mono_source)
-            msg = f"Proyecto «{project.name}» abierto: puedes seguir editando."
+            msg = tr("Proyecto «{0}» abierto: puedes seguir editando.").format(project.name)
             if project.sha256 and file_fingerprint(Path(source["path"])) != project.sha256:
-                msg += " Ojo: el audio no es exactamente el mismo archivo con el que se guardó."
+                msg += tr(" Ojo: el audio no es exactamente el mismo archivo con el que se guardó.")
             if session.recovered:
-                words = "», «".join(session.recovered)
-                msg += f" El audio de «{words}» estaba dañado y ha vuelto a lo que se dijo: cámbialo otra vez."
+                words = tr("», «").join(session.recovered)
+                msg += tr(" El audio de «{0}» estaba dañado y ha vuelto a lo que se dijo: cámbialo otra vez.").format(words)
             return session, msg
 
         self.ctrl.job_manager.submit(
@@ -360,7 +361,7 @@ class ZenScriptController(QObject):
 
         self._fresh = True
         self.ctrl.pause()  # mientras dura no se puede tocar nada, tampoco el reproductor
-        self.tab.set_busy("Transcribiendo en tu Mac...")
+        self.tab.set_busy(tr("Transcribiendo en tu Mac..."))
         progress = self._sig_transcribing
         dlg = TranscribeDialog(str(source.get("filename") or Path(str(source["path"])).name), samples.shape[1] / sr,
                                self.tab.window(), literal=self._literal(language))
@@ -388,14 +389,14 @@ class ZenScriptController(QObject):
                         cancel_token=ctx.token,
                         progress_cb=lambda f: progress.emit("align", f),
                     )
-                    note = f" Alineación fonética: {sum(a is not None for a in aligned)}/{len(aligned)} palabras."
+                    note = tr(" Alineación fonética: {0}/{1} palabras.").format(sum(a is not None for a in aligned), len(aligned))
                 except JobCancelledError:
                     raise
                 except Exception as exc:  # la edición sigue funcionando con los tiempos refinados por señal
                     logger.warning("Alineación fonética no disponible: %s", exc)
-                    note = " (sin alineación fonética: se usan los límites ajustados por la señal)"
+                    note = tr(" (sin alineación fonética: se usan los límites ajustados por la señal)")
             else:
-                note = f" ({detail} Se usan los límites ajustados por la señal.)"
+                note = tr(" ({0} Se usan los límites ajustados por la señal.)").format(detail)
             progress.emit("finish", 0.0)
             try:
                 fp = file_fingerprint(Path(source["path"]))
@@ -403,7 +404,7 @@ class ZenScriptController(QObject):
                 fp = None
             session = ZenScriptSession.from_transcription(samples, sr, raw, aligned=aligned, language=lang,
                                                           source_path=str(source["path"]), fingerprint=fp)
-            return session, f"{len(session.words)} palabras listas para editar.{note}"
+            return session, tr("{0} palabras listas para editar.{1}").format(len(session.words), note)
 
         handle = self.ctrl.job_manager.submit(
             "zenscript_transcribe", _job, group_key="zenscript_transcribe",
@@ -417,12 +418,12 @@ class ZenScriptController(QObject):
     def _confirm_again(self, s: ZenScriptSession) -> bool:
         box = QMessageBox(self.tab.window())
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Volver a transcribir")
-        box.setText("Este audio ya está transcrito y editado.")
-        box.setInformativeText("Al volver a transcribir se pierden las ediciones del texto y del audio. Si quieres "
-                               "conservarlas, guarda antes el proyecto.")
-        again = box.addButton("Volver a transcribir", QMessageBox.ButtonRole.DestructiveRole)
-        cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("Volver a transcribir"))
+        box.setText(tr("Este audio ya está transcrito y editado."))
+        box.setInformativeText(tr("Al volver a transcribir se pierden las ediciones del texto y del audio. Si quieres "
+                               "conservarlas, guarda antes el proyecto."))
+        again = box.addButton(tr("Volver a transcribir"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(tr("Cancelar"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(cancel)
         box.setEscapeButton(cancel)
         box.exec()
@@ -455,7 +456,7 @@ class ZenScriptController(QObject):
         self._fresh = False
         if self._closing:
             return
-        message = "Transcripción cancelada."
+        message = tr("Transcripción cancelada.")
         self.voice.on_session_failed(message)
         self.tab.set_audio_available(self._source is not None)
         self.tab.set_status(message)
@@ -514,10 +515,10 @@ class ZenScriptController(QObject):
                 and new_state.corrections == self.session.state.corrections:
             return
         if not new_state.order:
-            self.tab.set_status("No se puede borrar todo el audio.")
+            self.tab.set_status(tr("No se puede borrar todo el audio."))
             return
         self.session.apply(label, new_state)
-        self._refresh_view(f"{label}: hecho.")
+        self._refresh_view(tr("{0}: hecho.").format(label))
         if audio_changes:
             self._schedule_render()
         else:
@@ -525,7 +526,7 @@ class ZenScriptController(QObject):
 
     def _pause(self, position: int, mode: str, seconds: Any) -> None:
         setting = JoinSetting(PauseMode(mode), float(seconds) if seconds is not None else None)
-        self._edit("Pausa", lambda st: set_pause(st, position, setting))
+        self._edit(tr("Pausa"), lambda st: set_pause(st, position, setting))
 
     def _cut_block(self, a: int, b: int) -> None:
         if self.session is None:
@@ -533,7 +534,7 @@ class ZenScriptController(QObject):
         self._clipboard = (a, b)
         self.tab.set_clipboard(True)
         words = " ".join(self.session.text_of(w) for w in self.session.state.order[a:b])
-        self.tab.set_status(f"Bloque marcado para mover: «{words[:60]}». Selecciona el destino y elige «Pegar aquí» (⌘V).")
+        self.tab.set_status(tr("Bloque marcado para mover: «{0}». Selecciona el destino y elige «Pegar aquí» (⌘V).").format(words[:60]))
 
     def _paste_block(self, dest: int) -> None:
         if self._clipboard is None:
@@ -541,43 +542,43 @@ class ZenScriptController(QObject):
         a, b = self._clipboard
         self._clipboard = None
         self.tab.set_clipboard(False)
-        self._edit("Mover", lambda st: move(st, a, b, dest))
+        self._edit(tr("Mover"), lambda st: move(st, a, b, dest))
 
     def _remove_fillers(self, fillers: list[str]) -> None:
         if self.session is None:
             return
         new_state, n = remove_fillers(self.session.state, self.session.by_id, fillers, self.session.language)
         if n:
-            self._edit(f"Quitar {n} muletilla(s)", lambda st: new_state)
+            self._edit(tr("Quitar {0} muletilla(s)").format(n), lambda st: new_state)
         else:
-            self.tab.set_status("No hay muletillas en el texto.")
+            self.tab.set_status(tr("No hay muletillas en el texto."))
 
     def _remove_slips(self) -> None:
         if self.session is None:
             return
         new_state, n = remove_slips(self.session.state, self.session.by_id, self.session.language)
         if n:
-            self._edit(f"Quitar {n} palabra(s) repetida(s) o a medias", lambda st: new_state)
+            self._edit(tr("Quitar {0} palabra(s) repetida(s) o a medias").format(n), lambda st: new_state)
         else:
-            self.tab.set_status("No hay repeticiones ni atascos en el texto.")
+            self.tab.set_status(tr("No hay repeticiones ni atascos en el texto."))
 
     def _shorten(self, max_s: float, keep_s: float) -> None:
         if self.session is None:
             return
         new_state, n = shorten_pauses(self.session.state, self.session.by_id, max_s, keep_s)
         if n:
-            self._edit(f"Acortar {n} silencio(s)", lambda st: new_state)
+            self._edit(tr("Acortar {0} silencio(s)").format(n), lambda st: new_state)
         else:
-            self.tab.set_status("No hay silencios más largos que el límite.")
+            self.tab.set_status(tr("No hay silencios más largos que el límite."))
 
     def undo(self) -> None:
         if self.session and (label := self.session.history.undo()):
-            self._refresh_view(f"Deshecho: {label}")
+            self._refresh_view(tr("Deshecho: {0}").format(label))
             self._schedule_render()
 
     def redo(self) -> None:
         if self.session and (label := self.session.history.redo()):
-            self._refresh_view(f"Rehecho: {label}")
+            self._refresh_view(tr("Rehecho: {0}").format(label))
             self._schedule_render()
 
     def _settings_changed(self, values: dict[str, Any]) -> None:
@@ -598,7 +599,7 @@ class ZenScriptController(QObject):
         if self.session:
             self.session.history.snapshot(name)
             self._autosave()
-            self.tab.set_status(f"Versión «{name}» guardada.")
+            self.tab.set_status(tr("Versión «{0}» guardada.").format(name))
 
     def _go_to_version(self) -> None:
         """Vuelve a una versión guardada (es una edición más: se puede deshacer)."""
@@ -607,11 +608,11 @@ class ZenScriptController(QObject):
             return
         names = list(s.history.snapshots)
         if not names:
-            self.tab.set_status("No hay versiones guardadas: Editar > Guardar versión…")
+            self.tab.set_status(tr("No hay versiones guardadas: Editar > Guardar versión…"))
             return
-        name, ok = QInputDialog.getItem(self.tab, "Volver a una versión", "Versión:", names, len(names) - 1, False)
+        name, ok = QInputDialog.getItem(self.tab, tr("Volver a una versión"), tr("Versión:"), names, len(names) - 1, False)
         if ok and name in s.history.snapshots:
-            self._edit(f"Versión «{name}»", lambda _st: s.history.snapshots[name].copy())
+            self._edit(tr("Versión «{0}»").format(name), lambda _st: s.history.snapshots[name].copy())
 
     # ------------------------------------------------------------------ perfiles de voz
 
@@ -632,7 +633,7 @@ class ZenScriptController(QObject):
 
     def _use_profile(self, profile_id: Any) -> None:
         if self.session is None:
-            self.tab.set_status("Transcribe primero un audio para asociarle un perfil de voz.")
+            self.tab.set_status(tr("Transcribe primero un audio para asociarle un perfil de voz."))
             return
         self.session.voice_profile_id = profile_id
         self.voice.refresh_profile()
@@ -650,7 +651,7 @@ class ZenScriptController(QObject):
         try:
             sd.play(np.asarray(audio, dtype=np.float32), sr)
         except Exception as exc:
-            self.tab.set_status(f"No se pudo reproducir la vista previa: {exc}")
+            self.tab.set_status(tr("No se pudo reproducir la vista previa: {0}").format(exc))
 
     def up_to_date(self) -> bool:
         """¿El audio editado ya lleva la última edición?"""
@@ -680,7 +681,7 @@ class ZenScriptController(QObject):
             for w in ids:
                 base = s.patch_meta[w]["details"].get("replaces") or [] if s.context.is_patch(w) else [w]
                 words += [s.by_id[x].text for x in base if x in s.by_id]
-            spoken = " ".join(words) or "(nada: se añadió)"
+            spoken = " ".join(words) or tr("(nada: se añadió)")
         profile = self.voice.profile()
         dlg = ReplaceDialog(original_text=original, language=s.language,
                             profile_name=profile.name if profile else None,
@@ -726,7 +727,7 @@ class ZenScriptController(QObject):
         for wid, piece in zip(ids, pieces, strict=True):
             if piece != s.text_of(wid):
                 state = fix_text(state, wid, piece)
-        self._edit("Corregir texto", lambda _st: state, audio_changes=False)
+        self._edit(tr("Corregir texto"), lambda _st: state, audio_changes=False)
 
     def _search_reuse(self, dlg: Any, text: str, i0: int, i1: int) -> None:
         from engine.voice.edges import preview
@@ -747,9 +748,9 @@ class ZenScriptController(QObject):
             c = o.candidate
             reasons = list(c.reasons)
             if o.with_words:
-                reasons.insert(0, "con «" + "» y «".join(o.with_words) + "», que iba enganchada"
-                               if len(o.with_words) == 1 else "con «" + "» y «".join(o.with_words) + "»")
-            items.append({"label": f"«{o.text}» a los {c.start:.1f} s".replace(".", ","), "reasons": reasons,
+                reasons.insert(0, tr("con «{0}», que iba enganchada").format(o.with_words[0]) if len(o.with_words) == 1
+                               else tr("con «{0}»").format(tr("» y «").join(o.with_words)))
+            items.append({"label": tr("«{0}» a los {1:.1f} s").format(o.text, c.start).replace(".", decimal_mark()), "reasons": reasons,
                           "audio": preview(s, c.word_ids[0], c.word_ids[-1]), "sr": s.sample_rate, "ids": list(c.word_ids),
                           "i0": o.i0, "i1": o.i1, "full_text": o.text if o.with_words else None})
         dlg.set_reuse_candidates(items)
@@ -763,7 +764,7 @@ class ZenScriptController(QObject):
         units = tuple(s.state.order[i0:i1])
         order = list(s.state.order)
         paths = self.ctrl.paths
-        self.tab.set_status("Ajustando los cortes para que no quede resto de la palabra anterior…")
+        self.tab.set_status(tr("Ajustando los cortes para que no quede resto de la palabra anterior…"))
         self._patching += 1
         self.ctrl.job_manager.submit(
             "zenscript_patch",
@@ -788,17 +789,17 @@ class ZenScriptController(QObject):
         order = list(s.state.order)
         i0 = order.index(units[0]) if units and units[0] in order else -1
         if i0 < 0 or tuple(order[i0 : i0 + len(units)]) != units:
-            self.tab.set_status("El cambio ya no tiene sitio: esas palabras se han editado mientras tanto.")
+            self.tab.set_status(tr("El cambio ya no tiene sitio: esas palabras se han editado mientras tanto."))
             return
         wid = s.add_patch(out["audio"], cand["text"], kind=cand["kind"], synthetic=bool(cand["synthetic"]),
                           profile_id=s.voice_profile_id if cand["kind"] == "generated" else None,
                           details=out["details"], edges=out["edges"], span=out["span"])
         kind_label = {"recorded": "regrabada", "reused": "reutilizada", "generated": "generada"}[cand["kind"]]
         left, right = out["joins"]
-        self._edit(f"Corrección {kind_label}", lambda st: replace(st, i0, i0 + len(units), wid, left, right))
+        self._edit(tr("Corrección {0}").format(kind_label), lambda st: replace(st, i0, i0 + len(units), wid, left, right))
         if out["dirty"]:
-            self.tab.set_status(f"Hecho, pero {out['dirty']} se dijo enganchada y puede notarse: con el perfil de voz "
-                                "se rehacen las dos palabras y queda más limpio.")
+            self.tab.set_status(tr("Hecho, pero {0} se dijo enganchada y puede notarse: con el perfil de voz se rehacen las dos "
+                                   "palabras y queda más limpio.").format(out['dirty']))
 
     # ------------------------------------------------------------------ render y vista
 
@@ -822,7 +823,7 @@ class ZenScriptController(QObject):
         state = session.state.copy()
         settings = EditSettings.from_dict(session.settings.to_dict())
         key = session.audio_key()
-        self.ctrl._sig_job_progress.emit(True, "Reconstruyendo el audio editado...", -1.0)  # noqa: SLF001
+        self.ctrl._sig_job_progress.emit(True, tr("Reconstruyendo el audio editado..."), -1.0)  # noqa: SLF001
         self.ctrl.job_manager.submit(
             "zenscript_render",
             lambda ctx: (render(session.context, state, settings), key),
@@ -844,7 +845,7 @@ class ZenScriptController(QObject):
         removed = session.samples.shape[1] / session.sample_rate - result.samples.shape[1] / result.sample_rate
         sign = "−" if removed >= 0 else "+"
         self.ctrl._sig_job_progress.emit(  # noqa: SLF001
-            False, f"Audio editado listo ({sign}{abs(removed):.1f} s)".replace(".", ","), 1.0)
+            False, tr("Audio editado listo ({0}{1:.1f} s)").format(sign, abs(removed)).replace(".", decimal_mark()), 1.0)
         self._autosave()
         for action in waiting:
             action()
@@ -855,7 +856,7 @@ class ZenScriptController(QObject):
         meta = dict(self._source)
         if edited:
             name = str(meta.get("filename", "audio"))
-            meta["filename"] = f"{Path(name).stem} (editado){Path(name).suffix}"
+            meta["filename"] = tr("{0} (editado)").format(Path(name).stem) + Path(name).suffix
         sr = int(meta.get("sample_rate", 48000))
         meta["duration_s"] = samples.shape[1] / float(sr)
         self.ctrl._load_edited(samples, meta)  # noqa: SLF001
@@ -940,9 +941,8 @@ class ZenScriptController(QObject):
         dur0 = s.samples.shape[1] / s.sample_rate
         dur1 = result.samples.shape[1] / result.sample_rate if result is not None else dur0
         self.tab.set_summary(
-            f"{len(s.state.order)} palabras · {deleted} eliminadas · {changed} cambios de voz · "
-            f"{len(s.state.text_fixes)} correcciones de texto · "
-            f"{dur0:.1f} s → {dur1:.1f} s".replace(".", ",")
+            tr("{0} palabras · {1} eliminadas · {2} cambios de voz · {3} correcciones de texto · {4:.1f} s "
+               "→ {5:.1f} s").format(len(s.state.order), deleted, changed, len(s.state.text_fixes), dur0, dur1).replace(".", decimal_mark())
         )
 
     def _autosave(self) -> None:
@@ -964,8 +964,8 @@ class ZenScriptController(QObject):
             words = [Word(s.text_of(w.id), w.start, w.end) for w in s.words]
         stem = Path(str((self._source or {}).get("filename", "audio"))).stem
         suffix = ".srt" if kind == "srt" else ".txt"
-        path, _ = QFileDialog.getSaveFileName(self.tab, "Exportar", str(Path.home() / "Desktop" / f"{stem}{suffix}"),
-                                              "Subtítulos (*.srt)" if kind == "srt" else "Texto (*.txt)")
+        path, _ = QFileDialog.getSaveFileName(self.tab, tr("Exportar"), str(Path.home() / "Desktop" / f"{stem}{suffix}"),
+                                              tr("Subtítulos (*.srt)") if kind == "srt" else tr("Texto (*.txt)"))
         if path:
             Path(path).write_text(to_srt(words) if kind == "srt" else to_text(words) + "\n", encoding="utf-8")
-            self.tab.set_status(f"Exportado: {Path(path).name}")
+            self.tab.set_status(tr("Exportado: {0}").format(Path(path).name))

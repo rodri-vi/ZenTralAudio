@@ -6,6 +6,7 @@ import threading
 from typing import Any
 
 from app.widgets.dynamic_param_panel import UIParamDefinition
+from core.i18n import tr
 from core.paths import AppPaths
 from models.base_adapter import BaseModelAdapter
 from models.deepfilternet_adapter import DeepFilterNet3Adapter
@@ -56,8 +57,8 @@ class ModelRegistry:
                     "model_id": caps.model_id,
                     "display_name": caps.display_name,
                     "sample_rate": caps.required_sample_rate,
-                    "license_summary": f"{caps.license_code} (detalles en el README)",
-                    "size_label": f"~{total_mb} MB" if total_mb > 0 else "N/D",
+                    "license_summary": tr("{0} (detalles en el README)").format(caps.license_code),
+                    "size_label": f"~{total_mb} MB" if total_mb > 0 else tr("N/D"),
                     "source_url": caps.source_url,  # solo para el README/diagnóstico; la UI no lo muestra
                     "status_code": status.value,
                     "status_label": status.display_label,
@@ -78,7 +79,7 @@ class ModelRegistry:
                 UIParamDefinition(
                     key=spec.key,
                     label=scrub(spec.label),
-                    category="Modelo IA",
+                    category=tr("Modelo IA"),
                     param_type=spec.param_type,
                     default=spec.default,
                     min_val=spec.min_val,

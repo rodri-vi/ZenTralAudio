@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from app.theme import Palette
 from app.widgets.knob import KnobControl
 from app.widgets.safe_paint import safe_paint
+from core.i18n import decimal_mark, tr
 from engine.dsp.channel_strip import DEFAULTS, PRESETS, eq_response, normalized, preset_params
 
 DEEP_COPPER = Palette.DEEP_COPPER
@@ -64,69 +65,69 @@ class Param:
         v = self.to_value(i)
         if self.unit == "Hz":
             if self.key == "hp_freq" and v <= 20.5:
-                return "Off"
+                return tr("Off")
             if self.key == "lp_freq" and v >= 19900:
-                return "Off"
-            return f"{v / 1000:.1f} kHz".replace(".", ",") if v >= 1000 else f"{v:.0f} Hz"
+                return tr("Off")
+            return f"{v / 1000:.1f} kHz".replace(".", decimal_mark()) if v >= 1000 else tr("{0:.0f} Hz").format(v)
         if self.unit == ":1":
-            return f"{v:.1f}:1".replace(".", ",")
+            return f"{v:.1f}:1".replace(".", decimal_mark())
         fmt = f"{{:+.{self.decimals}f}}" if self.unit == "dB" and self.lo < 0 < self.hi else f"{{:.{self.decimals}f}}"
-        return f"{fmt.format(v)} {self.unit}".replace(".", ",").strip()
+        return f"{fmt.format(v)} {self.unit}".replace(".", decimal_mark()).strip()
 
 
 SECTIONS: list[tuple[str, str, str | None, list[Param]]] = [
     ("FILTERS", Palette.ACCENT_SECONDARY, None, [
-        Param("hp_freq", "HPF", 20, 400, "Hz", log=True, tip="Quita graves por debajo (golpes, zumbido)."),
-        Param("lp_freq", "LPF", 3000, 20000, "Hz", log=True, tip="Quita agudos por encima (siseo)."),
+        Param("hp_freq", "HPF", 20, 400, "Hz", log=True, tip=tr("Quita graves por debajo (golpes, zumbido).")),
+        Param("lp_freq", "LPF", 3000, 20000, "Hz", log=True, tip=tr("Quita agudos por encima (siseo).")),
     ]),
-    ("LOW SHELF", Palette.ACCENT_PRIMARY, None, [
-        Param("low_freq", "Freq", 40, 500, "Hz", log=True),
-        Param("low_gain", "Gain", -12, 12, "dB", decimals=1),
+    (tr("LOW SHELF"), Palette.ACCENT_PRIMARY, None, [
+        Param("low_freq", tr("Freq"), 40, 500, "Hz", log=True),
+        Param("low_gain", tr("Gain"), -12, 12, "dB", decimals=1),
     ]),
-    ("BELL 1", Palette.ACCENT_PRIMARY, None, [
-        Param("mid1_freq", "Freq", 100, 2000, "Hz", log=True),
-        Param("mid1_gain", "Gain", -12, 12, "dB", decimals=1),
+    (tr("BELL 1"), Palette.ACCENT_PRIMARY, None, [
+        Param("mid1_freq", tr("Freq"), 100, 2000, "Hz", log=True),
+        Param("mid1_gain", tr("Gain"), -12, 12, "dB", decimals=1),
         Param("mid1_q", "Q", 0.3, 6, "", decimals=1),
     ]),
-    ("BELL 2", Palette.ACCENT_PRIMARY, None, [
-        Param("mid2_freq", "Freq", 800, 10000, "Hz", log=True),
-        Param("mid2_gain", "Gain", -12, 12, "dB", decimals=1),
+    (tr("BELL 2"), Palette.ACCENT_PRIMARY, None, [
+        Param("mid2_freq", tr("Freq"), 800, 10000, "Hz", log=True),
+        Param("mid2_gain", tr("Gain"), -12, 12, "dB", decimals=1),
         Param("mid2_q", "Q", 0.3, 6, "", decimals=1),
     ]),
-    ("HIGH SHELF", Palette.ACCENT_PRIMARY, None, [
-        Param("high_freq", "Freq", 3000, 16000, "Hz", log=True),
-        Param("high_gain", "Gain", -12, 12, "dB", decimals=1),
+    (tr("HIGH SHELF"), Palette.ACCENT_PRIMARY, None, [
+        Param("high_freq", tr("Freq"), 3000, 16000, "Hz", log=True),
+        Param("high_gain", tr("Gain"), -12, 12, "dB", decimals=1),
     ]),
 ]
 DYN_SECTIONS: list[tuple[str, str, str | None, list[Param]]] = [
     ("GATE", Palette.ACCENT_SECONDARY, "gate_enabled", [
-        Param("gate_threshold", "Threshold", -80, -20, "dB", tip="Por debajo de este nivel se cierra."),
-        Param("gate_range", "Range", 0, 80, "dB", tip="Cuánto baja el sonido cuando está cerrada."),
-        Param("gate_attack", "Attack", 0.1, 20, "ms", decimals=1),
-        Param("gate_hold", "Hold", 0, 300, "ms", tip="Tiempo abierta tras la última palabra."),
-        Param("gate_release", "Release", 10, 500, "ms"),
+        Param("gate_threshold", tr("Threshold"), -80, -20, "dB", tip=tr("Por debajo de este nivel se cierra.")),
+        Param("gate_range", tr("Range"), 0, 80, "dB", tip=tr("Cuánto baja el sonido cuando está cerrada.")),
+        Param("gate_attack", tr("Attack"), 0.1, 20, "ms", decimals=1),
+        Param("gate_hold", tr("Hold"), 0, 300, "ms", tip=tr("Tiempo abierta tras la última palabra.")),
+        Param("gate_release", tr("Release"), 10, 500, "ms"),
     ]),
     ("EXPANDER", DEEP_COPPER, "exp_enabled", [
-        Param("exp_threshold", "Threshold", -80, -10, "dB"),
-        Param("exp_ratio", "Ratio", 1, 6, ":1", decimals=1, tip="Más ratio = bajan más los sonidos débiles."),
-        Param("exp_attack", "Attack", 0.5, 50, "ms", decimals=1),
-        Param("exp_release", "Release", 10, 500, "ms"),
+        Param("exp_threshold", tr("Threshold"), -80, -10, "dB"),
+        Param("exp_ratio", tr("Ratio"), 1, 6, ":1", decimals=1, tip=tr("Más ratio = bajan más los sonidos débiles.")),
+        Param("exp_attack", tr("Attack"), 0.5, 50, "ms", decimals=1),
+        Param("exp_release", tr("Release"), 10, 500, "ms"),
     ]),
     ("COMPRESSOR", Palette.WARNING, "comp_enabled", [
-        Param("comp_threshold", "Threshold", -50, 0, "dB", decimals=1,
-              tip="Nivel a partir del cual comprime. A 0 dB no comprime: bájalo para empezar."),
-        Param("comp_ratio", "Ratio", 1, 20, ":1", decimals=1),
-        Param("comp_attack", "Attack", 0.1, 100, "ms", decimals=1),
-        Param("comp_release", "Release", 10, 1000, "ms"),
-        Param("comp_knee", "Knee", 0, 18, "dB", decimals=1),
-        Param("comp_makeup", "Makeup", 0, 24, "dB", decimals=1),
+        Param("comp_threshold", tr("Threshold"), -50, 0, "dB", decimals=1,
+              tip=tr("Nivel a partir del cual comprime. A 0 dB no comprime: bájalo para empezar.")),
+        Param("comp_ratio", tr("Ratio"), 1, 20, ":1", decimals=1),
+        Param("comp_attack", tr("Attack"), 0.1, 100, "ms", decimals=1),
+        Param("comp_release", tr("Release"), 10, 1000, "ms"),
+        Param("comp_knee", tr("Knee"), 0, 18, "dB", decimals=1),
+        Param("comp_makeup", tr("Makeup"), 0, 24, "dB", decimals=1),
     ]),
     ("LIMITER", Palette.ERROR, "lim_enabled", [
-        Param("lim_drive", "Drive", 0, 18, "dB", decimals=1, tip="Sube el nivel contra el techo."),
-        Param("lim_ceiling", "Ceiling", -12, -0.1, "dB", decimals=1),
+        Param("lim_drive", tr("Drive"), 0, 18, "dB", decimals=1, tip=tr("Sube el nivel contra el techo.")),
+        Param("lim_ceiling", tr("Ceiling"), -12, -0.1, "dB", decimals=1),
     ]),
     ("OUTPUT", Palette.ACCENT_PRIMARY, None, [
-        Param("output_gain", "Gain", -24, 12, "dB", decimals=1),
+        Param("output_gain", tr("Gain"), -24, 12, "dB", decimals=1),
     ]),
 ]
 
@@ -150,7 +151,7 @@ class PowerSection(QFrame):
             self.power.setCheckable(True)
             self.power.setChecked(True)
             self.power.setFixedSize(22, 22)
-            self.power.setToolTip(f"Activar o desactivar {title.lower()}")
+            self.power.setToolTip(tr("Activar o desactivar {0}").format(title.lower()))
             self.power.toggled.connect(self._on_power)
             head.addWidget(self.power)
         label = QLabel(title)
@@ -160,7 +161,7 @@ class PowerSection(QFrame):
         self.reduction.setFixedWidth(52)
         self.reduction.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.reduction.setStyleSheet(f"color: {color}; font-size: 11px; font-weight: 600;")
-        self.reduction.setToolTip("Reducción de ganancia en este momento.")
+        self.reduction.setToolTip(tr("Reducción de ganancia en este momento."))
         self.reduction.hide()
         head.addWidget(self.reduction)
         lay.addLayout(head)
@@ -322,26 +323,26 @@ class DynamicsTab(QWidget):
 
         head = QHBoxLayout()
         brand = QLabel(
-            f'<span style="color:{Palette.TEXT_PRIMARY}; font-size:24px; font-weight:800;">ZenTral</span>'
-            f'<span style="color:{Palette.ACCENT_PRIMARY}; font-size:24px; font-weight:800;">Strip</span>'
+            tr("<span style=\"color:{0}; font-size:24px; font-weight:800;\">ZenTral</span><span "
+               "style=\"color:{1}; font-size:24px; font-weight:800;\">Strip</span>").format(Palette.TEXT_PRIMARY, Palette.ACCENT_PRIMARY)
         )
         brand.setTextFormat(Qt.TextFormat.RichText)
         self.bypass = QPushButton("BYPASS")
         self.bypass.setObjectName("BypassButton")
         self.bypass.setCheckable(True)
         self.bypass.setChecked(True)
-        self.bypass.setToolTip("ACTIVO: la tira suena y se exporta. BYPASS: la voz pasa sin tratar.")
+        self.bypass.setToolTip(tr("ACTIVO: la tira suena y se exporta. BYPASS: la voz pasa sin tratar."))
         self.bypass.toggled.connect(self._on_bypass)
         self.preset = QComboBox()
-        self.preset.addItem("Preset…", None)
+        self.preset.addItem(tr("Preset…"), None)
         for name in PRESETS:
-            self.preset.addItem(name, name)
+            self.preset.addItem(tr(name), name)
         self.preset.activated.connect(self._on_preset)
-        reset = QPushButton("Restablecer")
+        reset = QPushButton(tr("Restablecer"))
         reset.clicked.connect(lambda: self.set_values({"enabled": self._values["enabled"]}, emit=True))
         head.addWidget(brand)
         head.addStretch(1)
-        head.addWidget(QLabel("Preset:"))
+        head.addWidget(QLabel(tr("Preset:")))
         head.addWidget(self.preset)
         head.addWidget(reset)
         head.addWidget(self.bypass)
@@ -381,9 +382,9 @@ class DynamicsTab(QWidget):
             dyn.addWidget(box, stretch=per_row)
         root.addLayout(dyn)
 
-        self.note = QLabel("Cadena: EQ → Gate → Expander → Compressor → Limiter → Output. "
+        self.note = QLabel(tr("Cadena: EQ → Gate → Expander → Compressor → Limiter → Output. "
                            "Se aplica a la voz (después de la restauración y antes del ambiente) al escuchar y al exportar. "
-                           "Los cambios se oyen al momento, mientras mueves cada mando.")
+                           "Los cambios se oyen al momento, mientras mueves cada mando."))
         self.note.setWordWrap(True)
         self.note.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 12px;")
         root.addWidget(self.note)
@@ -433,7 +434,7 @@ class DynamicsTab(QWidget):
         for k, key in enumerate(("gate_enabled", "exp_enabled", "comp_enabled", "lim_enabled")):
             label = self._sections[key].reduction
             db = values[k] if values is not None and self._values[key] and self._values["enabled"] else 0.0
-            text = "0 dB" if db > -0.1 else f"{db:.1f} dB".replace("-", "−").replace(".", ",")
+            text = "0 dB" if db > -0.1 else f"{db:.1f} dB".replace("-", "−").replace(".", decimal_mark())
             label.setText(text if values is not None else "")
 
     def _set(self, key: str, value: Any) -> None:
@@ -444,7 +445,7 @@ class DynamicsTab(QWidget):
             self.strip_changed.emit(self.values())
 
     def _on_bypass(self, bypassed: bool, quiet: bool = False) -> None:
-        self.bypass.setText("BYPASS" if bypassed else "ACTIVO")
+        self.bypass.setText("BYPASS" if bypassed else tr("ACTIVO"))
         self.panel.setEnabled(True)
         if not quiet:
             self._set("enabled", not bypassed)

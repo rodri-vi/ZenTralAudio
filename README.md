@@ -281,6 +281,14 @@ volver al estéreo cuando se quiera, las ediciones se conservan, el archivo orig
 guardada en el proyecto. Cada audio se abre siempre como está en el archivo. Un ambiente con sala o
 capas estéreo puede volver a abrir la salida; los canales del archivo final se eligen al exportar.
 
+### Idiomas y temas
+
+En **Ajustes** se elige el idioma de la interfaz (**español**, **inglés** o **catalán**) y uno de los siete temas:
+Oscuro, Claro, Bosque (verdes), Océano (azules), Amatista (violetas), Burdeos (granate y oro rosa) y Arena (claro,
+crema y terracota). Se aplican al reiniciar (lo ofrece al guardar). El idioma de la interfaz no cambia el de las
+grabaciones: ese se elige al transcribir. Los textos están en `resources/i18n/` (la clave es el texto en español);
+`python scripts/i18n_keys.py` dice si falta alguno por traducir y `--write` añade los nuevos.
+
 ### Dinámica y EQ en tiempo real
 
 La pestaña **DINÁMICA Y EQ** se oye al momento: el ecualizador, la puerta, el expansor, el compresor y el limitador

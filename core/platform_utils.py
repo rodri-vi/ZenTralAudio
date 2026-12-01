@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from core.i18n import tr
+
 logger = logging.getLogger("zentralaudio.platform")
 
 IS_MACOS = sys.platform == "darwin"
@@ -75,5 +77,5 @@ def compute_device_label() -> str:
         import platform
 
         arch = platform.machine()
-        return "CPU Apple Silicon (arm64)" if arch == "arm64" else f"CPU Intel ({arch})"
-    return "Modo CPU"
+        return tr("CPU Apple Silicon (arm64)") if arch == "arm64" else tr("CPU Intel ({0})").format(arch)
+    return tr("Modo CPU")

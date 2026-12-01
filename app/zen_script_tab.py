@@ -54,21 +54,22 @@ from PySide6.QtWidgets import (
 from app.theme import Palette
 from app.widgets.safe_paint import safe_paint
 from app.widgets.transcript_view import TranscriptView
+from core.i18n import plural, tr
 from engine.edit.transcript import DEFAULT_FILLERS, DISCOURSE_FILLERS
 
-LANGUAGES = [("Automático", None), ("Español", "es"), ("Català", "ca"), ("English", "en")]
-MODES = [("Natural", "natural"), ("Preciso", "precise"), ("Profesional", "professional")]
+LANGUAGES = [(tr("Automático"), None), ("Español", "es"), ("Català", "ca"), ("English", "en")]
+MODES = [(tr("Natural"), "natural"), (tr("Preciso"), "precise"), (tr("Profesional"), "professional")]
 MODE_TIPS = {
-    "precise": "Edita exactamente lo seleccionado, con el mínimo de operaciones añadidas.",
-    "natural": "Además ajusta pausas al ritmo del hablante, conserva respiraciones, iguala niveles y mantiene el ambiente.",
-    "professional": "Todo lo anterior y además conserva colas de sala, busca mejores límites y revisa cada corte.",
+    "precise": tr("Edita exactamente lo seleccionado, con el mínimo de operaciones añadidas."),
+    "natural": tr("Además ajusta pausas al ritmo del hablante, conserva respiraciones, iguala niveles y mantiene el ambiente."),
+    "professional": tr("Todo lo anterior y además conserva colas de sala, busca mejores límites y revisa cada corte."),
 }
 PAUSE_CHOICES = [
-    ("Adaptar al ritmo del hablante", "adapt"),
-    ("Cerrar el espacio", "close"),
-    ("Mantener la pausa original", "keep"),
-    ("Acortar la pausa", "reduce"),
-    ("Pausa personalizada…", "custom"),
+    (tr("Adaptar al ritmo del hablante"), "adapt"),
+    (tr("Cerrar el espacio"), "close"),
+    (tr("Mantener la pausa original"), "keep"),
+    (tr("Acortar la pausa"), "reduce"),
+    (tr("Pausa personalizada…"), "custom"),
 ]
 
 
@@ -92,10 +93,10 @@ class Token:
 
 # Cómo se ve cada titubeo: color del fondo y explicación al pasar el ratón.
 MARKS = {
-    "filler": ("#2FA39A", "Muletilla"),
-    "repeat": ("#7C6BD6", "Se repite justo después"),
-    "stutter": ("#E5533F", "Atasco: palabra empezada y no terminada"),
-    "drawn": ("#D4AF37", "Palabra arrastrada"),
+    "filler": ("#2FA39A", tr("Muletilla")),
+    "repeat": ("#7C6BD6", tr("Se repite justo después")),
+    "stutter": ("#E5533F", tr("Atasco: palabra empezada y no terminada")),
+    "drawn": ("#D4AF37", tr("Palabra arrastrada")),
 }
 
 
@@ -103,8 +104,8 @@ def default_fillers(language: str) -> str:
     return ", ".join([*DEFAULT_FILLERS[language], *DISCOURSE_FILLERS.get(language, [])])
 
 
-VOICE_HINT = ("Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo. "
-              "Lo demás, en el menú Editar o con clic derecho.")
+VOICE_HINT = (tr("Doble clic en una palabra, o en lo seleccionado, para cambiar lo que se dijo. "
+              "Lo demás, en el menú Editar o con clic derecho."))
 
 
 class VoiceResultBar(QFrame):
@@ -124,16 +125,16 @@ class VoiceResultBar(QFrame):
         self.label.setTextFormat(Qt.TextFormat.RichText)
         self.label.setWordWrap(True)
         row.addWidget(self.label, stretch=1)
-        self.listen_btn = QPushButton("▶ Escuchar")
-        self.listen_btn.setToolTip("Reproduce la frase con el cambio.")
-        self.original_btn = QPushButton("Original")
-        self.original_btn.setToolTip("Reproduce la misma frase tal como se grabó.")
-        self.another_btn = QPushButton("Otra versión")
-        self.another_btn.setToolTip("Cambia a la siguiente versión ya generada o genera más.")
-        self.undo_btn = QPushButton("Deshacer")
+        self.listen_btn = QPushButton(tr("▶ Escuchar"))
+        self.listen_btn.setToolTip(tr("Reproduce la frase con el cambio."))
+        self.original_btn = QPushButton(tr("Original"))
+        self.original_btn.setToolTip(tr("Reproduce la misma frase tal como se grabó."))
+        self.another_btn = QPushButton(tr("Otra versión"))
+        self.another_btn.setToolTip(tr("Cambia a la siguiente versión ya generada o genera más."))
+        self.undo_btn = QPushButton(tr("Deshacer"))
         self.close_btn = QToolButton()
         self.close_btn.setText("✕")
-        self.close_btn.setToolTip("Cerrar este aviso (el cambio se conserva).")
+        self.close_btn.setToolTip(tr("Cerrar este aviso (el cambio se conserva)."))
         for btn, signal in ((self.listen_btn, self.listen_requested), (self.original_btn, self.original_requested),
                             (self.another_btn, self.another_requested), (self.undo_btn, self.undo_requested)):
             btn.clicked.connect(signal.emit)
@@ -146,7 +147,8 @@ class VoiceResultBar(QFrame):
         color = Palette.WARNING if warn else Palette.ACCENT_PRIMARY
         mark = "✦ " if synthetic else ""
         extra = f" <span style='color:{Palette.TEXT_SECONDARY}'>· {html.escape(detail)}</span>" if detail else ""
-        self.label.setText(f"<b style='color:{color}'>{mark}«{html.escape(text)}»</b>{extra}")
+        said = tr("«{0}»").format(html.escape(text))
+        self.label.setText(f"<b style='color:{color}'>{mark}{said}</b>{extra}")
         self.another_btn.setVisible(synthetic)
         self.show()
 
@@ -169,12 +171,12 @@ class CorrectionsBar(QFrame):
         self.label.setTextFormat(Qt.TextFormat.RichText)
         self.label.setWordWrap(True)
         row.addWidget(self.label, stretch=1)
-        self.fix_btn = QPushButton("Arreglar el audio")
+        self.fix_btn = QPushButton(tr("Arreglar el audio"))
         self.fix_btn.setObjectName("PrimaryButton")
-        self.fix_btn.setToolTip("Elimina lo que sobra y vuelve a decir lo que cambia, con el perfil de voz.\n"
-                                "Después, cada arreglo se puede escuchar, repetir o deshacer.")
+        self.fix_btn.setToolTip(tr("Elimina lo que sobra y vuelve a decir lo que cambia, con el perfil de voz.\n"
+                                "Después, cada arreglo se puede escuchar, repetir o deshacer."))
         self.fix_btn.clicked.connect(self.fix_requested.emit)
-        self.discard_btn = QPushButton("Descartar todo")
+        self.discard_btn = QPushButton(tr("Descartar todo"))
         self.discard_btn.clicked.connect(self.discard_requested.emit)
         row.addWidget(self.fix_btn)
         row.addWidget(self.discard_btn)
@@ -185,11 +187,11 @@ class CorrectionsBar(QFrame):
         self.setVisible(total > 0)
         parts = []
         if said:
-            parts.append(f"{said} se vuelve{'n' if said != 1 else ''} a decir")
+            parts.append(plural(said, "{0} se vuelve a decir", "{0} se vuelven a decir"))
         if removed:
-            parts.append(f"{removed} se quita{'n' if removed != 1 else ''}")
-        word = "corrección propuesta" if total == 1 else "correcciones propuestas"
-        self.label.setText(f"<b style='color:{NEW_TEXT}'>✎ {total} {word}</b> "
+            parts.append(plural(removed, "{0} se quita", "{0} se quitan"))
+        proposed = plural(total, "{0} corrección propuesta", "{0} correcciones propuestas")
+        self.label.setText(f"<b style='color:{NEW_TEXT}'>✎ {proposed}</b> "
                            f"<span style='color:{Palette.TEXT_SECONDARY}'>· {' · '.join(parts)}</span>")
 
 
@@ -200,7 +202,7 @@ class EditSettingsDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Opciones del editor")
+        self.setWindowTitle(tr("Opciones del editor"))
         self.setMinimumWidth(520)
         self.mode = QComboBox()
         for label, value in MODES:
@@ -208,22 +210,22 @@ class EditSettingsDialog(QDialog):
         self._mode_tip = QLabel("")
         self._mode_tip.setObjectName("SecondaryText")
         self._mode_tip.setWordWrap(True)
-        self.leveling = QCheckBox("Nivelar volumen")
-        self.breaths = QCheckBox("Conservar respiraciones")
-        self.ambience = QCheckBox("Mantener el ambiente")
+        self.leveling = QCheckBox(tr("Nivelar volumen"))
+        self.breaths = QCheckBox(tr("Conservar respiraciones"))
+        self.ambience = QCheckBox(tr("Mantener el ambiente"))
         for box in (self.leveling, self.breaths, self.ambience):
             box.setChecked(True)
         self.xfade = QSlider(Qt.Orientation.Horizontal)
         self.xfade.setRange(50, 200)
         self.xfade.setValue(100)
-        self.xfade.setToolTip("Duración relativa de los fundidos en pausas (50 %–200 %).")
+        self.xfade.setToolTip(tr("Duración relativa de los fundidos en pausas (50 %–200 %)."))
         self.timing = QSlider(Qt.Orientation.Horizontal)
         self.timing.setRange(0, 100)
         self.timing.setValue(100)
-        self.timing.setToolTip("Cuánto se adaptan las pausas al ritmo del hablante.")
+        self.timing.setToolTip(tr("Cuánto se adaptan las pausas al ritmo del hablante."))
         self.fillers = QLineEdit(default_fillers("es"))
-        self.fillers.setToolTip("Lo que se marca y se quita, separado por comas. Las que también son palabras normales\n"
-                                "(«bueno», «o sea»…) solo cuentan cuando van sueltas, entre comas o pausas.")
+        self.fillers.setToolTip(tr("Lo que se marca y se quita, separado por comas. Las que también son palabras normales\n"
+                                "(«bueno», «o sea»…) solo cuentan cuando van sueltas, entre comas o pausas."))
         self.fillers.editingFinished.connect(self.changed.emit)
         self.max_silence = QDoubleSpinBox()
         self.max_silence.setRange(0.3, 10.0)
@@ -238,23 +240,23 @@ class EditSettingsDialog(QDialog):
         form = QFormLayout()
         form.setSpacing(10)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
-        form.addRow("Modo:", self.mode)
+        form.addRow(tr("Modo:"), self.mode)
         form.addRow("", self._mode_tip)
         for box in (self.leveling, self.breaths, self.ambience):
             form.addRow("", box)
-        form.addRow("Fundidos:", self.xfade)
-        form.addRow("Adaptar pausas:", self.timing)
-        form.addRow("Muletillas:", self.fillers)
+        form.addRow(tr("Fundidos:"), self.xfade)
+        form.addRow(tr("Adaptar pausas:"), self.timing)
+        form.addRow(tr("Muletillas:"), self.fillers)
         silences = QHBoxLayout()
-        silences.addWidget(QLabel("los de más de"))
+        silences.addWidget(QLabel(tr("los de más de")))
         silences.addWidget(self.max_silence)
-        silences.addWidget(QLabel("se dejan en"))
+        silences.addWidget(QLabel(tr("se dejan en")))
         silences.addWidget(self.keep_silence)
         silences.addStretch(1)
-        form.addRow("Silencios:", silences)
+        form.addRow(tr("Silencios:"), silences)
         layout.addLayout(form)
         buttons = QDialogButtonBox()
-        done = buttons.addButton("Listo", QDialogButtonBox.ButtonRole.AcceptRole)
+        done = buttons.addButton(tr("Listo"), QDialogButtonBox.ButtonRole.AcceptRole)
         done.setObjectName("PrimaryButton")
         buttons.accepted.connect(self.accept)
         layout.addWidget(buttons)
@@ -326,7 +328,7 @@ class EditTimeline(QWidget):
         self._joins: list[tuple[float, bool]] = []
         self._pos = 0.0
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Audio editado. Las marcas son uniones; en naranja, las que conviene revisar.")
+        self.setToolTip(tr("Audio editado. Las marcas son uniones; en naranja, las que conviene revisar."))
 
     def set_data(self, envelope: list[float], duration: float, joins: list[tuple[float, bool]]) -> None:
         self._env, self._duration, self._joins = envelope, duration, joins
@@ -349,7 +351,7 @@ class EditTimeline(QWidget):
         p.drawRect(r)
         if not self._env or self._duration <= 0:
             p.setPen(QColor(Palette.TEXT_SECONDARY))
-            p.drawText(r, Qt.AlignmentFlag.AlignCenter, "Transcribe un audio para editarlo desde el texto")
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, tr("Transcribe un audio para editarlo desde el texto"))
             return
         mid = r.center().y()
         w = r.width()
@@ -427,29 +429,29 @@ class ZenScriptTab(QWidget):
         # --- cabecera
         head = QHBoxLayout()
         title = QLabel(
-            f'<span style="font-size:20px;font-weight:800;color:{Palette.TEXT_PRIMARY}">Zen</span>'
-            f'<span style="font-size:20px;font-weight:800;color:{Palette.ACCENT_PRIMARY}">Script</span>'
+            tr("<span style=\"font-size:20px;font-weight:800;color:{0}\">Zen</span><span "
+               "style=\"font-size:20px;font-weight:800;color:{1}\">Script</span>").format(Palette.TEXT_PRIMARY, Palette.ACCENT_PRIMARY)
         )
-        self._transcribe_btn = QPushButton("Transcribir")
+        self._transcribe_btn = QPushButton(tr("Transcribir"))
         self._transcribe_btn.setObjectName("PrimaryButton")
         self._transcribe_btn.setEnabled(False)
         self._transcribe_btn.clicked.connect(lambda: self.transcribe_requested.emit(self._lang.currentData()))
         self._lang = QComboBox()
         for label, code in LANGUAGES:
             self._lang.addItem(label, code)
-        self._correct_btn = QPushButton("Corregir texto")
-        self._correct_btn.setToolTip("Propone correcciones gramaticales y quitar lo que sobra (o solo de lo seleccionado).\n"
-                                     "El audio no cambia hasta que pulses «Arreglar el audio».")
+        self._correct_btn = QPushButton(tr("Corregir texto"))
+        self._correct_btn.setToolTip(tr("Propone correcciones gramaticales y quitar lo que sobra (o solo de lo seleccionado).\n"
+                                     "El audio no cambia hasta que pulses «Arreglar el audio»."))
         self._correct_btn.setEnabled(False)
         self._correct_btn.clicked.connect(self.correct_requested.emit)
-        self._status = QLabel("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión).")
+        self._status = QLabel(tr("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión)."))
         self._status.setObjectName("SecondaryText")
         self._status.setWordWrap(True)
         self._profile_label = QLabel("")
         self._profile_label.setVisible(False)
         self._original_badge = QToolButton()
-        self._original_badge.setText("Escuchando el original · volver al editado")
-        self._original_badge.setToolTip("Suena el audio sin editar. Pulsa para volver a oír tus cambios.")
+        self._original_badge.setText(tr("Escuchando el original · volver al editado"))
+        self._original_badge.setToolTip(tr("Suena el audio sin editar. Pulsa para volver a oír tus cambios."))
         self._original_badge.clicked.connect(lambda: self.command("compare").setChecked(False))
         self._original_badge.setVisible(False)
         head.addWidget(title)
@@ -476,7 +478,7 @@ class ZenScriptTab(QWidget):
         self._voice_task: str | None = None  # lo que se está haciendo
         self._voice_note = VOICE_HINT  # lo último que hay que saber
         self._voice_cancel = QToolButton()
-        self._voice_cancel.setText("Cancelar")
+        self._voice_cancel.setText(tr("Cancelar"))
         self._voice_cancel.setVisible(False)
         self._voice_cancel.clicked.connect(self.voice_cancel_requested.emit)
         voice = QHBoxLayout()
@@ -511,8 +513,8 @@ class ZenScriptTab(QWidget):
         self._marks_label = QLabel("")
         self._marks_label.setTextFormat(Qt.TextFormat.RichText)
         self._marks_label.setObjectName("SecondaryText")
-        self._marks_label.setToolTip("Titubeos detectados. Se quitan con Editar > Quitar muletillas (⇧⌘M) y\n"
-                                     "Editar > Quitar repeticiones y atascos (⇧⌘R).")
+        self._marks_label.setToolTip(tr("Titubeos detectados. Se quitan con Editar > Quitar muletillas (⇧⌘M) y\n"
+                                     "Editar > Quitar repeticiones y atascos (⇧⌘R)."))
         self._marks_label.setVisible(False)
         root.addWidget(self._marks_label)
 
@@ -526,7 +528,7 @@ class ZenScriptTab(QWidget):
         self._summary.setWordWrap(True)
         self._warnings = QComboBox()
         self._warnings.setMinimumWidth(320)
-        self._warnings.setToolTip("Uniones que conviene escuchar. Elige una para ir a ella.")
+        self._warnings.setToolTip(tr("Uniones que conviene escuchar. Elige una para ir a ella."))
         self._warnings.activated.connect(self._on_warning)
         foot.addWidget(self._summary, stretch=1)
         self._warnings.setVisible(False)
@@ -544,7 +546,7 @@ class ZenScriptTab(QWidget):
             self.set_tokens([], "")
             self.set_marks({})
             self.timeline.set_data([], 0.0, [])
-            self._status.setText("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión).")
+            self._status.setText(tr("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión)."))
         self._refresh_buttons()
 
     def set_engine_status(self, available: bool, detail: str) -> None:
@@ -576,13 +578,13 @@ class ZenScriptTab(QWidget):
         if items:
             for t, text in items:
                 self._warnings.addItem(text, t)
-            self._warnings.setPlaceholderText(f"{len(items)} unión(es) a revisar")
+            self._warnings.setPlaceholderText(tr("{0} unión(es) a revisar").format(len(items)))
             self._warnings.setCurrentIndex(-1)
 
     def set_profile_name(self, name: str | None, detail: str = "", *, has_sample: bool = False) -> None:
         self._has_profile, self._has_sample = name is not None, has_sample
-        self._profile_label.setText(f"✦ Voz: {name}" if name else "")
-        self._profile_label.setToolTip("Perfil de voz que se usa para cambiar lo dicho (Editar > Perfil de voz)."
+        self._profile_label.setText(tr("✦ Voz: {0}").format(name) if name else "")
+        self._profile_label.setToolTip(tr("Perfil de voz que se usa para cambiar lo dicho (Editar > Perfil de voz).")
                                        + (f"\n{detail}" if detail else ""))
         self._profile_label.setVisible(name is not None)
         self._refresh_buttons()
@@ -646,7 +648,7 @@ class ZenScriptTab(QWidget):
         """Resumen de titubeos: qué color es cada uno y cuántos hay."""
         from engine.zenscript.disfluency import NAMES
 
-        parts = [f"<span style='color:{MARKS[k][0]}'>■</span> {n} {NAMES[k][n != 1]}" for k, n in counts.items() if n]
+        parts = [f"<span style='color:{MARKS[k][0]}'>■</span> {n} {tr(NAMES[k][n != 1])}" for k, n in counts.items() if n]
         self._marks_label.setText("&nbsp;&nbsp;&nbsp;".join(parts))
         self._marks_label.setVisible(bool(parts))
 
@@ -675,41 +677,41 @@ class ZenScriptTab(QWidget):
                 action.triggered.connect(lambda _c=False: slot())
             self._commands[key] = action
 
-        add("undo", "Deshacer", self.undo_requested.emit, "Ctrl+Z")
-        add("redo", "Rehacer", self.redo_requested.emit, "Ctrl+Shift+Z")
-        add("change", "Cambiar lo dicho…", lambda: self._replace("voice"), "Ctrl+Return")
-        add("reuse", "Buscar palabra original…", lambda: self._replace("reuse"), "Ctrl+F")
-        add("record", "Regrabar con micrófono…", lambda: self._replace("record"), "Ctrl+R")
-        add("fix", "Corregir solo el texto…", self._fix_text, "Ctrl+T")
-        add("propose", "Proponer otro texto…", self._propose, "Ctrl+K")
-        add("correct", "Corregir el texto", self.correct_requested.emit, "Ctrl+Shift+G")
-        add("fix_audio", "Arreglar el audio con el texto corregido", self.fix_audio_requested.emit, "Ctrl+Shift+A")
-        add("discard", "Descartar las correcciones", self.discard_corrections_requested.emit)
-        add("delete", "Eliminar", self._delete, "Backspace")
-        add("restore", "Recuperar lo eliminado", self._restore, "Shift+Backspace")
-        add("cut", "Cortar bloque", self._cut_block, "Ctrl+X")
-        add("paste", "Pegar aquí", self._paste_block, "Ctrl+V")
-        add("duplicate", "Duplicar", self._duplicate, "Ctrl+D")
-        add("split", "Dividir", self._split, "Ctrl+Shift+D")
-        add("join", "Unir con la siguiente", self._join, "Ctrl+J")
+        add("undo", tr("Deshacer"), self.undo_requested.emit, "Ctrl+Z")
+        add("redo", tr("Rehacer"), self.redo_requested.emit, "Ctrl+Shift+Z")
+        add("change", tr("Cambiar lo dicho…"), lambda: self._replace("voice"), "Ctrl+Return")
+        add("reuse", tr("Buscar palabra original…"), lambda: self._replace("reuse"), "Ctrl+F")
+        add("record", tr("Regrabar con micrófono…"), lambda: self._replace("record"), "Ctrl+R")
+        add("fix", tr("Corregir solo el texto…"), self._fix_text, "Ctrl+T")
+        add("propose", tr("Proponer otro texto…"), self._propose, "Ctrl+K")
+        add("correct", tr("Corregir el texto"), self.correct_requested.emit, "Ctrl+Shift+G")
+        add("fix_audio", tr("Arreglar el audio con el texto corregido"), self.fix_audio_requested.emit, "Ctrl+Shift+A")
+        add("discard", tr("Descartar las correcciones"), self.discard_corrections_requested.emit)
+        add("delete", tr("Eliminar"), self._delete, "Backspace")
+        add("restore", tr("Recuperar lo eliminado"), self._restore, "Shift+Backspace")
+        add("cut", tr("Cortar bloque"), self._cut_block, "Ctrl+X")
+        add("paste", tr("Pegar aquí"), self._paste_block, "Ctrl+V")
+        add("duplicate", tr("Duplicar"), self._duplicate, "Ctrl+D")
+        add("split", tr("Dividir"), self._split, "Ctrl+Shift+D")
+        add("join", tr("Unir con la siguiente"), self._join, "Ctrl+J")
         for n, (label, value) in enumerate(PAUSE_CHOICES, start=1):
             add(f"pause_{value}", label, lambda v=value: self._pause(v), f"Ctrl+Alt+{n}")
-        add("fillers", "Quitar muletillas", lambda: self.fillers_requested.emit(self.filler_list()),
+        add("fillers", tr("Quitar muletillas"), lambda: self.fillers_requested.emit(self.filler_list()),
             "Ctrl+Shift+M")
-        add("slips", "Quitar repeticiones y atascos", self.slips_requested.emit, "Ctrl+Shift+R")
-        add("silences", "Acortar silencios", lambda: self.shorten_requested.emit(*self._dialog.silences()),
+        add("slips", tr("Quitar repeticiones y atascos"), self.slips_requested.emit, "Ctrl+Shift+R")
+        add("silences", tr("Acortar silencios"), lambda: self.shorten_requested.emit(*self._dialog.silences()),
             "Ctrl+Shift+L")
-        add("transcribe", "Transcribir", lambda: self.transcribe_requested.emit(self._lang.currentData()),
+        add("transcribe", tr("Transcribir"), lambda: self.transcribe_requested.emit(self._lang.currentData()),
             "Ctrl+Shift+T")
-        add("create_profile", "Crear con este audio…", self.create_profile_requested.emit, "Ctrl+Shift+P")
-        add("sample", "Escuchar una muestra", self.profile_sample_requested.emit)
-        add("profiles", "Cambiar o gestionar perfiles…", self.voice_profiles_requested.emit)
-        add("snapshot", "Guardar versión…", self._snapshot, "Ctrl+Alt+S")
-        add("versions", "Volver a una versión…", self.versions_requested.emit)
-        add("settings", "Opciones del editor…", self._dialog_exec, "Ctrl+Alt+E")
-        add("compare", "Escuchar el original sin editar", self._on_compare, "Ctrl+Alt+O", checkable=True)
-        add("export_txt", "Exportar texto…", lambda: self.export_text_requested.emit("txt"))
-        add("export_srt", "Exportar subtítulos…", lambda: self.export_text_requested.emit("srt"), "Ctrl+Shift+E")
+        add("create_profile", tr("Crear con este audio…"), self.create_profile_requested.emit, "Ctrl+Shift+P")
+        add("sample", tr("Escuchar una muestra"), self.profile_sample_requested.emit)
+        add("profiles", tr("Cambiar o gestionar perfiles…"), self.voice_profiles_requested.emit)
+        add("snapshot", tr("Guardar versión…"), self._snapshot, "Ctrl+Alt+S")
+        add("versions", tr("Volver a una versión…"), self.versions_requested.emit)
+        add("settings", tr("Opciones del editor…"), self._dialog_exec, "Ctrl+Alt+E")
+        add("compare", tr("Escuchar el original sin editar"), self._on_compare, "Ctrl+Alt+O", checkable=True)
+        add("export_txt", tr("Exportar texto…"), lambda: self.export_text_requested.emit("txt"))
+        add("export_srt", tr("Exportar subtítulos…"), lambda: self.export_text_requested.emit("srt"), "Ctrl+Shift+E")
 
     def set_shortcuts_enabled(self, on: bool) -> None:
         """Quita o pone los atajos: en macOS el menú se queda con ⌘X, ⌘V o ⌘Z aunque se esté escribiendo en un campo."""
@@ -762,7 +764,7 @@ class ZenScriptTab(QWidget):
                 style += f"background-color:{Palette.qcolor(MARKS[tok.mark][0], 70).name(QColor.NameFormat.HexArgb)};"
             hint = MARKS[tok.mark][1] if tok.mark in MARKS and tok.position is not None else ""
             if tok.fix:
-                what = {"new": "Debería decir esto", "change": "Se cambia", "drop": "Se quita"}[tok.fix]
+                what = {"new": tr("Debería decir esto"), "change": tr("Se cambia"), "drop": tr("Se quita")}[tok.fix]
                 hint = f"{tok.reason}: {what.lower()}" if tok.reason else what
             tip = f' title="{hint}"' if hint else ""
             parts.append(f'<a href="t:{i}"{tip} style="{style}">{text}</a>')
@@ -866,8 +868,8 @@ class ZenScriptTab(QWidget):
             return
         tok = self._tokens[idx[0]]
         text, ok = QInputDialog.getText(
-            self, "Corregir la transcripción",
-            "Texto correcto (solo cambia la transcripción; el audio no se toca):", text=tok.text,
+            self, tr("Corregir la transcripción"),
+            tr("Texto correcto (solo cambia la transcripción; el audio no se toca):"), text=tok.text,
         )
         if ok and text.strip():
             self.fix_text_requested.emit(tok.word_id, text.strip())
@@ -878,7 +880,7 @@ class ZenScriptTab(QWidget):
             return
         seconds = None
         if mode == "custom":
-            seconds, ok = QInputDialog.getDouble(self, "Pausa personalizada", "Duración de la pausa (s):", 0.5, 0.0,
+            seconds, ok = QInputDialog.getDouble(self, tr("Pausa personalizada"), tr("Duración de la pausa (s):"), 0.5, 0.0,
                                                  10.0, 2)
             if not ok:
                 return
@@ -933,10 +935,10 @@ class ZenScriptTab(QWidget):
             return
         pos = [self._tokens[i].position for i in idx if self._tokens[i].position is not None]
         if not pos:
-            self.set_status("Esa palabra está eliminada: usa Editar > Recuperar lo eliminado (⇧⌫) para volver a tenerla.")
+            self.set_status(tr("Esa palabra está eliminada: usa Editar > Recuperar lo eliminado (⇧⌫) para volver a tenerla."))
             return
         if any(self._tokens[i].pending for i in idx):
-            self.set_status("Ese cambio se está generando todavía.")
+            self.set_status(tr("Ese cambio se está generando todavía."))
             return
         self.replace_requested.emit(min(pos), max(pos) + 1, "voice")
 
@@ -944,9 +946,9 @@ class ZenScriptTab(QWidget):
         menu = QMenu(self)
         which = self._selected_correction()
         if which >= 0:
-            menu.addAction("Arreglar esto en el audio", lambda: self.correction_requested.emit("fix", which))
-            menu.addAction("Cambiar la corrección…", lambda: self.correction_requested.emit("edit", which))
-            menu.addAction("Descartar esta corrección", lambda: self.correction_requested.emit("drop", which))
+            menu.addAction(tr("Arreglar esto en el audio"), lambda: self.correction_requested.emit("fix", which))
+            menu.addAction(tr("Cambiar la corrección…"), lambda: self.correction_requested.emit("edit", which))
+            menu.addAction(tr("Descartar esta corrección"), lambda: self.correction_requested.emit("drop", which))
             menu.addSeparator()
         for key in ("change", "reuse", "record", "propose", "fix", None, "delete", "restore", None, "cut", "paste", "duplicate",
                     None, "split", "join"):
@@ -954,7 +956,7 @@ class ZenScriptTab(QWidget):
                 menu.addSeparator()
             else:
                 menu.addAction(self._commands[key])
-        pauses = menu.addMenu("Pausa")
+        pauses = menu.addMenu(tr("Pausa"))
         self.fill_pause_menu(pauses)
         pauses.setEnabled(self._selected_positions() is not None)
         menu.exec(where)
@@ -974,7 +976,7 @@ class ZenScriptTab(QWidget):
             self.seek_requested.emit(max(0.0, self._warning_times[index] - 1.0))
 
     def _snapshot(self) -> None:
-        name, ok = QInputDialog.getText(self, "Guardar versión", "Nombre de la versión:")
+        name, ok = QInputDialog.getText(self, tr("Guardar versión"), tr("Nombre de la versión:"))
         if ok and name.strip():
             self.snapshot_requested.emit(name.strip())
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from core.exceptions import ValidationError
+from core.i18n import tr
 from core.paths import AppPaths
 from core.validation import sanitize_filename
 
@@ -47,7 +48,8 @@ class PresetManager:
             )
             return []
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return [dict(item, is_custom=False) for item in raw.get("presets", [])]
+        return [dict(item, is_custom=False, description=tr(str(item.get("description", ""))))
+                for item in raw.get("presets", [])]
 
     def list_all(self) -> list[dict[str, Any]]:
         items = [dict(p) for p in self._builtin]
@@ -61,7 +63,7 @@ class PresetManager:
                             {
                                 "preset_id": f"custom:{file.stem}",
                                 "name": str(data["name"]),
-                                "description": str(data.get("description", "Preset personalizado")),
+                                "description": str(data.get("description", tr("Preset personalizado"))),
                                 "intensity": int(data.get("intensity", 75)),
                                 "requires_dereverb": bool(data.get("requires_dereverb", False)),
                                 "params": dict(data.get("params", {})),
@@ -83,7 +85,7 @@ class PresetManager:
         """Adapta parámetros del preset a las capacidades reales del modelo seleccionado."""
         preset = self.get_by_id(preset_id)
         if preset is None:
-            raise ValidationError(f"Preset no encontrado: '{preset_id}'")
+            raise ValidationError(tr("Preset no encontrado: '{0}'").format(preset_id))
 
         params = dict(preset.get("params") or {})
         intensity = int(preset.get("intensity", 75))
@@ -114,11 +116,11 @@ class PresetManager:
                 # Si el modelo no tiene dereverb nativo, reforzar módulo DSP compatible
                 filtered["dereverb_amount"] = max(float(filtered.get("dereverb_amount", 0.0)), 0.65)
                 notes.append(
-                    f"{caps.display_name} no incluye reducción nativa de eco; se activó el módulo DSP de dereverb."
+                    tr("{0} no incluye reducción nativa de eco; se activó el módulo DSP de dereverb.").format(caps.display_name)
                 )
             if caps.bandwidth_limit_hz and caps.bandwidth_limit_hz <= 8000:
                 notes.append(
-                    f"Limitación de {caps.display_name}: opera a {caps.required_sample_rate} Hz (hasta {caps.bandwidth_limit_hz} Hz)."
+                    tr("Limitación de {0}: opera a {1} Hz (hasta {2} Hz).").format(caps.display_name, caps.required_sample_rate, caps.bandwidth_limit_hz)
                 )
 
         return PresetResolution(
@@ -140,13 +142,13 @@ class PresetManager:
     ) -> Path:
         clean_name = name.strip()
         if not clean_name:
-            raise ValidationError("El nombre del preset personalizado no puede estar vacío.")
+            raise ValidationError(tr("El nombre del preset personalizado no puede estar vacío."))
         safe_stem = sanitize_filename(clean_name, fallback="custom_preset")
         self.paths.custom_presets_dir.mkdir(parents=True, exist_ok=True)
         target = self.paths.custom_presets_dir / f"{safe_stem}.json"
         payload = {
             "name": clean_name,
-            "description": description or "Preset personalizado guardado por el usuario",
+            "description": description or tr("Preset personalizado guardado por el usuario"),
             "model_id": model_id,
             "intensity": int(intensity),
             "requires_dereverb": float(params.get("dereverb_amount", 0.0)) > 0.25,
@@ -157,7 +159,7 @@ class PresetManager:
 
     def delete_custom(self, preset_id: str) -> bool:
         if not preset_id.startswith("custom:"):
-            raise ValidationError("Solo se pueden eliminar presets personalizados.")
+            raise ValidationError(tr("Solo se pueden eliminar presets personalizados."))
         stem = preset_id.removeprefix("custom:")
         target = self.paths.custom_presets_dir / f"{stem}.json"
         if target.is_file():

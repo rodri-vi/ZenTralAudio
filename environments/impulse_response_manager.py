@@ -8,6 +8,7 @@ import numpy as np
 
 from core.configuration import AppSettings
 from core.exceptions import AudioIOError
+from core.i18n import tr
 from core.paths import AppPaths
 from engine.audio_io import load_audio
 from engine.audio_resampler import resample_audio
@@ -24,7 +25,7 @@ class ImpulseResponseManager:
     def load_ir(self, ir_path: str | Path, target_sample_rate: int) -> AudioBuffer:
         buf, _ = load_audio(ir_path, paths=self.paths, config=self.settings)
         if buf.num_samples == 0:
-            raise AudioIOError(f"La respuesta impulsional está vacía: {ir_path}")
+            raise AudioIOError(tr("La respuesta impulsional está vacía: {0}").format(ir_path))
 
         if buf.sample_rate != target_sample_rate:
             buf = resample_audio(buf, target_sample_rate)

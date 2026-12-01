@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from core.i18n import decimal_mark, tr
 from engine.audio_types import AudioBuffer
 
 CONTEXT_S = 3.0
@@ -170,13 +171,13 @@ def find_reuse_candidates(words: list[Any], target_text: str, *, exclude: set[in
         clean = (first.pause_before or not first.continuous_start) and (last.pause_after or not last.continuous_end)
         if clean:
             score += 0.4
-            reasons.append("límites limpios")
+            reasons.append(tr("límites limpios"))
         final_here = last.text.strip().endswith((".", "?", "!"))
         if final_here == sentence_final:
             score += 0.3
-            reasons.append("misma posición en la frase")
+            reasons.append(tr("misma posición en la frase"))
         else:
-            reasons.append("entonación posiblemente distinta (posición en la frase)")
+            reasons.append(tr("entonación posiblemente distinta (posición en la frase)"))
         if context_level_db is not None and features is not None:
             a, b = features.frame(first.start), features.frame(last.end) + 1
             act = features.active[a:b]
@@ -184,7 +185,7 @@ def find_reuse_candidates(words: list[Any], target_text: str, *, exclude: set[in
                 lv = float(10 * np.log10(np.mean(10 ** (features.energy_db[a:b][act] / 10))))
                 diff = abs(lv - context_level_db)
                 score -= min(0.5, diff / 12.0)
-                reasons.append(f"nivel a {diff:.0f} dB del destino".replace(".", ","))
+                reasons.append(tr("nivel a {0:.0f} dB del destino").format(diff).replace(".", decimal_mark()))
         out.append(ReuseCandidate(ids, first.start, last.end, round(score, 3), tuple(reasons)))
     out.sort(key=lambda c: -c.score)
     return out[:limit]

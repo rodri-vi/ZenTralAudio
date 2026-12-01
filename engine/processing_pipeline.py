@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 from scipy.signal import fftconvolve
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_io import load_audio
@@ -194,7 +195,7 @@ class ProcessingPipeline:
         app_paths = paths or AppPaths.detect()
 
         if progress_cb:
-            progress_cb(0.05, "Preparando señal...")
+            progress_cb(0.05, tr("Preparando señal..."))
 
         # Atajo técnico: con intensidad 0 y nada más activo, devolver la señal original segura.
         # «Igualar voces» y la sonoridad de salida no dependen de la intensidad: si están
@@ -227,13 +228,13 @@ class ProcessingPipeline:
                     cancel_token.raise_if_cancelled()
 
                 if progress_cb:
-                    progress_cb(0.55, "Aplicando cadena DSP vocal al 100 %...")
+                    progress_cb(0.55, tr("Aplicando cadena DSP vocal al 100 %..."))
                 dsp_voice = self._run_dsp_stage(voice_after_ai, config)
                 # Aunque el render haya quedado obsoleto por mover el control,
                 # este resultado sigue siendo válido para la misma señal y parámetros.
                 self._voice_cache.put(voice_key, dsp_voice, copy=False)
             elif progress_cb:
-                progress_cb(0.55, "Reutilizando voz procesada; ajustando mezcla Dry/Wet...")
+                progress_cb(0.55, tr("Reutilizando voz procesada; ajustando mezcla Dry/Wet..."))
 
             ratio = config.intensity / 100.0
             restored_voice = dry_wet_mix(source, dsp_voice, ratio)
@@ -261,7 +262,7 @@ class ProcessingPipeline:
         # Etapa 3c: tira de canal de la voz (EQ, puerta, expansor, compresor, limitador).
         if config.strip_enabled:
             if progress_cb:
-                progress_cb(0.75, "Aplicando dinámica y ecualización...")
+                progress_cb(0.75, tr("Aplicando dinámica y ecualización..."))
             restored_voice = apply_channel_strip(restored_voice, config.strip)
             voice_token = f"{voice_token}:strip:{config.strip_token()}"
             voice_components = [(restored_voice, voice_token, 1.0)]
@@ -269,7 +270,7 @@ class ProcessingPipeline:
         # Etapa 4: Simulación acústica y mezcla de capas ambientales
         if config.environment_enabled:
             if progress_cb:
-                progress_cb(0.80, "Simulando ambiente acústico...")
+                progress_cb(0.80, tr("Simulando ambiente acústico..."))
             final_mix = self._run_environment_stage(
                 restored_voice,
                 config,
@@ -284,11 +285,11 @@ class ProcessingPipeline:
         # Etapa 5: sonoridad de entrega (p. ej. −16 LUFS para podcast) y control de picos
         final_mix = self._apply_output_loudness(final_mix, config)
         if progress_cb:
-            progress_cb(0.95, "Control de picos de salida...")
+            progress_cb(0.95, tr("Control de picos de salida..."))
         safe_out = apply_safety_limiter(final_mix, ceiling_db=config.true_peak_ceiling_db)
         self._full_cache.put(full_key, safe_out)
         if progress_cb:
-            progress_cb(1.0, "Procesamiento completado")
+            progress_cb(1.0, tr("Procesamiento completado"))
         return safe_out
 
     def render_preview_window(
@@ -405,7 +406,7 @@ class ProcessingPipeline:
             return source.copy()
 
         if progress_cb:
-            progress_cb(0.15, f"Ejecutando modelo IA ({config.model_id})...")
+            progress_cb(0.15, tr("Ejecutando modelo IA ({0})...").format(config.model_id))
 
         caps = adapter.get_capabilities()
         req_sr = caps.required_sample_rate

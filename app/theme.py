@@ -10,6 +10,7 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication
 
+from core.i18n import tr
 from core.paths import AppPaths
 
 logger = logging.getLogger("zentralaudio.theme")
@@ -120,17 +121,17 @@ _TONES: dict[str, dict[str, object]] = {
         "BASE": "light",
         "BG_MAIN": "#EFE6D8", "PANEL_PRIMARY": "#F7F0E4", "PANEL_SECONDARY": "#FDF9F1", "BORDER": "#D3C5AE",
         "TEXT_PRIMARY": "#2A2118", "TEXT_SECONDARY": "#675945", "ACCENT_PRIMARY": "#A34E26",
-        "ACCENT_SECONDARY": "#7C6A1F", "WARNING": "#AD5600", "ERROR": "#B3261E",
+        "ACCENT_SECONDARY": "#7C6A1F", "WARNING": "#9C4C00", "ERROR": "#B3261E",
     },
 }
 THEME_LABELS = {
-    "dark": "Oscuro (negro y dorado)",
-    "light": "Claro (gris claro y dorado)",
-    "forest": "Bosque (verdes)",
-    "ocean": "Océano (azules)",
-    "amethyst": "Amatista (violetas)",
-    "wine": "Burdeos (granate y oro rosa)",
-    "sand": "Arena (claro, crema y terracota)",
+    "dark": tr("Oscuro (negro y dorado)"),
+    "light": tr("Claro (gris claro y dorado)"),
+    "forest": tr("Bosque (verdes)"),
+    "ocean": tr("Océano (azules)"),
+    "amethyst": tr("Amatista (violetas)"),
+    "wine": tr("Burdeos (granate y oro rosa)"),
+    "sand": tr("Arena (claro, crema y terracota)"),
 }
 _current = "dark"
 
@@ -169,13 +170,14 @@ def _tone_qss_map(theme: dict[str, object]) -> dict[str, str]:
     bg, panel, raised, border, text, dim, accent, second, warning, error = (
         str(theme[k]) for k in ("BG_MAIN", "PANEL_PRIMARY", "PANEL_SECONDARY", "BORDER", "TEXT_PRIMARY",
                                 "TEXT_SECONDARY", "ACCENT_PRIMARY", "ACCENT_SECONDARY", "WARNING", "ERROR"))
+    dark = bg if theme["IS_DARK"] else text
     out = {
         "#141414": bg, "#161616": _mix(bg, panel, 0.35), "#171717": _mix(bg, panel, 0.55), "#1A1A1A": panel,
         "#1C1C1C": _mix(panel, raised, 0.3), "#222222": raised, "#272727": _mix(raised, border, 0.3),
         "#2C2C2C": _mix(raised, border, 0.5), "#363636": border, "#3A3A3A": _mix(border, text, 0.04),
         "#4A4A4A": _mix(border, text, 0.12), "#7A7A7A": _mix(border, text, 0.40), "#6E6656": _mix(border, dim, 0.6),
-        "#A89E8A": dim, "#F5EFE1": text, "#F0F0F0": text,
-        "#D4AF37": accent, "#CFA63A": _mix(accent, bg, 0.06), "#B8922B": _mix(accent, bg, 0.18),
+        "#0D0D0D": "#0D0D0D" if theme["IS_DARK"] else bg, "#A89E8A": dim, "#F5EFE1": text, "#F0F0F0": text,
+        "#D4AF37": accent, "#CFA63A": _mix(accent, dark, 0.06), "#B8922B": _mix(accent, dark, 0.18),
         "#2B2410": _mix(bg, accent, 0.13), "#3A3013": _mix(bg, accent, 0.20),
         "#C47A3D": second, "#2E1F12": _mix(bg, second, 0.14), "#33200E": _mix(bg, second, 0.18),
         "#4A2F18": _mix(bg, second, 0.28), "#6B4423": _mix(bg, second, 0.45),

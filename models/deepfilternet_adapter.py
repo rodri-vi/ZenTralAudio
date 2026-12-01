@@ -18,6 +18,7 @@ from core.exceptions import (
     ModelLoadError,
     ModelNotInstalledError,
 )
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -161,8 +162,8 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
             source_url="https://github.com/Rikorose/DeepFilterNet",
             estimated_ram_mb=280,
             limitations_note=(
-                "48 kHz nativo y muy rápido en CPU: reducción de ruido en tiempo real con un límite de "
-                "supresión ajustable."
+                tr("48 kHz nativo y muy rápido en CPU: reducción de ruido en tiempo real con un límite de "
+                "supresión ajustable.")
             ),
         )
 
@@ -170,7 +171,7 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
         return [
             ParameterSpec(
                 key="model_atten_lim_db",
-                label="Límite de atenuación (DeepFilterNet3)",
+                label=tr("Límite de atenuación (DeepFilterNet3)"),
                 param_type="float",
                 default=100.0,
                 min_val=6.0,
@@ -178,21 +179,21 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
                 step=2.0,
                 decimals=0,
                 unit="dB",
-                tooltip="Máxima reducción de ruido permitida en dB (100 dB = supresión completa sin límite).",
+                tooltip=tr("Máxima reducción de ruido permitida en dB (100 dB = supresión completa sin límite)."),
             ),
             ParameterSpec(
                 key="model_post_filter",
-                label="Post-filtro espectral (Post-Filter)",
+                label=tr("Post-filtro espectral (Post-Filter)"),
                 param_type="bool",
                 default=False,
-                tooltip="Activa suavizado adicional en tramos muy ruidosos; puede atenuar ligeramente transitorios.",
+                tooltip=tr("Activa suavizado adicional en tramos muy ruidosos; puede atenuar ligeramente transitorios."),
             ),
             ParameterSpec(
                 key="model_compensate_delay",
-                label="Compensar retardo STFT (pad)",
+                label=tr("Compensar retardo STFT (pad)"),
                 param_type="bool",
                 default=True,
-                tooltip="Alinea temporalmente la señal procesada con la original para mezcla sin desfase.",
+                tooltip=tr("Alinea temporalmente la señal procesada con la original para mezcla sin desfase."),
             ),
         ]
 
@@ -223,15 +224,15 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
     def get_status_detail(self) -> str:
         status = self.get_status()
         if status == ModelStatus.NOT_INSTALLED:
-            return "Pesos no descargados. Puedes descargar DeepFilterNet3 (~8 MB, SHA-256 verificado) desde Gestor de Modelos."
+            return tr("Pesos no descargados. Puedes descargar DeepFilterNet3 (~8 MB, SHA-256 verificado) desde Gestor de Modelos.")
         if status == ModelStatus.INCOMPATIBLE:
-            return "Pesos presentes, pero falta el paquete Python 'deepfilternet==0.5.6' (pip install deepfilternet==0.5.6)."
+            return tr("Pesos presentes, pero falta el paquete Python 'deepfilternet==0.5.6' (pip install deepfilternet==0.5.6).")
         return self.get_capabilities().limitations_note
 
     def load_model(self, device: str = "auto", *, post_filter: bool = False) -> None:
         weights_dir = self._find_extracted_model_dir()
         if weights_dir is None:
-            raise ModelNotInstalledError("Los pesos de DeepFilterNet3 no están descargados.")
+            raise ModelNotInstalledError(tr("Los pesos de DeepFilterNet3 no están descargados."))
 
         try:
             import torch
@@ -241,8 +242,8 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
             from df.enhance import init_df  # type: ignore[import-not-found]
         except Exception as exc:
             raise ModelLoadError(
-                "No se pudo importar 'deepfilternet' (df.enhance).",
-                details=f"Instala deepfilternet==0.5.6 con numpy<2.0 y torchaudio<=2.8. Detalle: {exc}",
+                tr("No se pudo importar 'deepfilternet' (df.enhance)."),
+                details=tr("Instala deepfilternet==0.5.6 con numpy<2.0 y torchaudio<=2.8. Detalle: {0}").format(exc),
             ) from exc
 
         target_dev = "cuda" if (device in ("auto", "cuda") and torch.cuda.is_available()) else "cpu"
@@ -264,7 +265,7 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
             self._device = target_dev
             logger.info("DeepFilterNet3 cargado en %s (post_filter=%s)", target_dev, post_filter)
         except Exception as exc:
-            raise ModelLoadError("Error al inicializar DeepFilterNet3.", details=str(exc)) from exc
+            raise ModelLoadError(tr("Error al inicializar DeepFilterNet3."), details=str(exc)) from exc
 
     def unload_model(self) -> None:
         self._model = None
@@ -302,7 +303,7 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
             from df.enhance import enhance  # type: ignore[import-not-found]
 
             if progress_cb:
-                progress_cb(0.25, "Procesando voz con DeepFilterNet3...")
+                progress_cb(0.25, tr("Procesando voz con DeepFilterNet3..."))
 
             audio_t = torch.from_numpy(buffer.samples.copy())
             with torch.no_grad():
@@ -320,4 +321,4 @@ class DeepFilterNet3Adapter(BaseModelAdapter):
         except JobCancelledError:
             raise  # cancelar no es un fallo del modelo
         except Exception as exc:
-            raise ModelInferenceError("Fallo durante la inferencia con DeepFilterNet3.", details=str(exc)) from exc
+            raise ModelInferenceError(tr("Fallo durante la inferencia con DeepFilterNet3."), details=str(exc)) from exc

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_resampler import resample_audio
@@ -34,14 +35,14 @@ def weights_dir(paths: AppPaths, language: str) -> Path:
 
 def availability(paths: AppPaths, language: str | None) -> tuple[bool, str]:
     if language not in LANGUAGES:
-        return False, f"Sin alineador para el idioma «{language}»."
+        return False, tr("Sin alineador para el idioma «{0}».").format(language)
     python = shared_runtime_python(paths.data_root or paths.app_root)
     if not python.is_file():
-        return False, "Falta el runtime IA (scripts/setup_macos.sh --with-ai)."
+        return False, tr("Falta el runtime IA (scripts/setup_macos.sh --with-ai).")
     missing = [f for f in REQUIRED if not (weights_dir(paths, language) / f).is_file()]
     if missing:
-        return False, f"Faltan los archivos del alineador ({language})."
-    return True, "Alineación fonética local."
+        return False, tr("Faltan los archivos del alineador ({0}).").format(language)
+    return True, tr("Alineación fonética local.")
 
 
 def align_words(

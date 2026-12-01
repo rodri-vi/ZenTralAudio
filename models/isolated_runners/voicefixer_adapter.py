@@ -13,6 +13,7 @@ import numpy as np
 import soundfile as sf
 
 from core.exceptions import ModelInferenceError, ModelLoadError, ModelNotInstalledError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -53,14 +54,14 @@ class VoiceFixerAdapter(BaseModelAdapter):
             supports_dereverb=True,
             bandwidth_limit_hz=22050,
             license_code="MIT",
-            license_weights="CC-BY-4.0 (Zenodo 5600188, requiere atribución a Haohe Liu et al.)",
+            license_weights=tr("CC-BY-4.0 (Zenodo 5600188, requiere atribución a Haohe Liu et al.)"),
             attribution_required=True,
             source_url="https://github.com/haoheliu/voicefixer",
             estimated_ram_mb=1800,
             limitations_note=(
-                "Usa resíntesis neuronal por vocoder a 44.1 kHz: puede rescatar voces muy dañadas o "
+                tr("Usa resíntesis neuronal por vocoder a 44.1 kHz: puede rescatar voces muy dañadas o "
                 "antiguas, pero puede alterar sutilmente el timbre en grabaciones ya limpias. "
-                "Recomendado en entorno aislado por dependencias antiguas."
+                "Recomendado en entorno aislado por dependencias antiguas.")
             ),
         )
 
@@ -68,15 +69,15 @@ class VoiceFixerAdapter(BaseModelAdapter):
         return [
             ParameterSpec(
                 key="model_vf_mode",
-                label="Modo de restauración (VoiceFixer)",
+                label=tr("Modo de restauración (VoiceFixer)"),
                 param_type="enum",
                 default=0,
                 options=[
-                    ("Modo 0 — Restauración estándar", 0),
-                    ("Modo 1 — Preprocesar altas frecuencias", 1),
-                    ("Modo 2 — Degradación severa / entrenamiento", 2),
+                    (tr("Modo 0 — Restauración estándar"), 0),
+                    (tr("Modo 1 — Preprocesar altas frecuencias"), 1),
+                    (tr("Modo 2 — Degradación severa / entrenamiento"), 2),
                 ],
-                tooltip="Modos reales oficiales (0, 1, 2) expuestos por VoiceFixer.restore().",
+                tooltip=tr("Modos reales oficiales (0, 1, 2) expuestos por VoiceFixer.restore()."),
             )
         ]
 
@@ -97,17 +98,17 @@ class VoiceFixerAdapter(BaseModelAdapter):
     def get_status_detail(self) -> str:
         st = self.get_status()
         if st == ModelStatus.NOT_INSTALLED:
-            return "Checkpoints (~597 MB, SHA-256 oficial verificado en Zenodo) no descargados."
+            return tr("Checkpoints (~597 MB, SHA-256 oficial verificado en Zenodo) no descargados.")
         if st == ModelStatus.INCOMPATIBLE:
             return (
-                "Checkpoints presentes, pero falta el paquete 'voicefixer' o entorno aislado en "
-                "models_data/voicefixer/.venv."
+                tr("Checkpoints presentes, pero falta el paquete 'voicefixer' o entorno aislado en "
+                "models_data/voicefixer/.venv.")
             )
         return self.get_capabilities().limitations_note
 
     def load_model(self, device: str = "auto") -> None:
         if not self.manager.is_weights_present(self.MODEL_ID):
-            raise ModelNotInstalledError("Los pesos de VoiceFixer no están descargados.")
+            raise ModelNotInstalledError(tr("Los pesos de VoiceFixer no están descargados."))
         if find_isolated_python(self.manager.model_dir(self.MODEL_ID)) is not None:
             return
         if self._vf is not None:
@@ -130,7 +131,7 @@ class VoiceFixerAdapter(BaseModelAdapter):
 
             self._vf = VoiceFixer()
         except Exception as exc:
-            raise ModelLoadError("No se pudo cargar VoiceFixer en este entorno.", details=str(exc)) from exc
+            raise ModelLoadError(tr("No se pudo cargar VoiceFixer en este entorno."), details=str(exc)) from exc
 
     def unload_model(self) -> None:
         self._vf = None
@@ -179,7 +180,7 @@ class VoiceFixerAdapter(BaseModelAdapter):
                     self._vf.restore(input=str(in_wav), output=str(out_wav), cuda=use_cuda, mode=mode)
                     out_data, _ = sf.read(str(out_wav), dtype="float32", always_2d=True)
                 except Exception as exc:
-                    raise ModelInferenceError("Error en inferencia de VoiceFixer.", details=str(exc)) from exc
+                    raise ModelInferenceError(tr("Error en inferencia de VoiceFixer."), details=str(exc)) from exc
                 return out_data[:, 0]
 
         for ch in range(buffer.channels):
@@ -192,7 +193,7 @@ class VoiceFixerAdapter(BaseModelAdapter):
                 cancel_token=cancel_token,
                 progress=(
                     (lambda f, ch=ch: progress_cb(
-                        0.15 + 0.35 * (ch + f) / buffer.channels, "Procesando VoiceFixer..."
+                        0.15 + 0.35 * (ch + f) / buffer.channels, tr("Procesando VoiceFixer...")
                     ))
                     if progress_cb
                     else None

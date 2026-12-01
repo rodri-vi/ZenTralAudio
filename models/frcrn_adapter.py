@@ -14,6 +14,7 @@ import numpy as np
 import soundfile as sf
 
 from core.exceptions import ModelInferenceError, ModelLoadError, ModelNotInstalledError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -61,8 +62,8 @@ class FRCRNAdapter(BaseModelAdapter):
             source_url="https://huggingface.co/alibabasglab/FRCRN_SE_16K",
             estimated_ram_mb=950,
             limitations_note=(
-                "Modelo de 16 kHz (techo físico de 8 kHz). Adecuado para voz telefónica o grabaciones "
-                "estrechas con ruido intenso."
+                tr("Modelo de 16 kHz (techo físico de 8 kHz). Adecuado para voz telefónica o grabaciones "
+                "estrechas con ruido intenso.")
             ),
         )
 
@@ -86,14 +87,14 @@ class FRCRNAdapter(BaseModelAdapter):
     def get_status_detail(self) -> str:
         st = self.get_status()
         if st == ModelStatus.NOT_INSTALLED:
-            return "Pesos (~161 MB) no descargados."
+            return tr("Pesos (~161 MB) no descargados.")
         if st == ModelStatus.INCOMPATIBLE:
-            return "Falta el runtime 'clearvoice' o entorno aislado en models_data/frcrn_se_16k/.venv."
+            return tr("Falta el runtime 'clearvoice' o entorno aislado en models_data/frcrn_se_16k/.venv.")
         return self.get_capabilities().limitations_note
 
     def load_model(self, device: str = "auto") -> None:
         if not self.manager.is_weights_present(self.MODEL_ID):
-            raise ModelNotInstalledError("FRCRN_SE_16K no está descargado.")
+            raise ModelNotInstalledError(tr("FRCRN_SE_16K no está descargado."))
         if find_isolated_python(self.manager.model_dir(self.MODEL_ID)) is not None:
             return
         if self._cv_instance is not None:
@@ -101,7 +102,7 @@ class FRCRNAdapter(BaseModelAdapter):
         try:
             from clearvoice import ClearVoice  # type: ignore[import-not-found]
         except Exception as exc:
-            raise ModelLoadError("El paquete 'clearvoice' no está instalado.", details=str(exc)) from exc
+            raise ModelLoadError(tr("El paquete 'clearvoice' no está instalado."), details=str(exc)) from exc
 
         work = Path(tempfile.mkdtemp(prefix="zentral_frcrn_"))
         ckpt_dir = work / "checkpoints" / self.CV_MODEL_NAME
@@ -117,7 +118,7 @@ class FRCRNAdapter(BaseModelAdapter):
             self._tmp_workdir = work
         except Exception as exc:
             shutil.rmtree(work, ignore_errors=True)
-            raise ModelLoadError("No se pudo inicializar FRCRN_SE_16K.", details=str(exc)) from exc
+            raise ModelLoadError(tr("No se pudo inicializar FRCRN_SE_16K."), details=str(exc)) from exc
         finally:
             os.chdir(prev_cwd)
 
@@ -167,7 +168,7 @@ class FRCRNAdapter(BaseModelAdapter):
                 try:
                     raw_out = self._cv_instance(input_path=str(in_wav), online_write=False)
                 except Exception as exc:
-                    raise ModelInferenceError("Error en FRCRN_SE_16K.", details=str(exc)) from exc
+                    raise ModelInferenceError(tr("Error en FRCRN_SE_16K."), details=str(exc)) from exc
                 finally:
                     os.chdir(prev_cwd)
                 return np.asarray(raw_out, dtype=np.float32).reshape(-1)
@@ -182,7 +183,7 @@ class FRCRNAdapter(BaseModelAdapter):
                 cancel_token=cancel_token,
                 progress=(
                     (lambda f, ch=ch: progress_cb(
-                        0.15 + 0.35 * (ch + f) / buffer.channels, "Procesando FRCRN_SE_16K..."
+                        0.15 + 0.35 * (ch + f) / buffer.channels, tr("Procesando FRCRN_SE_16K...")
                     ))
                     if progress_cb
                     else None

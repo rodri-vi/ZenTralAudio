@@ -21,18 +21,19 @@ from PySide6.QtWidgets import (
 )
 
 from app.zen_script_tab import PAUSE_CHOICES
+from core.i18n import tr
 from core.paths import APP_NAME, APP_VERSION
 
 if TYPE_CHECKING:
     from app.main_window import MainWindow
 
-TAB_TITLES = ("Restauración IA", "Dinámica y EQ", "Ambientes acústicos", "Zen Script")
+TAB_TITLES = (tr("Restauración IA"), tr("Dinámica y EQ"), tr("Ambientes acústicos"), "Zen Script")
 
 # Atajos que no son acciones de menú (los define la propia pestaña), para la ayuda.
 EXTRA_SHORTCUTS: list[tuple[str, str]] = [
-    ("Zen Script", "Cambiar lo dicho: doble clic en la palabra o en lo seleccionado (o Intro)"),
-    ("Zen Script", "Clic derecho: las acciones sobre lo seleccionado"),
-    ("Forma de onda", "Clic: ir a ese punto · arrastrar: seleccionar fragmento"),
+    ("Zen Script", tr("Cambiar lo dicho: doble clic en la palabra o en lo seleccionado (o Intro)")),
+    ("Zen Script", tr("Clic derecho: las acciones sobre lo seleccionado")),
+    (tr("Forma de onda"), tr("Clic: ir a ese punto · arrastrar: seleccionar fragmento")),
 ]
 
 
@@ -45,15 +46,15 @@ class ShortcutsDialog(QDialog):
 
     def __init__(self, rows: list[tuple[str, str, str]], parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Atajos de teclado")
+        self.setWindowTitle(tr("Atajos de teclado"))
         self.resize(560, 520)
         layout = QVBoxLayout(self)
-        intro = QLabel("Los atajos de una sola tecla no se activan mientras escribes en un campo de texto.")
+        intro = QLabel(tr("Los atajos de una sola tecla no se activan mientras escribes en un campo de texto."))
         intro.setObjectName("SecondaryText")
         intro.setWordWrap(True)
         layout.addWidget(intro)
         table = QTableWidget(len(rows), 3)
-        table.setHorizontalHeaderLabels(["Menú", "Acción", "Atajo"])
+        table.setHorizontalHeaderLabels([tr("Menú"), tr("Acción"), tr("Atajo")])
         table.verticalHeader().setVisible(False)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -78,70 +79,70 @@ class MainMenus:
         self._shortcut_rows: list[tuple[str, str, str]] = []
 
         # --- Archivo
-        file_menu = bar.addMenu("Archivo")
-        self.open_action = self._add(file_menu, "Abrir audio…", ctrl.browse_and_open, QKeySequence.StandardKey.Open)
-        self.recent_menu = file_menu.addMenu("Abrir reciente")
+        file_menu = bar.addMenu(tr("Archivo"))
+        self.open_action = self._add(file_menu, tr("Abrir audio…"), ctrl.browse_and_open, QKeySequence.StandardKey.Open)
+        self.recent_menu = file_menu.addMenu(tr("Abrir reciente"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
         self._fill_recent()
         file_menu.addSeparator()
-        self.open_project_action = self._add(file_menu, "Abrir proyecto…", window.project.open_dialog, "Ctrl+Shift+O")
-        self.recent_projects_menu = file_menu.addMenu("Abrir proyecto reciente")
+        self.open_project_action = self._add(file_menu, tr("Abrir proyecto…"), window.project.open_dialog, "Ctrl+Shift+O")
+        self.recent_projects_menu = file_menu.addMenu(tr("Abrir proyecto reciente"))
         self.recent_projects_menu.aboutToShow.connect(self._fill_recent_projects)
         self._fill_recent_projects()
-        self.save_project_action = self._add(file_menu, "Guardar proyecto", window.project.save,
+        self.save_project_action = self._add(file_menu, tr("Guardar proyecto"), window.project.save,
                                              QKeySequence.StandardKey.Save)
-        self.save_project_as_action = self._add(file_menu, "Guardar proyecto como…", window.project.save_as,
+        self.save_project_as_action = self._add(file_menu, tr("Guardar proyecto como…"), window.project.save_as,
                                                 "Ctrl+Shift+S")
         file_menu.addSeparator()
-        self.export_action = self._add(file_menu, "Exportar…", ctrl.open_export_dialog, "Ctrl+E")
+        self.export_action = self._add(file_menu, tr("Exportar…"), ctrl.open_export_dialog, "Ctrl+E")
         self._add_commands(file_menu, ("export_txt", "export_srt"))
-        self.clear_action = self._add(file_menu, "Quitar audio de la sesión", ctrl.clear_audio)
+        self.clear_action = self._add(file_menu, tr("Quitar audio de la sesión"), ctrl.clear_audio)
         file_menu.addSeparator()
-        self._add(file_menu, "Carpeta mágica…", window._open_magic_folder)  # noqa: SLF001
-        self._add(file_menu, "Modelos IA…", ctrl.open_model_manager)
-        self._add(file_menu, "Recursos de ambientes…", ctrl.open_resource_manager)
-        settings = self._add(file_menu, "Ajustes…", ctrl.open_settings, QKeySequence.StandardKey.Preferences)
+        self._add(file_menu, tr("Carpeta mágica…"), window._open_magic_folder)  # noqa: SLF001
+        self._add(file_menu, tr("Modelos IA…"), ctrl.open_model_manager)
+        self._add(file_menu, tr("Recursos de ambientes…"), ctrl.open_resource_manager)
+        settings = self._add(file_menu, tr("Ajustes…"), ctrl.open_settings, QKeySequence.StandardKey.Preferences)
         settings.setMenuRole(QAction.MenuRole.PreferencesRole)  # macOS: menú de la aplicación
-        quit_action = self._add(file_menu, "Salir", window.close, QKeySequence.StandardKey.Quit)
+        quit_action = self._add(file_menu, tr("Salir"), window.close, QKeySequence.StandardKey.Quit)
         quit_action.setMenuRole(QAction.MenuRole.QuitRole)
 
         # --- Editar: los comandos de Zen Script (la pestaña no tiene botones para ellos)
-        self.edit_menu = bar.addMenu("Editar")
+        self.edit_menu = bar.addMenu(tr("Editar"))
         self._add_commands(self.edit_menu, ("undo", "redo", None, "change", "reuse", "record", "fix", None,
                                             "correct", "propose", "fix_audio", "discard", None, "delete",
                                             "restore", None, "cut", "paste", "duplicate", "split", "join"))
-        self.pause_menu = self.edit_menu.addMenu("Pausa")
+        self.pause_menu = self.edit_menu.addMenu(tr("Pausa"))
         self._add_commands(self.pause_menu, [f"pause_{value}" for _label, value in PAUSE_CHOICES])
         self._add_commands(self.edit_menu, ("fillers", "slips", "silences", None, "transcribe"))
-        self.profile_menu = self.edit_menu.addMenu("Perfil de voz")
+        self.profile_menu = self.edit_menu.addMenu(tr("Perfil de voz"))
         self._add_commands(self.profile_menu, ("create_profile", "sample", "profiles"))
         self._add_commands(self.edit_menu, (None, "snapshot", "versions", "settings"))
 
         # --- Reproducción
-        play_menu = bar.addMenu("Reproducción")
-        self.play_pause_action = self._add(play_menu, "Reproducir / Pausa", ctrl.toggle_play_pause, "Space")
-        self._add(play_menu, "Detener", ctrl.stop, "Ctrl+.")
-        self._add(play_menu, "Ir al inicio", lambda: ctrl.seek(0.0), "Home")
+        play_menu = bar.addMenu(tr("Reproducción"))
+        self.play_pause_action = self._add(play_menu, tr("Reproducir / Pausa"), ctrl.toggle_play_pause, "Space")
+        self._add(play_menu, tr("Detener"), ctrl.stop, "Ctrl+.")
+        self._add(play_menu, tr("Ir al inicio"), lambda: ctrl.seek(0.0), "Home")
         play_menu.addSeparator()
         player = window.preview_player
-        self._add(play_menu, "Bucle", player.toggle_loop, "L")
-        self._add(play_menu, "Procesado ON / OFF (comparar con el original)", player.toggle_bypass, "B")
-        self._add(play_menu, "Escuchar A / B", player.toggle_ab, "Shift+B")
-        self._add(play_menu, "Guardar B → A", player.snapshot_a_requested.emit)
+        self._add(play_menu, tr("Bucle"), player.toggle_loop, "L")
+        self._add(play_menu, tr("Procesado ON / OFF (comparar con el original)"), player.toggle_bypass, "B")
+        self._add(play_menu, tr("Escuchar A / B"), player.toggle_ab, "Shift+B")
+        self._add(play_menu, tr("Guardar B → A"), player.snapshot_a_requested.emit)
         self._add_commands(play_menu, ("compare",))
         play_menu.addSeparator()
-        self._add(play_menu, "Quitar la selección de fragmento", player.clear_selection_requested.emit, "Escape")
+        self._add(play_menu, tr("Quitar la selección de fragmento"), player.clear_selection_requested.emit, "Escape")
 
         # --- Ver
-        view_menu = bar.addMenu("Ver")
+        view_menu = bar.addMenu(tr("Ver"))
         for index, title in enumerate(TAB_TITLES):
             self._add(view_menu, title, lambda i=index: window.tabs.setCurrentIndex(i), f"Ctrl+{index + 1}")
 
         # --- Ayuda
-        help_menu = bar.addMenu("Ayuda")
-        self._add(help_menu, "Atajos de teclado…", self.show_shortcuts, "Ctrl+/")
-        self._add(help_menu, "Abrir carpeta de registros", self._open_logs)
-        about = self._add(help_menu, f"Acerca de {APP_NAME}", self.show_about)
+        help_menu = bar.addMenu(tr("Ayuda"))
+        self._add(help_menu, tr("Atajos de teclado…"), self.show_shortcuts, "Ctrl+/")
+        self._add(help_menu, tr("Abrir carpeta de registros"), self._open_logs)
+        about = self._add(help_menu, tr("Acerca de {0}").format(APP_NAME), self.show_about)
         about.setMenuRole(QAction.MenuRole.AboutRole)
 
     def _add(self, menu: QMenu, text: str, slot, shortcut=None) -> QAction:  # noqa: ANN001
@@ -183,7 +184,7 @@ class MainMenus:
             action.setStatusTip(path)
             action.triggered.connect(lambda _c=False, p=path: self.window.controller.load_audio_file(p))
         self.recent_menu.addSeparator()
-        self.recent_menu.addAction("Borrar la lista", self._clear_recent)
+        self.recent_menu.addAction(tr("Borrar la lista"), self._clear_recent)
 
     def project_menu(self, parent: QWidget) -> QMenu:
         """Menú del botón «Proyecto» de la cabecera (las mismas acciones que Archivo)."""
@@ -208,7 +209,7 @@ class MainMenus:
             action.triggered.connect(lambda _c=False, p=path: project.open(Path(p)))
         old = project.old_edits()
         if old:
-            section = menu.addMenu("Ediciones antiguas (guardado automático)")
+            section = menu.addMenu(tr("Ediciones antiguas (guardado automático)"))
             for path in old:
                 action = section.addAction(display_name(path))
                 action.setToolTip(str(path))
@@ -236,9 +237,8 @@ class MainMenus:
     def show_about(self) -> None:
         QMessageBox.about(
             self.window,
-            f"Acerca de {APP_NAME}",
-            f"<b>{APP_NAME}</b> {APP_VERSION}<br>"
-            "Restauración de voz con IA, dinámica y ecualización, ambientes acústicos y edición por texto.<br><br>"
-            "Entrega a sonoridad estándar (ITU-R BS.1770) con limitador de pico real.<br>"
-            "Las licencias de los modelos están en LICENSES_AI.md.",
+            tr("Acerca de {0}").format(APP_NAME),
+            tr("<b>{0}</b> {1}<br>Restauración de voz con IA, dinámica y ecualización, ambientes acústicos "
+               "y edición por texto.<br><br>Entrega a sonoridad estándar (ITU-R BS.1770) con limitador de "
+               "pico real.<br>Las licencias de los modelos están en LICENSES_AI.md.").format(APP_NAME, APP_VERSION),
         )

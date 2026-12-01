@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
 
 from app.theme import Palette
+from core.i18n import decimal_mark, tr
 from models.public_names import scrub
 
 SEVERITY_COLORS = {
@@ -20,7 +21,7 @@ SEVERITY_COLORS = {
 
 
 def _fmt(value: float) -> str:
-    return f"{value:.1f}".replace(".", ",")
+    return f"{value:.1f}".replace(".", decimal_mark())
 
 
 def _score_color(value: float) -> str:
@@ -47,21 +48,21 @@ class DiagnosticsBar(QFrame):
         row.setContentsMargins(10, 4, 10, 4)
         row.setSpacing(10)
 
-        self._quality_lbl = QLabel("Calidad: —")
+        self._quality_lbl = QLabel(tr("Calidad: —"))
         self._quality_lbl.setTextFormat(Qt.TextFormat.RichText)
         # Espacio fijo para "Calidad: 3,2 → 3,5 (+0,3) /5": el texto crece al llegar la nota final.
-        self._quality_lbl.setMinimumWidth(self._quality_lbl.fontMetrics().horizontalAdvance("Calidad: 3,2 → 3,5 (+0,3) /5") + 24)
+        self._quality_lbl.setMinimumWidth(self._quality_lbl.fontMetrics().horizontalAdvance(tr("Calidad: 3,2 → 3,5 (+0,3) /5")) + 24)
         self._quality_lbl.setToolTip(
-            "Nota de 1 a 5 que predice cómo puntuarían la voz oyentes humanos. "
-            "Se muestra antes y después de procesar."
+            tr("Nota de 1 a 5 que predice cómo puntuarían la voz oyentes humanos. "
+            "Se muestra antes y después de procesar.")
         )
-        self._summary_lbl = QLabel("Carga un audio para analizarlo.")
+        self._summary_lbl = QLabel(tr("Carga un audio para analizarlo."))
         self._summary_lbl.setTextFormat(Qt.TextFormat.RichText)
         self._summary_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 12px;")
-        self._details_btn = QPushButton("Ver diagnóstico")
+        self._details_btn = QPushButton(tr("Ver diagnóstico"))
         self._details_btn.setEnabled(False)
         self._details_btn.clicked.connect(self._show_details)
-        self._apply_btn = QPushButton("Aplicar recomendación")
+        self._apply_btn = QPushButton(tr("Aplicar recomendación"))
         self._apply_btn.setObjectName("PrimaryButton")
         self._apply_btn.setEnabled(False)
         self._apply_btn.clicked.connect(self._apply)
@@ -84,14 +85,14 @@ class DiagnosticsBar(QFrame):
         self._recommendation = None
         self._before = None
         self._after = None
-        self._quality_lbl.setText("Calidad: —")
-        self._summary_lbl.setText("Carga un audio para analizarlo.")
+        self._quality_lbl.setText(tr("Calidad: —"))
+        self._summary_lbl.setText(tr("Carga un audio para analizarlo."))
         self._details_btn.setEnabled(False)
         self._apply_btn.setEnabled(False)
 
     def set_analyzing(self) -> None:
         self.clear()
-        self._summary_lbl.setText("Analizando la grabación...")
+        self._summary_lbl.setText(tr("Analizando la grabación..."))
 
     def set_report(self, report: Any, quality: Any, model_name: str, preset_name: str) -> None:
         self._report = report
@@ -107,15 +108,15 @@ class DiagnosticsBar(QFrame):
                 for f in problems[:3]
             ]
             if len(problems) > 3:
-                parts.append(f"+{len(problems) - 3} más")
+                parts.append(tr("+{0} más").format(len(problems) - 3))
             self._summary_lbl.setText("  ".join(parts))
         else:
             self._summary_lbl.setText(
-                f'<span style="color:{Palette.ACCENT_PRIMARY}">● Sin problemas importantes</span>'
+                tr("<span style=\"color:{0}\">● Sin problemas importantes</span>").format(Palette.ACCENT_PRIMARY)
             )
         self._details_btn.setEnabled(True)
         self._apply_btn.setEnabled(True)
-        self._apply_btn.setToolTip(scrub(f"Usar {model_name} con el preset «{preset_name}»."))
+        self._apply_btn.setToolTip(scrub(tr("Usar {0} con el preset «{1}».").format(model_name, preset_name)))
         self._render_quality()
 
     def set_quality_after(self, quality: Any) -> None:
@@ -124,10 +125,10 @@ class DiagnosticsBar(QFrame):
 
     def _render_quality(self) -> None:
         if self._before is None:
-            self._quality_lbl.setText("Calidad: —")
+            self._quality_lbl.setText(tr("Calidad: —"))
             return
         before = self._before.overall
-        text = f'Calidad: <b style="color:{_score_color(before)}">{_fmt(before)}</b>'
+        text = tr("Calidad: <b style=\"color:{0}\">{1}</b>").format(_score_color(before), _fmt(before))
         if self._after is not None:
             after = self._after.overall
             delta = after - before
@@ -148,15 +149,14 @@ class DiagnosticsBar(QFrame):
     def details_html(self) -> str:
         if self._report is None:
             return ""
-        lines = ["<h3>Diagnóstico de la grabación</h3>"]
+        lines = [tr("<h3>Diagnóstico de la grabación</h3>")]
         if self._before is not None:
             q = self._before
             lines.append(
-                f"<p><b>Nota de calidad:</b> {q.overall:.2f}/5 ({html.escape(q.label())}) — "
-                f"voz {q.speech:.1f}, fondo {q.background:.1f}"
+                tr("<p><b>Nota de calidad:</b> {0:.2f}/5 ({1}) — voz {2:.1f}, fondo {3:.1f}").format(q.overall, html.escape(q.label()), q.speech, q.background)
             )
             if self._after is not None:
-                lines.append(f"<br><b>Tras procesar:</b> {self._after.overall:.2f}/5 ({html.escape(self._after.label())})")
+                lines.append(tr("<br><b>Tras procesar:</b> {0:.2f}/5 ({1})").format(self._after.overall, html.escape(self._after.label())))
             lines.append("</p>")
         lines.append("<ul>")
         for f in self._report.findings:
@@ -166,7 +166,7 @@ class DiagnosticsBar(QFrame):
             )
         lines.append("</ul>")
         model_name, preset_name = self._names
-        lines.append(f"<p><b>Recomendación:</b> {html.escape(model_name)} + «{html.escape(preset_name)}»</p><ul>")
+        lines.append(tr("<p><b>Recomendación:</b> {0} + «{1}»</p><ul>").format(html.escape(model_name), html.escape(preset_name)))
         for reason in self._report.recommendation.reasons:
             lines.append(f"<li>{html.escape(reason)}</li>")
         lines.append("</ul>")
@@ -174,11 +174,11 @@ class DiagnosticsBar(QFrame):
 
     def _show_details(self) -> None:
         box = QMessageBox(self.window())
-        box.setWindowTitle("Diagnóstico de la grabación")
+        box.setWindowTitle(tr("Diagnóstico de la grabación"))
         box.setTextFormat(Qt.TextFormat.RichText)
         box.setText(scrub(self.details_html()))
-        apply_btn = box.addButton("Aplicar recomendación", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Cerrar", QMessageBox.ButtonRole.RejectRole)
+        apply_btn = box.addButton(tr("Aplicar recomendación"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Cerrar"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is apply_btn:
             self._apply()

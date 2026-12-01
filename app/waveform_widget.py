@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
 from app.widgets.safe_paint import safe_paint
+from core.i18n import tr
 
 
 class WaveformWidget(QWidget):
@@ -27,7 +28,7 @@ class WaveformWidget(QWidget):
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.setToolTip(
-            "Clic izquierdo: mover cursor | Shift + arrastrar (o clic derecho): seleccionar fragmento | Doble clic: limpiar selección | Arrastra aquí un audio."
+            tr("Clic izquierdo: mover cursor | Shift + arrastrar (o clic derecho): seleccionar fragmento | Doble clic: limpiar selección | Arrastra aquí un audio.")
         )
 
         self._peaks_min: np.ndarray | None = None  # shape (channels, bins)
@@ -39,7 +40,7 @@ class WaveformWidget(QWidget):
         self._drag_anchor_s: float = 0.0
         self._labels: tuple[str, ...] = ()
         self._lanes = 1  # carriles que caben: marca la escala vertical
-        self._title: str = "Arrastra un archivo de audio aquí o pulsa 'Abrir Audio'"
+        self._title: str = tr("Arrastra un archivo de audio aquí o pulsa 'Abrir Audio'")
         # La forma de onda se dibuja una vez en un pixmap y se reutiliza en cada
         # repintado del cursor (30 veces/s durante la reproducción).
         self._wave_cache: QPixmap | None = None
@@ -67,7 +68,7 @@ class WaveformWidget(QWidget):
             self._duration = 0.0
             self._position = 0.0
             self._selection = None
-            self._title = title or "Arrastra un archivo de audio aquí o pulsa 'Abrir Audio'"
+            self._title = title or tr("Arrastra un archivo de audio aquí o pulsa 'Abrir Audio'")
             self.invalidate_cache()
             self.update()
             return

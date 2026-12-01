@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_resampler import resample_audio
@@ -61,16 +62,16 @@ def literal_languages(paths: AppPaths) -> list[str]:
 
 def _small_availability(paths: AppPaths) -> tuple[bool, str]:
     if not runtime_python(paths).is_file():
-        return False, "Falta el motor de transcripción (scripts/setup_macos.sh --with-transcription)."
+        return False, tr("Falta el motor de transcripción (scripts/setup_macos.sh --with-transcription).")
     missing = [f for f in REQUIRED_FILES if not (weights_dir(paths) / f).is_file()]
     if missing:
-        return False, "Falta el modelo de transcripción (scripts/setup_macos.sh --with-transcription)."
-    return True, "Transcripción local, sin conexión."
+        return False, tr("Falta el modelo de transcripción (scripts/setup_macos.sh --with-transcription).")
+    return True, tr("Transcripción local, sin conexión.")
 
 
 def availability(paths: AppPaths) -> tuple[bool, str]:
     if literal_languages(paths):
-        return True, "Transcripción literal local, sin conexión."
+        return True, tr("Transcripción literal local, sin conexión.")
     return _small_availability(paths)
 
 

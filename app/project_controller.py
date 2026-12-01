@@ -18,24 +18,25 @@ from typing import Any
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from core.i18n import tr
 from engine import project as files
 
 logger = logging.getLogger("zentralaudio.project")
 
 POLL_MS = 1000
-FILTER = f"Proyectos de ZenTralAudio (*{files.SUFFIX});;Ediciones antiguas (*{files.PROJECT_SUFFIX})"
+FILTER = tr("Proyectos de ZenTralAudio (*{0});;Ediciones antiguas (*{1})").format(files.SUFFIX, files.PROJECT_SUFFIX)
 
 
 def ask_save(parent: Any, name: str) -> str:
     """«Guardar», «No guardar» o «Cancelar» → "save" | "discard" | "cancel"."""
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
-    box.setWindowTitle("Cambios sin guardar")
-    box.setText(f"¿Quieres guardar el proyecto «{name}»?")
-    box.setInformativeText("Si no lo guardas, se perderán las ediciones. El audio original no cambia en ningún caso.")
-    save = box.addButton("Guardar", QMessageBox.ButtonRole.AcceptRole)
-    discard = box.addButton("No guardar", QMessageBox.ButtonRole.DestructiveRole)
-    cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+    box.setWindowTitle(tr("Cambios sin guardar"))
+    box.setText(tr("¿Quieres guardar el proyecto «{0}»?").format(name))
+    box.setInformativeText(tr("Si no lo guardas, se perderán las ediciones. El audio original no cambia en ningún caso."))
+    save = box.addButton(tr("Guardar"), QMessageBox.ButtonRole.AcceptRole)
+    discard = box.addButton(tr("No guardar"), QMessageBox.ButtonRole.DestructiveRole)
+    cancel = box.addButton(tr("Cancelar"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(save)
     box.setEscapeButton(cancel)
     box.exec()
@@ -149,15 +150,15 @@ class ProjectController(QObject):
 
     def save_as(self) -> bool:
         if self.ctrl._source_path is None:  # noqa: SLF001
-            self._error("Abre un audio antes de guardar un proyecto.")
+            self._error(tr("Abre un audio antes de guardar un proyecto."))
             return False
         settings = self.ctrl.config_manager.settings
         folder = Path(settings.last_project_dir) if settings.last_project_dir else Path.home() / "Documents"
         if not folder.is_dir():
             folder = Path.home()
         name = self.name or Path(str(self.ctrl._source_path)).stem  # noqa: SLF001
-        chosen, _ = QFileDialog.getSaveFileName(self.window, "Guardar proyecto", str(folder / f"{name}{files.SUFFIX}"),
-                                                f"Proyectos de ZenTralAudio (*{files.SUFFIX})")
+        chosen, _ = QFileDialog.getSaveFileName(self.window, tr("Guardar proyecto"), str(folder / f"{name}{files.SUFFIX}"),
+                                                tr("Proyectos de ZenTralAudio (*{0})").format(files.SUFFIX))
         return self._write(Path(chosen)) if chosen else False
 
     def _write(self, path: Path) -> bool:
@@ -165,13 +166,13 @@ class ProjectController(QObject):
         try:
             self.path = files.save(path, self._source(), self.ctrl.project_state(), zen.session if zen else None)
         except OSError as exc:
-            self._error(f"No se pudo guardar el proyecto: {exc}")
+            self._error(tr("No se pudo guardar el proyecto: {0}").format(exc))
             return False
         self.name = files.display_name(self.path)
         files.clear_backup(self.backup_dir)
         self._remember(self.path)
         self._mark_saved()
-        self.ctrl._sig_job_progress.emit(False, f"Proyecto «{self.name}» guardado.", 1.0)  # noqa: SLF001
+        self.ctrl._sig_job_progress.emit(False, tr("Proyecto «{0}» guardado.").format(self.name), 1.0)  # noqa: SLF001
         return True
 
     def _remember(self, path: Path) -> None:
@@ -195,7 +196,7 @@ class ProjectController(QObject):
 
     def open_dialog(self) -> None:
         folder = self.ctrl.config_manager.settings.last_project_dir or str(Path.home() / "Documents")
-        chosen, _ = QFileDialog.getOpenFileName(self.window, "Abrir proyecto", folder, FILTER)
+        chosen, _ = QFileDialog.getOpenFileName(self.window, tr("Abrir proyecto"), folder, FILTER)
         if chosen:
             self.open(Path(chosen))
 
@@ -218,15 +219,15 @@ class ProjectController(QObject):
 
     def _locate(self, project: files.Project) -> Path | None:
         box = QMessageBox(self.window)
-        box.setWindowTitle("No se encuentra el audio original")
-        box.setText(f"El audio de «{project.name}» ya no está en:\n{project.source_path}")
-        box.setInformativeText("El proyecto guarda las ediciones, no el audio. Busca el archivo original para seguir.")
-        find = box.addButton("Buscar el audio…", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("No se encuentra el audio original"))
+        box.setText(tr("El audio de «{0}» ya no está en:\n{1}").format(project.name, project.source_path))
+        box.setInformativeText(tr("El proyecto guarda las ediciones, no el audio. Busca el archivo original para seguir."))
+        find = box.addButton(tr("Buscar el audio…"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Cancelar"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is not find:
             return None
-        chosen, _ = QFileDialog.getOpenFileName(self.window, f"Audio original: {project.source_path.name}",
+        chosen, _ = QFileDialog.getOpenFileName(self.window, tr("Audio original: {0}").format(project.source_path.name),
                                                 str(Path.home()))
         return Path(chosen) if chosen else None
 
@@ -257,7 +258,7 @@ class ProjectController(QObject):
             self.path = self.name = None
             project.close()
             self._notify()
-            self._error(f"Se ha abierto el audio, pero no las ediciones del proyecto: {error}")
+            self._error(tr("Se ha abierto el audio, pero no las ediciones del proyecto: {0}").format(error))
             return
         self._opened(project)
 
@@ -270,7 +271,7 @@ class ProjectController(QObject):
         if recovered:  # nunca se llegó a guardar: sigue contando como trabajo pendiente
             self._saved_edit = None
             self.on_edited()
-        self.ctrl._sig_job_progress.emit(False, f"Proyecto «{project.name}» abierto.", 1.0)  # noqa: SLF001
+        self.ctrl._sig_job_progress.emit(False, tr("Proyecto «{0}» abierto.").format(project.name), 1.0)  # noqa: SLF001
 
     # ------------------------------------------------------------------ copia de seguridad
 
@@ -285,11 +286,11 @@ class ProjectController(QObject):
             files.clear_backup(self.backup_dir)
             return
         box = QMessageBox(self.window)
-        box.setWindowTitle("Recuperar el trabajo")
-        box.setText(f"El programa se cerró sin guardar las ediciones de «{project.source_path.name}».")
-        box.setInformativeText("¿Quieres recuperarlas? Si las descartas, el audio se abrirá como siempre, sin cambios.")
-        yes = box.addButton("Recuperar", QMessageBox.ButtonRole.AcceptRole)
-        no = box.addButton("Descartar", QMessageBox.ButtonRole.DestructiveRole)
+        box.setWindowTitle(tr("Recuperar el trabajo"))
+        box.setText(tr("El programa se cerró sin guardar las ediciones de «{0}».").format(project.source_path.name))
+        box.setInformativeText(tr("¿Quieres recuperarlas? Si las descartas, el audio se abrirá como siempre, sin cambios."))
+        yes = box.addButton(tr("Recuperar"), QMessageBox.ButtonRole.AcceptRole)
+        no = box.addButton(tr("Descartar"), QMessageBox.ButtonRole.DestructiveRole)
         box.setDefaultButton(yes)
         box.setEscapeButton(no)
         box.exec()
