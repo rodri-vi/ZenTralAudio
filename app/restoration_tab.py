@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFrame,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -23,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.spectrogram_widget import SpectrogramWidget
-from app.theme import Palette
+from app.theme import Palette, set_button_look
 from app.waveform_widget import WaveformWidget
 from app.widgets.diagnostics_bar import DiagnosticsBar
 from app.widgets.dynamic_param_panel import DynamicParamPanel, UIParamDefinition
@@ -32,6 +31,7 @@ from engine.dsp.downmix import AUTO, MIX, channel_name
 from models.public_names import scrub
 
 _NOTE_MAX_CHARS = 210
+_FIELD_WIDTH = 260
 
 
 class RestorationTab(QWidget):
@@ -57,26 +57,29 @@ class RestorationTab(QWidget):
         # Carpeta en la que se abre el selector (la última usada; la fija el controlador).
         self.browse_start_dir = ""
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 10, 12, 10)
+        root.setContentsMargins(16, 8, 16, 12)
         root.setSpacing(10)
 
-        file_group = QGroupBox(tr("1. Grabación de Entrada"))
+        file_group = QFrame()
+        file_group.setObjectName("PanelPrimary")
         file_layout = QVBoxLayout(file_group)
+        file_layout.setContentsMargins(16, 12, 16, 14)
         file_layout.setSpacing(8)
 
         file_top = QHBoxLayout()
-        self._open_btn = QPushButton(tr("Abrir Audio..."))
+        file_top.setSpacing(6)
+        self._open_btn = QPushButton(tr("Abrir audio…"))
         self._open_btn.setObjectName("PrimaryButton")
         self._open_btn.setToolTip(tr("Cargar archivo WAV, MP3, FLAC, M4A, AAC u otro compatible."))
         self._open_btn.clicked.connect(self._browse_file)
 
-        self._play_orig_btn = QPushButton(tr("Escuchar Original"))
+        self._play_orig_btn = QPushButton(tr("Escuchar original"))
         self._play_orig_btn.setEnabled(False)
         self._play_orig_btn.setToolTip(tr("Reproducir la grabación original sin procesamiento."))
         self._play_orig_btn.clicked.connect(self.play_original_requested.emit)
 
-        self._clear_audio_btn = QPushButton(tr("Eliminar audio"))
-        self._clear_audio_btn.setObjectName("DangerButton")
+        self._clear_audio_btn = QPushButton(tr("Quitar audio"))
+        self._clear_audio_btn.setObjectName("QuietButton")
         self._clear_audio_btn.setEnabled(False)
         self._clear_audio_btn.setToolTip(
             tr("Quita el audio de esta sesión de ZenTralAudio. No borra el archivo original del disco.")
@@ -94,7 +97,10 @@ class RestorationTab(QWidget):
         self.set_mono(0, "", None)
 
         self._file_name_lbl = QLabel(tr("Ningún archivo cargado"))
-        self._file_name_lbl.setStyleSheet("font-weight: 600;")
+        self._file_name_lbl.setObjectName("FileTitle")
+        # Un nombre largo se recorta él en vez de empujar los botones.
+        self._file_name_lbl.setMinimumWidth(120)
+        self._file_name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         self._view_mode_combo = QComboBox()
         self._view_mode_combo.addItem(tr("Forma de onda"), "waveform")
@@ -104,15 +110,15 @@ class RestorationTab(QWidget):
         self._view_mode_combo.setCurrentIndex(0)
         self._view_mode_combo.currentIndexChanged.connect(self._update_visualizer_mode)
 
-        file_top.addWidget(self._open_btn)
+        file_top.addWidget(self._file_name_lbl, stretch=1)
+        file_top.addWidget(self._clear_audio_btn)
         file_top.addWidget(self._play_orig_btn)
         file_top.addWidget(self._mono_btn)
-        file_top.addWidget(self._clear_audio_btn)
-        file_top.addSpacing(8)
-        file_top.addWidget(self._file_name_lbl, stretch=1)
-        file_top.addWidget(QLabel(tr("Vista:")))
         file_top.addWidget(self._view_mode_combo)
+        file_top.addWidget(self._open_btn)
         file_layout.addLayout(file_top)
+        self._view_mode_combo.setAccessibleName(tr("Vista"))
+        self._view_mode_combo.setToolTip(tr("Vista"))
 
         meta_row = QHBoxLayout()
         self._meta_duration = QLabel(tr("Duración: —"))
@@ -122,7 +128,7 @@ class RestorationTab(QWidget):
         for lbl in (self._meta_duration, self._meta_sr, self._meta_bits, self._meta_channels):
             lbl.setObjectName("SecondaryText")
             meta_row.addWidget(lbl)
-            meta_row.addSpacing(14)
+            meta_row.addSpacing(16)
         meta_row.addStretch(1)
         file_layout.addLayout(meta_row)
 
@@ -138,10 +144,7 @@ class RestorationTab(QWidget):
         self._vis_splitter.addWidget(self.waveform)
         self._vis_splitter.addWidget(self.spectrogram)
         self._vis_splitter.setHandleWidth(8)
-        self._vis_splitter.setStyleSheet(
-            f"QSplitter::handle {{ background: {Palette.BORDER}; }} "
-            f"QSplitter::handle:hover {{ background: {Palette.ACCENT_PRIMARY}; }}"
-        )
+        self._vis_splitter.setStyleSheet(f"QSplitter::handle:hover {{ background: {Palette.BORDER}; }}")
         self._vis_splitter.setSizes([180, 110])
         file_layout.addWidget(self._vis_splitter, stretch=1)
         self._update_visualizer_mode()
@@ -151,21 +154,18 @@ class RestorationTab(QWidget):
         self._workspace_splitter = QSplitter(Qt.Orientation.Vertical)
         self._workspace_splitter.setObjectName("RestorationWorkspaceSplitter")
         self._workspace_splitter.setHandleWidth(8)
-        self._workspace_splitter.setStyleSheet(
-            f"QSplitter::handle {{ background: {Palette.BORDER}; }} "
-            f"QSplitter::handle:hover {{ background: {Palette.ACCENT_PRIMARY}; }}"
-        )
+        self._workspace_splitter.setStyleSheet(f"QSplitter::handle:hover {{ background: {Palette.BORDER}; }}")
         self._workspace_splitter.setChildrenCollapsible(False)
         self._workspace_splitter.addWidget(file_group)
 
         controls_frame = QFrame()
         controls_frame.setObjectName("PanelPrimary")
         controls_layout = QVBoxLayout(controls_frame)
-        controls_layout.setContentsMargins(12, 10, 12, 10)
-        controls_layout.setSpacing(10)
+        controls_layout.setContentsMargins(16, 12, 16, 12)
+        controls_layout.setSpacing(8)
 
         model_row = QHBoxLayout()
-        model_lbl = QLabel(tr("Modelo IA:"))
+        model_lbl = QLabel(tr("Modelo"))
         model_lbl.setFixedWidth(95)
         self._model_combo = QComboBox()
         self._model_combo.setToolTip(tr("Selecciona el modelo de inteligencia artificial para restaurar la voz."))
@@ -178,23 +178,28 @@ class RestorationTab(QWidget):
         self._manage_models_btn.setToolTip(tr("Ver estado, licencias, descargas e integridad de modelos IA."))
         self._manage_models_btn.clicked.connect(self.manage_models_requested.emit)
 
+        self._manage_models_btn.setObjectName("QuietButton")
+        self._model_combo.setFixedWidth(_FIELD_WIDTH)
+
+        # Descripción breve del modelo, al lado: letra pequeña y como máximo dos líneas
+        # (el texto completo queda en el tooltip), para no robar altura a la onda.
+        self._note = ""
+        self._model_note_lbl = QLabel("")
+        self._model_note_lbl.setObjectName("ModelNoteText")
+        self._model_note_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 12px;")
+        self._model_note_lbl.setWordWrap(True)
+        self._model_note_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self._model_note_lbl.setFixedHeight(32)
+        model_row.setSpacing(10)
         model_row.addWidget(model_lbl)
-        model_row.addWidget(self._model_combo, stretch=1)
+        model_row.addWidget(self._model_combo)
         model_row.addWidget(self._model_status_badge)
+        model_row.addWidget(self._model_note_lbl, stretch=1)
         model_row.addWidget(self._manage_models_btn)
         controls_layout.addLayout(model_row)
 
-        # Descripción breve del modelo: letra pequeña y como máximo dos líneas
-        # (el texto completo queda en el tooltip), para no robar altura a la onda.
-        self._model_note_lbl = QLabel("")
-        self._model_note_lbl.setObjectName("ModelNoteText")
-        self._model_note_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY}; font-size: 11px;")
-        self._model_note_lbl.setWordWrap(True)
-        self._model_note_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        controls_layout.addWidget(self._model_note_lbl)
-
         preset_row = QHBoxLayout()
-        preset_lbl = QLabel(tr("Preset:"))
+        preset_lbl = QLabel(tr("Preset"))
         preset_lbl.setFixedWidth(95)
         self._preset_combo = QComboBox()
         self._preset_combo.setToolTip(tr("Perfiles profesionales adaptados al modelo y módulos DSP activos."))
@@ -205,15 +210,19 @@ class RestorationTab(QWidget):
         self._save_preset_btn.clicked.connect(self.save_custom_preset_requested.emit)
 
         self._del_preset_btn = QPushButton(tr("Eliminar"))
-        self._del_preset_btn.setObjectName("DangerButton")
         self._del_preset_btn.setEnabled(False)
         self._del_preset_btn.setToolTip(tr("Elimina el preset personalizado seleccionado."))
         self._del_preset_btn.clicked.connect(self._on_delete_preset)
 
+        for quiet in (self._save_preset_btn, self._del_preset_btn):
+            quiet.setObjectName("QuietButton")
+        self._preset_combo.setFixedWidth(_FIELD_WIDTH)
+        preset_row.setSpacing(10)
         preset_row.addWidget(preset_lbl)
-        preset_row.addWidget(self._preset_combo, stretch=1)
+        preset_row.addWidget(self._preset_combo)
         preset_row.addWidget(self._save_preset_btn)
         preset_row.addWidget(self._del_preset_btn)
+        preset_row.addStretch(1)
         controls_layout.addLayout(preset_row)
 
         self._preset_note_lbl = QLabel("")
@@ -223,7 +232,7 @@ class RestorationTab(QWidget):
         controls_layout.addWidget(self._preset_note_lbl)
 
         match_row = QHBoxLayout()
-        match_lbl = QLabel(tr("Igualar con:"))
+        match_lbl = QLabel(tr("Igualar con"))
         match_lbl.setFixedWidth(95)
         self._match_name_lbl = QLabel(tr("Sin voz de referencia"))
         self._match_name_lbl.setObjectName("SecondaryText")
@@ -236,14 +245,19 @@ class RestorationTab(QWidget):
         self._match_clear_btn = QPushButton(tr("Quitar"))
         self._match_clear_btn.setEnabled(False)
         self._match_clear_btn.clicked.connect(self.match_clear_requested.emit)
+        for quiet in (self._match_pick_btn, self._match_clear_btn):
+            quiet.setObjectName("QuietButton")
+        self._match_name_lbl.setFixedWidth(_FIELD_WIDTH)
+        match_row.setSpacing(10)
         match_row.addWidget(match_lbl)
-        match_row.addWidget(self._match_name_lbl, stretch=1)
+        match_row.addWidget(self._match_name_lbl)
         match_row.addWidget(self._match_pick_btn)
         match_row.addWidget(self._match_clear_btn)
+        match_row.addStretch(1)
         controls_layout.addLayout(match_row)
 
         intensity_row = QHBoxLayout()
-        int_lbl = QLabel(tr("Intensidad:"))
+        int_lbl = QLabel(tr("Intensidad"))
         int_lbl.setFixedWidth(95)
         self._intensity_slider = QSlider(Qt.Orientation.Horizontal)
         self._intensity_slider.setRange(0, 100)
@@ -257,13 +271,15 @@ class RestorationTab(QWidget):
         self._intensity_val_lbl.setFixedWidth(48)
         self._intensity_val_lbl.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY}; font-weight: 700;")
 
-        self._adv_toggle_btn = QPushButton(tr("OPCIONES AVANZADAS v"))
+        self._adv_toggle_btn = QPushButton(tr("Opciones avanzadas ▾"))
         self._adv_toggle_btn.setObjectName("SecondaryAccentButton")
         self._adv_toggle_btn.setCheckable(True)
+        self._adv_toggle_btn.setFixedHeight(32)  # la flecha puede salir de otra fuente más alta
         self._adv_toggle_btn.setChecked(False)
         self._adv_toggle_btn.setToolTip(tr("Despliega los parámetros reales del modelo IA y módulos DSP."))
         self._adv_toggle_btn.toggled.connect(self._on_advanced_toggled)
 
+        intensity_row.setSpacing(10)
         intensity_row.addWidget(int_lbl)
         intensity_row.addWidget(self._intensity_slider, stretch=1)
         intensity_row.addWidget(self._intensity_val_lbl)
@@ -307,6 +323,20 @@ class RestorationTab(QWidget):
         cut = text[:_NOTE_MAX_CHARS].rsplit(" ", 1)[0]
         return cut.rstrip(" ,.;:") + "…"
 
+    def _fit_note(self) -> None:
+        """La descripción del modelo, en las dos líneas que caben a su lado."""
+        lbl, text = self._model_note_lbl, self._note
+        width, line = lbl.width(), lbl.fontMetrics().lineSpacing()
+        flags = int(Qt.TextFlag.TextWordWrap)
+
+        def fits(t: str) -> bool:
+            return lbl.fontMetrics().boundingRect(0, 0, max(1, width), 1000, flags, t).height() <= 2 * line + 2
+
+        shown = text
+        while shown and width > 60 and not fits(shown):
+            shown = shown.rstrip("…").rsplit(" ", 1)[0].rstrip(" ,.;:") + "…" if " " in shown else ""
+        lbl.setText(shown)
+
     def _apply_workspace_sizes(self) -> None:
         """Reparte la altura: controles fijos, avanzadas ~45 % si están abiertas y la
         forma de onda con todo lo demás (se reduce al abrir las avanzadas)."""
@@ -323,6 +353,7 @@ class RestorationTab(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: ANN001
         super().resizeEvent(event)
+        self._fit_note()
         self._fit_controls_height()
 
     def showEvent(self, event) -> None:  # noqa: ANN001
@@ -392,6 +423,7 @@ class RestorationTab(QWidget):
         self._meta_channels.setText(tr("Canales: {0}").format(ch_text))
         self._play_orig_btn.setEnabled(True)
         self._clear_audio_btn.setEnabled(True)
+        self._set_open_primary(False)
 
     def refresh_mono_width(self) -> None:
         self._mono_btn.setMinimumWidth(self._mono_btn.fontMetrics().horizontalAdvance(tr("Mono auto: izquierdo")) + 56)
@@ -448,6 +480,11 @@ class RestorationTab(QWidget):
         self.set_mono(0, "", None)
         self._play_orig_btn.setEnabled(False)
         self._clear_audio_btn.setEnabled(False)
+        self._set_open_primary(True)
+
+    def _set_open_primary(self, primary: bool) -> None:
+        """Abrir un audio es lo principal solo mientras no hay ninguno."""
+        set_button_look(self._open_btn, "PrimaryButton" if primary else "")
 
     def set_intensity(self, value: int) -> None:
         clamped = max(0, min(100, int(value)))
@@ -506,7 +543,8 @@ class RestorationTab(QWidget):
             self._model_status_badge.setObjectName("StatusBadgeWarn")
         self._model_status_badge.style().unpolish(self._model_status_badge)
         self._model_status_badge.style().polish(self._model_status_badge)
-        self._model_note_lbl.setText(self._two_line_note(note))
+        self._note = self._two_line_note(note)
+        self._fit_note()
         self._model_note_lbl.setToolTip(note)
         self._fit_controls_height()
 
@@ -533,4 +571,4 @@ class RestorationTab(QWidget):
         self.advanced_panel.setVisible(checked)
         self.advanced_panel.setMinimumHeight(240 if checked else 0)
         self._apply_workspace_sizes()
-        self._adv_toggle_btn.setText(tr("OPCIONES AVANZADAS ^") if checked else tr("OPCIONES AVANZADAS v"))
+        self._adv_toggle_btn.setText(tr("Opciones avanzadas ▴") if checked else tr("Opciones avanzadas ▾"))

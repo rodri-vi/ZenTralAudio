@@ -93,9 +93,9 @@ import os; os._exit(0)
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("code", "expected"), [
-    ("es", ["RESTAURACIÓN IA", "Guardar proyecto", "Ajustes de ZenTralAudio", "Guardar", "Bosque (verdes)"]),
-    ("en", ["AI RESTORATION", "Save project", "ZenTralAudio Settings", "Save", "Forest (greens)"]),
-    ("ca", ["RESTAURACIÓ IA", "Desa el projecte", "Ajustos de ZenTralAudio", "Desa", "Bosc (verds)"]),
+    ("es", ["Restauración IA", "Guardar proyecto", "Ajustes de ZenTralAudio", "Guardar", "Bosque (verdes)"]),
+    ("en", ["AI Restoration", "Save project", "ZenTralAudio Settings", "Save", "Forest (greens)"]),
+    ("ca", ["Restauració IA", "Desa el projecte", "Ajustos de ZenTralAudio", "Desa", "Bosc (verds)"]),
 ])
 def test_the_whole_window_is_in_the_chosen_language(code: str, expected: list[str]) -> None:
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
@@ -160,7 +160,7 @@ def test_new_themes_can_be_read_and_leave_no_gold(name: str) -> None:
         assert _contrast(t["ACCENT_SECONDARY"], t[bg]) >= 4.0
     base = (ROOT / "resources/styles/zentral_dark.qss").read_text(encoding="utf-8")
     sheet = themed_stylesheet(base, name)
-    for color in ("#D4AF37", "#C47A3D", "#141414", "#1A1A1A", "#F5EFE1"):
+    for color in ("#D4AF37", "#B8922B", "#141414", "#1A1A1A", "#F5EFE1"):
         assert color in base and color not in sheet.upper()
     button = re.search(r"QPushButton#PrimaryButton \{(.*?)\}", sheet, re.S).group(1)
     colors = re.findall(r"(?<!-)color: (#\w{6})|background-color: (#\w{6})", button)

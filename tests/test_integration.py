@@ -212,10 +212,10 @@ def test_main_window_structure_tabs_and_permanent_player(
     win = MainWindow(paths=portable_paths, config_manager=cfg_mgr, job_manager=jm)
     try:
         assert win.tabs.count() == 4
-        assert win.tabs.tabText(0) == "RESTAURACIÓN IA"
-        assert win.tabs.tabText(1) == "DINÁMICA Y EQ"
-        assert win.tabs.tabText(2) == "AMBIENTES ACÚSTICOS"
-        assert win.tabs.tabText(3) == "ZEN SCRIPT"
+        assert win.tabs.tabText(0) == "Restauración IA"
+        assert win.tabs.tabText(1) == "Dinámica y EQ"
+        assert win.tabs.tabText(2) == "Ambientes acústicos"
+        assert win.tabs.tabText(3) == "Zen Script"
         assert not win.preview_player.isHidden()
 
         win.tabs.setCurrentIndex(2)

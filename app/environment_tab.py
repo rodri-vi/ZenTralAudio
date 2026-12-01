@@ -68,15 +68,17 @@ class EnvironmentTab(QWidget):
         self._syncing = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 10, 12, 10)
+        root.setContentsMargins(16, 8, 16, 12)
         root.setSpacing(10)
 
-        top_group = QGroupBox(tr("Entorno Acústico Destino"))
+        top_group = QFrame()
+        top_group.setObjectName("PanelPrimary")
         top_layout = QHBoxLayout(top_group)
+        top_layout.setContentsMargins(16, 10, 16, 10)
 
-        self._enable_env_chk = QCheckBox(tr("Activar simulación de ambiente acústico"))
+        self._enable_env_chk = QCheckBox(tr("Simular un ambiente"))
         self._enable_env_chk.setChecked(False)
-        self._enable_env_chk.setStyleSheet("font-weight: 600;")
+        self._enable_env_chk.setStyleSheet("font-size: 14px; font-weight: 600;")
         self._enable_env_chk.toggled.connect(self.environment_enabled_toggled.emit)
 
         self._env_combo = QComboBox()
@@ -87,22 +89,24 @@ class EnvironmentTab(QWidget):
         )
         self._env_combo.currentIndexChanged.connect(lambda: self._refresh_description())
 
-        self._resources_btn = QPushButton(tr("Gestor de recursos ambientales..."))
+        self._resources_btn = QPushButton(tr("Recursos de ambientes…"))
+        self._resources_btn.setObjectName("QuietButton")
         self._resources_btn.setToolTip(tr("Descargar bajo consentimiento o gestionar archivos de ambiente e IRs."))
         self._resources_btn.clicked.connect(self.manage_resources_requested.emit)
 
         top_layout.addWidget(self._enable_env_chk)
-        top_layout.addSpacing(12)
-        top_layout.addWidget(QLabel(tr("Ambiente:")))
-        top_layout.addWidget(self._env_combo, stretch=1)
+        top_layout.addSpacing(24)
+        top_layout.addWidget(QLabel(tr("Ambiente")))
+        self._env_combo.setMinimumWidth(260)
+        top_layout.addWidget(self._env_combo)
+        top_layout.addStretch(1)
         top_layout.addWidget(self._resources_btn)
         # Separador horizontal entre cabecera y espacio de trabajo acústico.
         self._workspace_splitter = QSplitter(Qt.Orientation.Vertical)
         self._workspace_splitter.setObjectName("EnvironmentWorkspaceSplitter")
         self._workspace_splitter.setHandleWidth(8)
         self._workspace_splitter.setStyleSheet(
-            "QSplitter::handle { background: transparent; } "
-            f"QSplitter::handle:hover {{ background: {Palette.ACCENT_PRIMARY}; }}"
+            f"QSplitter::handle:hover {{ background: {Palette.BORDER}; }}"
         )
         self._workspace_splitter.setChildrenCollapsible(False)
         self._workspace_splitter.addWidget(top_group)
@@ -112,8 +116,7 @@ class EnvironmentTab(QWidget):
         splitter.setObjectName("AcousticMixerSplitter")
         splitter.setHandleWidth(8)
         splitter.setStyleSheet(
-            f"QSplitter::handle {{ background: transparent; }} "
-            f"QSplitter::handle:hover {{ background: {Palette.ACCENT_PRIMARY}; }}"
+            f"QSplitter::handle:hover {{ background: {Palette.BORDER}; }}"
         )
         splitter.setChildrenCollapsible(False)
 
@@ -136,25 +139,25 @@ class EnvironmentTab(QWidget):
         self._ir_name: str | None = None
         self._ir_builtin = False
         # Con la ventana baja, las perillas se desplazan en lugar de aplastarse.
-        self.reverb_panel.setMinimumHeight(max(300, self.reverb_panel.sizeHint().height()))
+        self.reverb_panel.setMinimumHeight(max(280, self.reverb_panel.sizeHint().height()))
         reverb_scroll = QScrollArea()
         reverb_scroll.setWidgetResizable(True)
         reverb_scroll.setFrameShape(QFrame.Shape.NoFrame)
         reverb_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         reverb_scroll.setWidget(self.reverb_panel)
-        reverb_scroll.setMinimumHeight(190)
+        reverb_scroll.setMinimumHeight(150)
         splitter.addWidget(reverb_scroll)
 
-        mixer_group = QGroupBox(tr("Mezclador de Capas Ambientales"))
+        mixer_group = QGroupBox(tr("Capas de ambiente"))
         mix_layout = QVBoxLayout(mixer_group)
         mix_layout.setSpacing(8)
 
         mixer_body = QHBoxLayout()
         mixer_body.setSpacing(12)
-        master_section = KnobSection("AMBIENCE", Palette.ACCENT_PRIMARY)
+        master_section = KnobSection("", Palette.ACCENT_PRIMARY)
         self._master_vol_control = KnobControl(
             tr("Level"), minimum=0, maximum=150, value=60, formatter=lambda v: f"{v} %",
-            accent=Palette.ACCENT_PRIMARY, diameter=64,
+            accent=Palette.ACCENT_PRIMARY, diameter=54,
             tooltip=tr("Volumen general de todas las capas de ambiente."),
         )
         self._master_vol_slider = self._master_vol_control.knob
@@ -180,15 +183,16 @@ class EnvironmentTab(QWidget):
         self._layers_scroll.setWidget(self._layers_container)
         mixer_body.addWidget(self._layers_scroll, stretch=1)
 
+        mixer_group.setMinimumHeight(210)
         splitter.addWidget(mixer_group)
-        splitter.setSizes([360, 340])
+        splitter.setSizes([self.reverb_panel.minimumHeight() + 4, 260])
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
 
         self._workspace_splitter.addWidget(splitter)
         self._workspace_splitter.setStretchFactor(0, 0)
         self._workspace_splitter.setStretchFactor(1, 1)
-        self._workspace_splitter.setSizes([100, 700])
+        self._workspace_splitter.setSizes([54, 700])
         root.addWidget(self._workspace_splitter, stretch=1)
         self.set_ir_status(None)
 

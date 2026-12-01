@@ -163,12 +163,12 @@ def test_bypass_button_reads_processed_on_off(monkeypatch: pytest.MonkeyPatch) -
 
     app = QApplication.instance() or QApplication([])
     player = PreviewPlayer()
-    assert player._bypass_btn.text() == "PROCESADO: ON"
+    assert player._bypass_btn.text() == "Procesado: ON"
     player.set_bypass_processed(False)
-    assert player._bypass_btn.text() == "PROCESADO: OFF"
+    assert player._bypass_btn.text() == "Procesado: OFF"
     assert not player._bypass_btn.isChecked()  # estilo naranja del tema (estado no marcado)
     player.set_bypass_processed(True)
-    assert player._bypass_btn.text() == "PROCESADO: ON"
+    assert player._bypass_btn.text() == "Procesado: ON"
     player.close()
     app.processEvents()
 

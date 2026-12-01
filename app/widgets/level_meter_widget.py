@@ -67,10 +67,7 @@ class LevelMeterWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        rect = self.rect().adjusted(1, 2, -1, -2)
-        painter.fillRect(rect, Palette.qcolor(Palette.BG_MAIN))
-        painter.setPen(Palette.qcolor(Palette.BORDER))
-        painter.drawRoundedRect(rect, 3, 3)
+        rect = self.rect().adjusted(1, 4, -1, -4)
 
         clip_width = 10
         bar_area_width = max(10, rect.width() - clip_width - 6)
@@ -80,7 +77,7 @@ class LevelMeterWidget(QWidget):
         for ch in range(channels):
             y = rect.top() + 3.0 + ch * (bar_height + 2.0)
             track_rect = QRectF(rect.left() + 3.0, y, bar_area_width, bar_height)
-            painter.fillRect(track_rect, Palette.qcolor(Palette.PANEL_SECONDARY))
+            painter.fillRect(track_rect, Palette.qcolor(Palette.BORDER))
 
             rms_ratio = self._db_to_ratio(self._rms_db[ch])
             peak_ratio = self._db_to_ratio(self._peak_db[ch])
@@ -101,6 +98,6 @@ class LevelMeterWidget(QWidget):
                 painter.drawLine(int(peak_x), int(y), int(peak_x), int(y + bar_height))
 
         clip_rect = QRectF(rect.right() - clip_width - 2.0, rect.top() + 3.0, clip_width, rect.height() - 6.0)
-        clip_color = Palette.ERROR if self._clipped else Palette.PANEL_SECONDARY
+        clip_color = Palette.ERROR if self._clipped else Palette.BORDER
         painter.fillRect(clip_rect, QColor(clip_color))
         painter.end()

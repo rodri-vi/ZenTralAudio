@@ -37,10 +37,10 @@ class Palette:
     ERROR = "#E5533F"
     DEEP_COPPER = "#9C5A2B"
     # Paneles pintados a mano (reverb, tira de canal, perillas, curvas)
-    PLUGIN_TOP = "#3A2411"
-    PLUGIN_MID = "#24160B"
-    PLUGIN_BOTTOM = "#120C07"
-    SECTION_FILL = (0, 0, 0, 70)
+    PLUGIN_TOP = "#201D18"
+    PLUGIN_MID = "#1C1A17"
+    PLUGIN_BOTTOM = "#181716"
+    SECTION_FILL = (0, 0, 0, 60)
     CURVE_FILL = (0, 0, 0, 110)
     GRID = (255, 255, 255, 25)
     GRID_TEXT = (255, 255, 255, 70)
@@ -49,6 +49,8 @@ class Palette:
     KNOB_LARGE_TOP = "#2A2622"
     KNOB_LARGE_BOTTOM = "#050505"
     KNOB_POINTER = "#0D0D0D"
+    KNOB_TOP = "#4A4640"
+    KNOB_BOTTOM = "#1E1C1A"
     POWER_BG = "#111111"
 
     @staticmethod
@@ -79,9 +81,9 @@ THEMES: dict[str, dict[str, object]] = {
         "WARNING": "#C9670F",
         "ERROR": "#C23A28",
         "DEEP_COPPER": "#8A4F26",
-        "PLUGIN_TOP": "#F7EEDF",
-        "PLUGIN_MID": "#EFE3D0",
-        "PLUGIN_BOTTOM": "#E3D5BF",
+        "PLUGIN_TOP": "#F7F4EC",
+        "PLUGIN_MID": "#F4F1E9",
+        "PLUGIN_BOTTOM": "#F0EDE5",
         "SECTION_FILL": (255, 255, 255, 110),
         "CURVE_FILL": (255, 255, 255, 150),
         "GRID": (0, 0, 0, 30),
@@ -91,6 +93,8 @@ THEMES: dict[str, dict[str, object]] = {
         "KNOB_LARGE_TOP": "#FFFFFF",
         "KNOB_LARGE_BOTTOM": "#A39C90",
         "KNOB_POINTER": "#1C1B19",
+        "KNOB_TOP": "#FFFFFF",
+        "KNOB_BOTTOM": "#CFCAC2",
         "POWER_BG": "#FFFFFF",
     },
 }
@@ -151,13 +155,16 @@ def _full_theme(name: str, tones: dict[str, object]) -> dict[str, object]:
     bg, accent, second = (str(theme[k]) for k in ("BG_MAIN", "ACCENT_PRIMARY", "ACCENT_SECONDARY"))
     theme["DEEP_COPPER"] = _mix(bg, second, 0.75)
     if theme["IS_DARK"]:
-        theme["PLUGIN_TOP"], theme["PLUGIN_MID"] = _mix(bg, accent, 0.20), _mix(bg, accent, 0.09)
-        theme["PLUGIN_BOTTOM"] = _mix(bg, "#000000", 0.30)
+        panel = str(theme["PANEL_PRIMARY"])
+        theme["PLUGIN_TOP"], theme["PLUGIN_MID"] = _mix(panel, accent, 0.05), _mix(panel, accent, 0.03)
+        theme["PLUGIN_BOTTOM"] = panel
+        theme["KNOB_TOP"], theme["KNOB_BOTTOM"] = _mix(bg, str(theme["TEXT_PRIMARY"]), 0.26), _mix(bg, str(theme["TEXT_PRIMARY"]), 0.05)
         theme["KNOB_LARGE_TOP"], theme["KNOB_LARGE_BOTTOM"] = _mix(bg, accent, 0.16), _mix(bg, "#000000", 0.65)
         theme["KNOB_POINTER"] = theme["POWER_BG"] = _mix(bg, "#000000", 0.30)
     else:
         theme["PLUGIN_TOP"], theme["PLUGIN_MID"], theme["PLUGIN_BOTTOM"] = (
-            _mix(bg, "#FFFFFF", 0.45), _mix(bg, accent, 0.04), _mix(bg, accent, 0.12))
+            _mix(bg, "#FFFFFF", 0.55), _mix(bg, "#FFFFFF", 0.45), _mix(bg, "#FFFFFF", 0.40))
+        theme["KNOB_BOTTOM"] = _mix(bg, str(theme["TEXT_PRIMARY"]), 0.14)
     return theme
 
 
@@ -287,7 +294,11 @@ def load_stylesheet(paths: AppPaths) -> str:
     if qss_path.is_file():
         try:
             qss = qss_path.read_text(encoding="utf-8")
-            return _adapt_fonts_for_platform(themed_stylesheet(qss))
+            icons = paths.resolve_resource("icons", "ui").as_posix()
+            qss = themed_stylesheet(qss).replace("url(ICONS/", f"url({icons}/")
+            if not Palette.IS_DARK:
+                qss = qss.replace("/check.svg", "/check-light.svg")
+            return _adapt_fonts_for_platform(qss)
         except OSError as exc:
             logger.warning("No se pudo leer %s: %s", qss_path, exc)
     else:
@@ -312,3 +323,11 @@ def apply_zentral_theme(app: QApplication, paths: AppPaths, theme: str | None = 
     icon = load_app_icon(paths)
     if not icon.isNull():
         app.setWindowIcon(icon)
+
+
+def set_button_look(button, name: str) -> None:  # noqa: ANN001
+    """Cambia el aspecto de un botón (los nombres de la hoja de estilos) sobre la marcha."""
+    if button.objectName() != name:
+        button.setObjectName(name)
+        button.style().unpolish(button)
+        button.style().polish(button)

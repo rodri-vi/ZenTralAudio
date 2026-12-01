@@ -154,9 +154,9 @@ def test_tab_knobs_emit_values_and_presets(monkeypatch: pytest.MonkeyPatch) -> N
     tab = DynamicsTab()
     got: list[dict] = []
     tab.strip_changed.connect(got.append)
-    assert tab.bypass.text() == "ACTIVO" and not tab.bypass.isChecked()  # de serie
+    assert tab.bypass.text() == "Activo" and not tab.bypass.isChecked()  # de serie
     tab.bypass.setChecked(True)
-    assert got[-1]["enabled"] is False and tab.bypass.text() == "BYPASS"
+    assert got[-1]["enabled"] is False and tab.bypass.text() == "Bypass"
     tab.bypass.setChecked(False)
     assert got[-1]["enabled"] is True
     control, prm = tab._knobs["mid2_freq"]  # noqa: SLF001

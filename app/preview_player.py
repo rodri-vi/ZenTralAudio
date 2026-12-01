@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
@@ -12,41 +13,16 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSlider,
-    QStyle,
-    QStyleOptionSlider,
     QVBoxLayout,
     QWidget,
 )
 
+from app.icons import transport_icon
 from app.theme import Palette
 from app.widgets.level_meter_widget import LevelMeterWidget
+from app.widgets.voice_strip import VoiceStrip
 from core.i18n import decimal_mark, tr
 from models.public_names import scrub
-
-
-class ClickToSeekSlider(QSlider):
-    """Barra de tiempo: un clic salta directamente a esa posición (no a pasos).
-
-    Por defecto un QSlider avanza una "página" hacia el clic. Aquí el clic coloca
-    el tirador bajo el cursor y empieza el arrastre, como en cualquier reproductor.
-    """
-
-    def mousePressEvent(self, event) -> None:  # noqa: ANN001
-        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
-            option = QStyleOptionSlider()
-            self.initStyleOption(option)
-            handle = self.style().subControlRect(
-                QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderHandle, self
-            )
-            if not handle.contains(event.position().toPoint()):
-                groove = self.style().subControlRect(
-                    QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderGroove, self
-                )
-                span = max(1, groove.width() - handle.width())
-                x = int(event.position().x()) - groove.x() - handle.width() // 2
-                value = QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), x, span)
-                self.setValue(value)
-        super().mousePressEvent(event)
 
 
 def format_timecode(seconds: float) -> str:
@@ -80,23 +56,61 @@ class PreviewPlayer(QFrame):
         self._user_scrubbing = False
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(14, 8, 14, 10)
-        main_layout.setSpacing(6)
+        main_layout.setContentsMargins(16, 12, 16, 10)
+        main_layout.setSpacing(8)
 
-        timeline_row = QHBoxLayout()
-        self._current_lbl = QLabel("00:00.0")
-        self._current_lbl.setFixedWidth(56)
+        # Transporte con colores universales: verde reproducir, gris pausa, rojo parar.
+        self._play_btn = self._transport("PlayButton", "play", tr("Play"), 48)
+        self._play_btn.clicked.connect(self.play_clicked.emit)
+        self._pause_btn = self._transport("PauseButton", "pause", tr("Pause"))
+        self._pause_btn.clicked.connect(self.pause_clicked.emit)
+        self._stop_btn = self._transport("StopButton", "stop", tr("Stop"))
+        self._stop_btn.clicked.connect(self.stop_clicked.emit)
+        self._loop_btn = self._transport("LoopButton", "loop", tr("Repetir continuamente el audio o el fragmento seleccionado."))
+        self._loop_btn.setCheckable(True)
+        self._loop_btn.setEnabled(True)
+        self._loop_btn.toggled.connect(self.loop_toggled.emit)
 
-        self._seek_slider = ClickToSeekSlider(Qt.Orientation.Horizontal)
+        # La voz antes y después, siempre a la vista: arriba la grabación, abajo el resultado.
+        self._seek_slider = VoiceStrip()
         self._seek_slider.setRange(0, 1000)
         self._seek_slider.setEnabled(False)
+        self._seek_slider.setToolTip(tr("Arriba, la grabación; abajo, el resultado. Brilla lo que se oye. Clic: ir a ese punto."))
         self._seek_slider.sliderPressed.connect(self._on_scrub_start)
         self._seek_slider.sliderReleased.connect(self._on_scrub_end)
         self._seek_slider.sliderMoved.connect(self._on_scrub_move)
+        self._half_lbls = (QLabel(tr("Original")), QLabel(tr("Resultado")))
+        halves = QVBoxLayout()
+        halves.setSpacing(0)
+        for lbl in self._half_lbls:
+            lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            halves.addWidget(lbl, stretch=1)
 
+        self._current_lbl = QLabel("00:00.0")
+        self._current_lbl.setObjectName("Timecode")
         self._total_lbl = QLabel("00:00.0")
-        self._total_lbl.setFixedWidth(56)
-        self._total_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._total_lbl.setObjectName("SecondaryText")
+        font = self._current_lbl.font()
+        font.setFeature(QFont.Tag("tnum"), 1)  # cifras del mismo ancho: el tiempo no baila
+        for lbl in (self._current_lbl, self._total_lbl):
+            lbl.setFont(font)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        clock = QVBoxLayout()
+        clock.setSpacing(0)
+        clock.addWidget(self._current_lbl)
+        clock.addWidget(self._total_lbl)
+        self._current_lbl.setMinimumWidth(92)
+
+        timeline_row = QHBoxLayout()
+        timeline_row.setSpacing(8)
+        for button in (self._play_btn, self._pause_btn, self._stop_btn, self._loop_btn):
+            timeline_row.addWidget(button)
+        timeline_row.addSpacing(2)
+        timeline_row.addLayout(clock)
+        timeline_row.addSpacing(6)
+        timeline_row.addLayout(halves)
+        timeline_row.addWidget(self._seek_slider, stretch=1)
+        main_layout.addLayout(timeline_row)
 
         self._loudness_lbl = QLabel("")
         self._loudness_lbl.setObjectName("SecondaryText")
@@ -110,43 +124,10 @@ class PreviewPlayer(QFrame):
         self._clear_sel_btn.setVisible(False)
         self._clear_sel_btn.clicked.connect(self.clear_selection_requested.emit)
 
-        timeline_row.addWidget(self._current_lbl)
-        timeline_row.addWidget(self._seek_slider, stretch=1)
-        timeline_row.addWidget(self._total_lbl)
-        main_layout.addLayout(timeline_row)
-
         controls_row = QHBoxLayout()
-        controls_row.setSpacing(8)
+        controls_row.setSpacing(6)
 
-        # Transporte con colores universales: verde reproducir, gris pausa, rojo parar.
-        self._play_btn = QPushButton(tr("Play"))
-        self._play_btn.setObjectName("PlayButton")
-        self._play_btn.setEnabled(False)
-        self._play_btn.clicked.connect(self.play_clicked.emit)
-
-        self._pause_btn = QPushButton(tr("Pause"))
-        self._pause_btn.setObjectName("PauseButton")
-        self._pause_btn.setEnabled(False)
-        self._pause_btn.clicked.connect(self.pause_clicked.emit)
-
-        self._stop_btn = QPushButton(tr("Stop"))
-        self._stop_btn.setObjectName("StopButton")
-        self._stop_btn.setEnabled(False)
-        self._stop_btn.clicked.connect(self.stop_clicked.emit)
-
-        self._loop_btn = QPushButton(tr("Loop"))
-        self._loop_btn.setObjectName("TogglePill")
-        self._loop_btn.setCheckable(True)
-        self._loop_btn.setToolTip(tr("Repetir continuamente el audio o el fragmento seleccionado."))
-        self._loop_btn.toggled.connect(self.loop_toggled.emit)
-
-        controls_row.addWidget(self._play_btn)
-        controls_row.addWidget(self._pause_btn)
-        controls_row.addWidget(self._stop_btn)
-        controls_row.addWidget(self._loop_btn)
-        controls_row.addSpacing(10)
-
-        self._bypass_btn = QPushButton(tr("PROCESADO: ON"))
+        self._bypass_btn = QPushButton(tr("Procesado: ON"))
         self._bypass_btn.setObjectName("BypassButton")
         self._bypass_btn.setCheckable(True)
         self._bypass_btn.setChecked(True)
@@ -154,8 +135,8 @@ class PreviewPlayer(QFrame):
             tr("ON: escucha la cadena activa (IA + DSP + Ambiente). OFF: escucha el audio original intacto.")
         )
         self._bypass_btn.toggled.connect(self._on_bypass_toggled)
-        # Ancho suficiente para "PROCESADO: ON" / "PROCESADO: OFF" con la fuente de macOS.
-        self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance(tr("PROCESADO: OFF")) + 40)
+        # Ancho suficiente para "Procesado: ON" / "Procesado: OFF" con la fuente de macOS.
+        self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance(tr("Procesado: OFF")) + 40)
         controls_row.addWidget(self._bypass_btn)
 
         self._btn_a = QPushButton("A")
@@ -173,8 +154,9 @@ class PreviewPlayer(QFrame):
         self._btn_b.setToolTip(tr("Escuchar el procesamiento actual (estado B)."))
         self._btn_b.clicked.connect(lambda: self._select_ab("B"))
 
-        self._save_a_btn = QPushButton(tr("Guardar B->A"))
+        self._save_a_btn = QPushButton(tr("Guardar B en A"))
         self._save_a_btn.setToolTip(tr("Guarda una instantánea del procesamiento actual en A para comparar."))
+        self._save_a_btn.setObjectName("QuietButton")
         self._save_a_btn.clicked.connect(self.snapshot_a_requested.emit)
 
         self._loudness_chk = QCheckBox(tr("Compensar sonoridad"))
@@ -189,7 +171,7 @@ class PreviewPlayer(QFrame):
         controls_row.addSpacing(12)
         controls_row.addStretch(1)
 
-        vol_lbl = QLabel(tr("Monitor:"))
+        vol_lbl = QLabel(tr("Monitor"))
         vol_lbl.setObjectName("SecondaryText")
         self._vol_slider = QSlider(Qt.Orientation.Horizontal)
         self._vol_slider.setRange(0, 125)
@@ -231,11 +213,42 @@ class PreviewPlayer(QFrame):
         for small in (self._cancel_btn, self._clear_sel_btn):
             small.setMaximumHeight(28)
             small.setStyleSheet("padding: 2px 10px;")
+        self._clear_sel_btn.setObjectName("QuietButton")
         info = QWidget()
         info.setLayout(info_row)
         info_row.setContentsMargins(0, 0, 0, 0)
         info.setMinimumHeight(30)  # la altura no cambia al aparecer el progreso
         main_layout.addWidget(info)
+        self._mark_heard()
+
+    @staticmethod
+    def _transport(name: str, icon: str, tip: str, width: int = 40) -> QPushButton:
+        button = QPushButton()
+        button.setObjectName(name)
+        button.setIcon(transport_icon(icon))
+        button.setIconSize(QSize(20, 20))
+        button.setFixedSize(width, 40)
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+        button.setEnabled(False)
+        button.setProperty("transportIcon", icon)
+        return button
+
+    def theme_changed(self) -> None:
+        for button in (self._play_btn, self._pause_btn, self._stop_btn, self._loop_btn):
+            button.setIcon(transport_icon(str(button.property("transportIcon"))))
+        self._mark_heard()
+
+    def _mark_heard(self) -> None:
+        """El rótulo de la mitad que suena, en el color de lo que suena."""
+        heard = self._bypass_btn.isChecked()
+        self._seek_slider.set_hearing_result(heard)
+        for lbl, on in zip(self._half_lbls, (not heard, heard), strict=True):
+            lbl.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY if on else Palette.TEXT_SECONDARY}; font-size: 11px;")
+
+    def set_waves(self, original, result) -> None:  # noqa: ANN001
+        """Picos de la grabación y del resultado (``None``: todavía no hay)."""
+        self._seek_slider.set_waves(original, result)
 
     def set_loudness_summary(self, text: str) -> None:
         """Muestra «Resultado: −16,0 LUFS · −1,0 dBTP» del audio procesado (vacío = sin medida)."""
@@ -266,6 +279,8 @@ class PreviewPlayer(QFrame):
         self._user_scrubbing = False
         self._current_lbl.setText("00:00.0")
         self._total_lbl.setText("00:00.0")
+        self.set_waves(None, None)
+        self._seek_slider.set_selection(None, None)
         self._seek_slider.blockSignals(True)
         self._seek_slider.setValue(0)
         self._seek_slider.setEnabled(False)
@@ -291,7 +306,10 @@ class PreviewPlayer(QFrame):
         if start_s is None or end_s is None:
             self._selection_lbl.setText(tr("Fragmento: Completo"))
             self._clear_sel_btn.setVisible(False)
+            self._seek_slider.set_selection(None, None)
         else:
+            if self._duration > 0:
+                self._seek_slider.set_selection(start_s / self._duration, end_s / self._duration)
             self._selection_lbl.setText(tr("Fragmento: {0} - {1}").format(format_timecode(start_s), format_timecode(end_s)))
             self._clear_sel_btn.setVisible(True)
 
@@ -299,8 +317,8 @@ class PreviewPlayer(QFrame):
         message = scrub(message)
         self._status_lbl.setText(message)
         self._status_lbl.setToolTip(message)
-        color = Palette.WARNING if busy else Palette.ACCENT_PRIMARY
-        self._status_lbl.setStyleSheet(f"color: {color}; font-size: 12px; font-weight: 600;")
+        color = Palette.ACCENT_PRIMARY if busy else Palette.TEXT_SECONDARY
+        self._status_lbl.setStyleSheet(f"color: {color}; font-size: 12px;")
         self._progress.setVisible(busy)
         self._cancel_btn.setVisible(busy)
         self._loudness_lbl.setVisible(not busy)  # mientras se calcula es la medida anterior, y deja sitio al mensaje
@@ -325,7 +343,8 @@ class PreviewPlayer(QFrame):
         self._vol_slider.blockSignals(False)
 
     def _on_bypass_toggled(self, checked: bool) -> None:
-        self._bypass_btn.setText(tr("PROCESADO: ON") if checked else tr("PROCESADO: OFF"))
+        self._bypass_btn.setText(tr("Procesado: ON") if checked else tr("Procesado: OFF"))
+        self._mark_heard()
         self.bypass_toggled.emit(checked)
 
     def toggle_loop(self) -> None:
