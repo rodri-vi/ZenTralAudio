@@ -18,6 +18,8 @@ CONFIG_SCHEMA_VERSION = 1
 CONFIG_FILENAME = "settings.json"
 # Ajustes del sonido: valen mientras el programa está abierto. Cada arranque empieza con los de serie.
 SESSION_FIELDS = ("last_selected_model", "preview_monitor_volume", "channel_strip")
+THEME_NAMES = ("dark", "light", "forest", "ocean", "amethyst", "wine", "sand")
+UI_LANGUAGES = ("es", "en", "ca")
 VALID_COMPUTE_DEVICES = ("auto", "cpu", "cuda")
 
 
@@ -46,8 +48,8 @@ class AppSettings:
     magic_output_dir: str | None = None
     magic_mode: str = "auto"  # auto (recomendación por archivo) | current (ajustes actuales)
     magic_format: str = "wav"
-    # Tema de la interfaz: "dark" (negro y dorado, predeterminado) o "light" (gris claro).
-    ui_theme: str = "dark"
+    ui_theme: str = "dark"  # uno de THEME_NAMES (negro y dorado, predeterminado)
+    ui_language: str = "es"  # uno de UI_LANGUAGES
     # Pestaña DINÁMICA Y EQ: ajustes de la sesión (no se guardan, ver SESSION_FIELDS).
     channel_strip: dict[str, Any] = field(default_factory=dict)
     # Perfil de voz: quién confirmó la última autorización (para no volver a escribirlo).
@@ -55,8 +57,10 @@ class AppSettings:
 
     def validate(self) -> None:
         """Valida invariantes de configuración antes de usar o persistir."""
-        if self.ui_theme not in ("dark", "light"):
+        if self.ui_theme not in THEME_NAMES:
             self.ui_theme = "dark"
+        if self.ui_language not in UI_LANGUAGES:
+            self.ui_language = "es"
         if self.preferred_device not in VALID_COMPUTE_DEVICES:
             raise ConfigurationError(
                 f"Dispositivo de cómputo inválido en configuración: '{self.preferred_device}'."

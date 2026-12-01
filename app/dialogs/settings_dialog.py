@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -94,11 +95,12 @@ class SettingsDialog(QDialog):
         self._consent_chk.setChecked(settings.consent_external_downloads)
         form.addRow("", self._consent_chk)
 
-        from app.theme import THEME_LABELS
+        from app.theme import THEME_LABELS, theme_swatch
 
         self._theme_combo = QComboBox()
+        self._theme_combo.setIconSize(QSize(44, 16))
         for key, label in THEME_LABELS.items():
-            self._theme_combo.addItem(label, key)
+            self._theme_combo.addItem(theme_swatch(key), label, key)
         self._theme_combo.setCurrentIndex(max(0, self._theme_combo.findData(settings.ui_theme)))
         self._theme_combo.setToolTip("El cambio de tema se aplica al reiniciar ZenTralAudio.")
         form.addRow("Tema de la interfaz:", self._theme_combo)
