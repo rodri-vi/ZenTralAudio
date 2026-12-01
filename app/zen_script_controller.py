@@ -20,6 +20,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
 from core.exceptions import JobCancelledError
+from engine.zenscript import corrections as fixes
 from engine.zenscript import disfluency
 from engine.zenscript.model import EditMode, EditSettings, JoinSetting, PauseMode
 from engine.zenscript.operations import (
@@ -142,6 +143,9 @@ class ZenScriptController(QObject):
         from app.voice_controller import VoiceController
 
         self.voice = VoiceController(self)
+        from app.corrections_controller import CorrectionsController
+
+        self.corrections = CorrectionsController(self)
         self._connect_tab()
         self.refresh_engine_status()
 
@@ -298,6 +302,8 @@ class ZenScriptController(QObject):
     def _seek_word(self, position: int) -> None:
         if self.session is None:
             return
+        if position < len(self.session.state.order):
+            self.voice.show_change(self.session.state.order[position])
         if self._listening_original or self._result is None:
             wid = self.session.state.order[position]
             self.ctrl.seek(max(0.0, self.session.by_id[wid].start - 0.05))
@@ -465,7 +471,8 @@ class ZenScriptController(QObject):
             self.tab.set_status(str(exc))
             return
         if new_state.order == self.session.state.order and new_state.joins == self.session.state.joins \
-                and new_state.text_fixes == self.session.state.text_fixes and new_state.splits == self.session.state.splits:
+                and new_state.text_fixes == self.session.state.text_fixes and new_state.splits == self.session.state.splits \
+                and new_state.corrections == self.session.state.corrections:
             return
         if not new_state.order:
             self.tab.set_status("No se puede borrar todo el audio.")
@@ -597,7 +604,7 @@ class ZenScriptController(QObject):
         """Ejecuta ``action`` cuando el audio editado esté al día (ya, si lo está)."""
         if self._result is not None and not self._render_timer.isActive() \
                 and self.session is not None and self.session._cache is not None \
-                and self.session._cache[0] == self.session._key():  # noqa: SLF001
+                and self.session._cache[0] == self.session.audio_key():  # noqa: SLF001
             action()
         else:
             self._after_render.append(action)
@@ -759,7 +766,7 @@ class ZenScriptController(QObject):
         session = self.session
         state = session.state.copy()
         settings = EditSettings.from_dict(session.settings.to_dict())
-        key = session._key()  # noqa: SLF001
+        key = session.audio_key()
         self.ctrl._sig_job_progress.emit(True, "Reconstruyendo el audio editado...", -1.0)  # noqa: SLF001
         self.ctrl.job_manager.submit(
             "zenscript_render",
@@ -771,7 +778,7 @@ class ZenScriptController(QObject):
 
     def _on_rendered(self, result: RenderResult, key: str) -> None:
         session = self.session
-        if session is None or session._key() != key or result.samples.shape[0] != session.samples.shape[0]:  # noqa: SLF001
+        if session is None or session.audio_key() != key or result.samples.shape[0] != session.samples.shape[0]:  # noqa: SLF001
             return  # obsoleto: ya hubo otra edición
         session._cache = (key, result)  # noqa: SLF001
         self._result = result
@@ -833,13 +840,25 @@ class ZenScriptController(QObject):
             deleted_after.setdefault(anchor, []).append(w.id)
         tokens = [Token(d, None, s.text_of(d)) for d in deleted_after.get(None, [])]
         seen: set[int] = set()
+        fix: dict[int, tuple[int, fixes.Placed]] = {}  # posición → corrección que la cambia
+        added: dict[int, list[Token]] = {}  # posición tras la que va el texto nuevo (−1: al principio)
+        for k, p in enumerate(fixes.placed(s.state)):
+            fix.update(dict.fromkeys(range(p.start, p.end), (k, p)))
+            if p.correction.text:
+                added.setdefault(p.end - 1, []).append(
+                    Token(-1, None, p.correction.text, fix="new", correction=k, reason=fixes.REASONS.get(p.correction.kind, "")))
+        tokens += added.get(-1, [])
         for pos, wid in enumerate(order):
+            k, p = fix.get(pos, (-1, None))
             tokens.append(Token(wid, pos, disfluency.shown_text(spoken, pos), moved=wid in moved, fixed=wid in s.state.text_fixes,
                                 warn=wid in warn_words, patch=s.patch_meta.get(wid, {}).get("kind"),
-                                pending=wid in pending, mark=marks.get(pos)))
+                                pending=wid in pending, mark=marks.get(pos), correction=k,
+                                fix=None if p is None else "change" if p.correction.text else "drop",
+                                reason="" if p is None else fixes.REASONS.get(p.correction.kind, "")))
             if wid not in seen:
                 seen.add(wid)
                 tokens += [Token(d, None, s.text_of(d)) for d in deleted_after.get(wid, [])]
+            tokens += added.get(pos, [])
         return tokens
 
     def _refresh_view(self, message: str | None) -> None:
@@ -847,6 +866,7 @@ class ZenScriptController(QObject):
         if s is None:
             return
         self.tab.set_tokens(self._tokens(), message or "")
+        self.tab.set_corrections(*fixes.counts(s.state))
         self.tab.set_history(s.history.can_undo(), s.history.can_redo())
         result = self._result
         if result is not None and not self._listening_original:

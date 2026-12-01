@@ -107,7 +107,8 @@ class MainMenus:
 
         # --- Editar: los comandos de Zen Script (la pestaña no tiene botones para ellos)
         self.edit_menu = bar.addMenu("Editar")
-        self._add_commands(self.edit_menu, ("undo", "redo", None, "change", "reuse", "record", "fix", None, "delete",
+        self._add_commands(self.edit_menu, ("undo", "redo", None, "change", "reuse", "record", "fix", None,
+                                            "correct", "propose", "fix_audio", "discard", None, "delete",
                                             "restore", None, "cut", "paste", "duplicate", "split", "join"))
         self.pause_menu = self.edit_menu.addMenu("Pausa")
         self._add_commands(self.pause_menu, [f"pause_{value}" for _label, value in PAUSE_CHOICES])

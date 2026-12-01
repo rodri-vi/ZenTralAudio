@@ -35,6 +35,8 @@ datas = [
     (str(ROOT / "models" / "isolated_runners" / "literal_text.py"), "models/isolated_runners"),
     (str(ROOT / "models" / "isolated_runners" / "literal_check.py"), "models/isolated_runners"),
     (str(ROOT / "models" / "isolated_runners" / "spell_numbers.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "grammar_mlx.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "grammar_rules.py"), "models/isolated_runners"),
     # Sustituto de DeepSpeed para Resemble Enhance (lo importa el worker IA).
     (str(ROOT / "models" / "isolated_runners" / "stubs"), "models/isolated_runners/stubs"),
 ]

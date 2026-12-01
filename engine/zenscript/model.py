@@ -79,6 +79,16 @@ class EditSettings:
         return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
 
 
+@dataclass(frozen=True)
+class Correction:
+    """Corrección propuesta y aún no aplicada al audio (ver ``corrections.py``)."""
+
+    units: tuple[int, ...]  # palabras seguidas que cambian (vacío: se añade algo)
+    after: int | None  # palabra anterior
+    text: str  # lo que debería decir (vacío: sobra)
+    kind: str = "grammar"
+
+
 @dataclass
 class EditState:
     """Estado editable. ``order`` = ids de palabra en el orden de salida.
@@ -95,17 +105,27 @@ class EditState:
     joins: dict[tuple[int, int], JoinSetting] = field(default_factory=dict)
     text_fixes: dict[int, str] = field(default_factory=dict)
     splits: set[int] = field(default_factory=set)
+    corrections: tuple[Correction, ...] = ()
 
     def copy(self) -> EditState:
-        return EditState(list(self.order), dict(self.joins), dict(self.text_fixes), set(self.splits))
+        return EditState(list(self.order), dict(self.joins), dict(self.text_fixes), set(self.splits), self.corrections)
+
+    def audio_dict(self) -> dict[str, Any]:
+        """Lo que cambia el audio: todo menos las correcciones que aún no se han aplicado."""
+        d = self.to_dict()
+        d.pop("corrections", None)
+        return d
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "order": list(self.order),
             "joins": [[a, b, j.mode.value, j.seconds] for (a, b), j in self.joins.items()],
             "text_fixes": {str(k): v for k, v in self.text_fixes.items()},
             "splits": sorted(self.splits),
         }
+        if self.corrections:
+            d["corrections"] = [[list(c.units), c.after, c.text, c.kind] for c in self.corrections]
+        return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> EditState:
@@ -114,6 +134,8 @@ class EditState:
             joins={(int(a), int(b)): JoinSetting(PauseMode(m), s) for a, b, m, s in d.get("joins", [])},
             text_fixes={int(k): str(v) for k, v in d.get("text_fixes", {}).items()},
             splits={int(i) for i in d.get("splits", [])},
+            corrections=tuple(Correction(tuple(int(u) for u in units), None if after is None else int(after), str(text),
+                                         str(kind)) for units, after, text, kind in d.get("corrections", [])),
         )
 
 

@@ -579,3 +579,31 @@ def test_real_literal_transcription(tmp_path: Path) -> None:
 class ZWordLike:
     def __init__(self, i, w) -> None:  # noqa: ANN001
         self.id, self.text, self.start, self.end, self.drawn = i, w.text, w.start, w.end, w.drawn
+
+
+@pytest.mark.real_models
+def test_real_grammar_correction() -> None:
+    from models import grammar
+
+    paths = _real_paths()
+    if not grammar.availability(paths, "es")[0]:
+        pytest.skip("Corrector no instalado.")
+    sys_path = str(Path(grammar.__file__).parent / "isolated_runners")
+    import sys
+
+    sys.path.insert(0, sys_path)
+    import grammar_rules as rules
+
+    def fix(language: str, *texts: str) -> list[str]:
+        lists = [t.split() for t in texts]
+        out = grammar.correct(paths, lists, language)
+        return [" ".join(rules.apply(w, [rules.Edit(e["start"], e["end"], tuple(e["words"])) for e in edits]))
+                for w, edits in zip(lists, out, strict=True)]
+
+    assert fix("es", "Hoy hemos visitado la colegio nuevo.", "El directora nos ha recibido.", "Los niños estaba jugando.",
+               "Había muchas personas en la sala.", "Pues nada, mañana seguimos.") == [
+        "Hoy hemos visitado el colegio nuevo.", "La directora nos ha recibido.", "Los niños estaban jugando.",
+        "Había muchas personas en la sala.", "Pues nada, mañana seguimos."]
+    assert fix("en", "She have two cars.", "We went home early.") == ["She has two cars.", "We went home early."]
+    assert fix("ca", "Els nens jugava al parc.", "Demà anirem a la platja.") == [
+        "Els nens jugaven al parc.", "Demà anirem a la platja."]

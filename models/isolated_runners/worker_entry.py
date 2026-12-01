@@ -663,6 +663,24 @@ def _run_transcribe_literal(req: dict[str, Any]) -> None:
     Path(req["output_wav"]).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
 
 
+def _run_correct_text(req: dict[str, Any]) -> None:
+    """Corrección gramatical (ver ``grammar_mlx``): frases ya separadas en palabras → cambios por frase."""
+    _import_local("grammar_rules")
+    grammar_mlx = _import_local("grammar_mlx")
+    params = req["params"]
+    _unload_current()
+    try:
+        bundle = grammar_mlx.load(Path(req["weights_dir"]))
+        _LOADED.update({"key": f"grammar:{req['weights_dir']}", "model": bundle, "workdir": None})
+        edits = grammar_mlx.correct_all(
+            bundle, params["sentences"], params["language"],
+            lambda f: _respond({"event": "progress", "request_id": req.get("request_id"), "fraction": f}))
+        del bundle
+    finally:
+        _unload_current()  # 3 GB: hacen falta para la voz
+    Path(req["output_wav"]).write_text(json.dumps({"edits": edits}, ensure_ascii=False), encoding="utf-8")
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
     if model_id == "transcribe":
@@ -677,6 +695,8 @@ def _handle(req: dict[str, Any]) -> None:
         _run_voxcpm(req)
     elif model_id == "edges":
         _run_edges(req)
+    elif model_id == "correct_text":
+        _run_correct_text(req)
     elif model_id == "transcribe_literal":
         _run_transcribe_literal(req)
     elif model_id == "voicefixer":

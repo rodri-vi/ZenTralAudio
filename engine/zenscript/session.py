@@ -102,7 +102,9 @@ class ZenScriptSession:
         return self.history.current
 
     def apply(self, label: str, new_state: EditState) -> EditState:
-        return self.history.apply(label, new_state)
+        from engine.zenscript.corrections import prune
+
+        return self.history.apply(label, prune(new_state))
 
     def text_of(self, word_id: int) -> str:
         return self.state.text_fixes.get(word_id, self.by_id[word_id].text)
@@ -214,8 +216,13 @@ class ZenScriptSession:
         payload = json.dumps([self.state.to_dict(), self.settings.to_dict()], sort_keys=True)
         return hashlib.sha1(payload.encode()).hexdigest()
 
+    def audio_key(self) -> str:
+        """Como ``_key``, pero solo con lo que se oye."""
+        payload = json.dumps([self.state.audio_dict(), self.settings.to_dict()], sort_keys=True)
+        return hashlib.sha1(payload.encode()).hexdigest()
+
     def render(self) -> RenderResult:
-        key = self._key()
+        key = self.audio_key()
         if self._cache and self._cache[0] == key:
             return self._cache[1]
         result = render(self.context, self.state, self.settings)

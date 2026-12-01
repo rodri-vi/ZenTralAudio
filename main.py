@@ -167,6 +167,13 @@ def run_voice_selftest(paths: AppPaths) -> int:
         written = " ".join(w.text for w in words)
         passed = passed and char_error(text, written) < 0.15 and info["aligned"] is not None
         result.update({"ok": passed, "transcribed": written, "transcribe_s": round(time.monotonic() - started, 1)})
+    from models import grammar
+
+    if grammar.availability(paths, "es")[0]:  # y el corrector de texto
+        started = time.monotonic()
+        edits = grammar.correct(paths, ["Hemos visitado la colegio nuevo.".split()], "es")
+        passed = passed and [e["words"] for e in edits[0]] == [["el"]]
+        result.update({"ok": passed, "corrected": edits[0], "correct_s": round(time.monotonic() - started, 1)})
     print(json.dumps(result, ensure_ascii=False))
     return 0 if passed else 1
 

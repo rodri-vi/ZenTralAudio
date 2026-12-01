@@ -73,8 +73,9 @@ def test_every_editor_command_is_in_a_menu_and_the_tab_has_no_toolbar(window) ->
     assert {"Deshacer", "Eliminar", "Cortar bloque", "Dividir", "Pausa personalizada…", "Quitar muletillas",
             "Crear con este audio…", "Opciones del editor…"} <= edit
     buttons = [b.text() for b in tab.findChildren(QPushButton)
-               if b.window() is tab.window() and not tab.result_bar.isAncestorOf(b)]
-    assert buttons == ["Transcribir"]
+               if b.window() is tab.window() and not tab.result_bar.isAncestorOf(b)
+               and not tab.corrections_bar.isAncestorOf(b)]
+    assert buttons == ["Transcribir", "Corregir texto"]
 
 
 @pytest.mark.unit

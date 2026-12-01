@@ -126,6 +126,14 @@ def find(words: Sequence[Said], language: str | None = None, fillers: Iterable[s
             if same and not any(i in marks for i in first) and _is_slip(words, tokens, first, second):
                 marks.update(dict.fromkeys(first, REPEAT))
                 k += n
+                continue
+            # «las instalaciones en, las instalaciones»: lo repetido se quedó a medias con una palabrita de más
+            gap, second = core[k + n : k + n + 1], core[k + n + 1 : k + 2 * n + 1]
+            if n >= 2 and len(second) == n and [tokens[i] for i in first] == [tokens[i] for i in second] \
+                    and not any(i in marks for i in [*first, *gap]) and len(tokens[gap[0]]) <= 3 \
+                    and (words[gap[0]].drawn or words[gap[0]].text.endswith((",", "…", "..."))):
+                marks.update(dict.fromkeys([*first, *gap], REPEAT))
+                k += n + 1
             else:
                 k += 1
     for i, w in enumerate(words):

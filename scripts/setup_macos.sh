@@ -121,7 +121,7 @@ PY
       "$UV" venv --python 3.11 "$MRT"
     fi
     "$UV" pip install --python "$MRT/bin/python" --exclude-newer 2026-11-16 -r "$ROOT/requirements-voice-ai-runtime.txt"
-    echo "▶ Transcripción literal (Whisper large-v3 8-bit, MIT, ~1,3 GB, verificado con SHA-256)"
+    echo "▶ Transcripción literal (Whisper large-v3, MIT, ~1,3 GB) y corrección (Qwen3.5-4B, Apache-2.0, ~3,1 GB)"
     "$ROOT/.venv/bin/python" "$ROOT/scripts/download_transcription.py" "$DATA/models_data"
   fi
 fi
