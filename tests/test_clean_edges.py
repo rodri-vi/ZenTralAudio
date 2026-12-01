@@ -190,5 +190,6 @@ def test_every_worker_module_is_packaged():
 
     root = Path(__file__).resolve().parent.parent
     spec = (root / "packaging" / "ZenTralAudio-macos.spec").read_text(encoding="utf-8")
-    for name in ("worker_entry", "voxcpm_infer", "ctc_check_mlx", "edge_search"):
+    for name in ("worker_entry", "voxcpm_infer", "ctc_check_mlx", "edge_search", "whisper_mlx", "literal_audio",
+                 "literal_text", "literal_check", "spell_numbers"):
         assert f'"{name}.py"' in spec

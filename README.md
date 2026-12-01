@@ -55,7 +55,7 @@ originales. Esta es la equivalencia (la numeración es fija; está definida en
 | **Modelo 7** | GTCRN (`gtcrn`) | Reservado: no disponible hasta verificar pesos y hashes. | [Xiaobin-Rong/gtcrn](https://github.com/Xiaobin-Rong/gtcrn) | MIT |
 
 Otros modelos de apoyo (tampoco se nombran en la interfaz): la **nota de calidad** usa
-DNSMOS P.835 (Microsoft, MIT) y la **transcripción** usa Whisper small mediante
+DNSMOS P.835 (Microsoft, MIT) y la **transcripción** de reserva usa Whisper small mediante
 faster-whisper (MIT).
 
 ## Estado real y verificación de modelos IA
@@ -179,6 +179,16 @@ silencios y corregir la transcripción sin tocar el audio. Cada unión se constr
 por frase, y se revisa automáticamente (saltos de nivel, clics, cortes dentro de habla continua).
 Modos **Preciso / Natural / Profesional**. Las ediciones se guardan en un proyecto (ver abajo).
 
+**Transcripción literal.** Se escribe lo que se dice, no lo que se quiso decir: repeticiones («con, con»), atascos
+(«de- decíamos»), palabras arrastradas («pero…») y muletillas («eh», «mmm», y «bueno», «o sea» o «y nada» cuando van
+sueltas). Cada tipo tiene su color en el texto y se puede quitar de una vez: **Editar > Quitar muletillas** (⇧⌘M) y
+**Quitar repeticiones y atascos** (⇧⌘R). Cómo funciona: Whisper large-v3 lee cada bloque tres veces (una normal y dos
+con ejemplos de habla literal), el modelo fonético elige lo que de verdad suena, quita lo que cae en silencio, oye
+aislados los tramos de voz sin texto y mide cuánto se sostiene cada sonido. Medido con titubeos inyectados en tres
+lectores de dominio público (antes → ahora): repeticiones 101 → 130 de 138, muletillas 0 → 56 de 96, atascos 1 → 24 de
+44, arrastres 0 → 49 de 73, palabras mal entendidas 98 → 37; en 11 min de lectura fluida, ningún atasco inventado y
+alguna marca discutible (énfasis del lector). Tarda alrededor de 0,55 veces la duración en un M1 de 8 GB (antes, 0,3).
+
 Mientras se transcribe, una ventana en el centro enseña el porcentaje y lo que queda, y no se puede tocar nada más
 (solo cancelar). El motor informa cada 30 s de audio; entre medias el porcentaje es una estimación que nunca
 adelanta al siguiente dato real.
@@ -213,7 +223,8 @@ generado se ve marcado (✦), lleva marca de agua inaudible y queda registrado c
 
 | Componente | Modelo | Licencia | Instalación |
 | :--- | :--- | :--- | :--- |
-| Transcripción | Whisper small (faster-whisper) | MIT | `setup_macos.sh --with-transcription` |
+| Transcripción literal (Apple Silicon) | Whisper large-v3 8-bit (OpenAI, conversión MLX) | MIT | `setup_macos.sh --with-transcription` |
+| Transcripción de reserva | Whisper small (faster-whisper) | MIT | incluida en `--with-transcription` |
 | Alineación fonética | wav2vec2 XLS-R es / en / ca | Apache-2.0 | incluida en `--with-transcription` |
 | Voz con IA (48 kHz, Apple Silicon) | VoxCPM2 8-bit (OpenBMB, conversión MLX) | Apache-2.0 | `setup_macos.sh --with-voice-ai` |
 | Parecido entre voces | WeSpeaker ResNet34-LM | CC-BY-4.0 | incluido en `--with-voice-ai` |
@@ -234,6 +245,14 @@ las pestañas y las ediciones de Zen Script con su historial de deshacer; no inc
 pregunta dónde está). Al cerrar o abrir otra cosa con ediciones sin guardar, pregunta. Solo si el programa se
 cierra de golpe se ofrece recuperar el trabajo al volver a abrirlo. Las ediciones que versiones anteriores
 guardaban solas están en *Abrir proyecto reciente > Ediciones antiguas*.
+
+### Estéreo a mono
+
+El botón **Pasar a mono** de la pestaña principal junta los dos canales (media) al principio de toda la cadena: Zen
+Script, la restauración, la dinámica y los ambientes parten ya del mono. Se puede volver al estéreo cuando se quiera,
+las ediciones se conservan, el archivo original no cambia y queda guardado en el proyecto. Cada audio se abre siempre
+como está en el archivo. Si los canales están en contrafase (al sumarlos se anulan), avisa. Un ambiente con sala o
+capas estéreo puede volver a abrir la salida; los canales del archivo final se eligen al exportar.
 
 ### Dinámica y EQ en tiempo real
 

@@ -68,6 +68,11 @@ class ProjectController(QObject):
     def backup_dir(self) -> Path:
         return Path(self.ctrl.paths.projects_dir) / "copia_de_seguridad"
 
+    @property
+    def opening(self) -> bool:
+        """Se están cargando las ediciones de un proyecto."""
+        return self._opening is not None
+
     def _edit_key(self) -> str | None:
         zen = self.ctrl.zen_script
         s = zen.session if zen is not None else None

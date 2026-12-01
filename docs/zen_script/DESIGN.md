@@ -4,7 +4,8 @@
 
 | Pieza existente | Dónde | Reutilización |
 | :--- | :--- | :--- |
-| Transcripción local con tiempos por palabra (Whisper small vía faster-whisper, runtime aislado) | `models/transcriber.py`, `worker_entry._run_transcribe` | Se reutiliza tal cual como fuente de texto y tiempos **aproximados**. |
+| Transcripción literal (Whisper large-v3 8-bit en MLX, tres lecturas por bloque, comprobadas con el modelo fonético) | `models/transcriber.py`, `isolated_runners/whisper_mlx.py`, `literal_check.py`, `literal_text.py`, `literal_audio.py` | Texto literal y tiempos ya alineados. Marcas de titubeo: `engine/zenscript/disfluency.py`. |
+| Transcripción de reserva (Whisper small vía faster-whisper, runtime aislado) | `worker_entry._run_transcribe` | Sin Apple Silicon o sin el modelo grande: texto y tiempos **aproximados**. |
 | Edición por texto: muletillas, silencios, `apply_cuts` (fundido fijo de 10 ms), `remap_words` | `engine/edit/transcript.py`, `app/text_edit_tab.py` | Las reglas de muletillas y silencios pasan a ser operaciones del nuevo motor; `apply_cuts` queda sustituido por el render de la EDL. |
 | Carga del audio editado como fuente de la app (`_load_edited`), deshacer simple (pila de buffers) | `app/app_controller.py` | El render de la EDL se carga igual; la pila de buffers se sustituye por el historial de la EDL (no destructivo). |
 | Reproductor, selección y salto | `PlaybackEngine`, `PreviewPlayer`, `WaveformWidget` | Se reutilizan. |

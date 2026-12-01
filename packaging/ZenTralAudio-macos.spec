@@ -15,6 +15,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 ROOT = Path(SPECPATH).resolve().parent
 TARGET_ARCH = os.environ.get("ZENTRALAUDIO_TARGET_ARCH") or platform.machine()
 ICNS = os.environ.get("ZENTRALAUDIO_ICNS") or None
+PROJECT_ICNS = os.environ.get("ZENTRALAUDIO_PROJECT_ICNS") or None
 FFMPEG = os.environ.get("ZENTRALAUDIO_FFMPEG")
 
 datas = [
@@ -29,9 +30,17 @@ datas = [
     (str(ROOT / "models" / "isolated_runners" / "voxcpm_infer.py"), "models/isolated_runners"),
     (str(ROOT / "models" / "isolated_runners" / "ctc_check_mlx.py"), "models/isolated_runners"),
     (str(ROOT / "models" / "isolated_runners" / "edge_search.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "whisper_mlx.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "literal_audio.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "literal_text.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "literal_check.py"), "models/isolated_runners"),
+    (str(ROOT / "models" / "isolated_runners" / "spell_numbers.py"), "models/isolated_runners"),
     # Sustituto de DeepSpeed para Resemble Enhance (lo importa el worker IA).
     (str(ROOT / "models" / "isolated_runners" / "stubs"), "models/isolated_runners/stubs"),
 ]
+if PROJECT_ICNS:
+    datas.append((PROJECT_ICNS, "."))  # icono de los archivos .zentral
+PROJECT_ICON = Path(PROJECT_ICNS).name if PROJECT_ICNS else "ZenTralAudio.icns"
 binaries = []
 if FFMPEG:
     binaries.append((FFMPEG, "bin"))
@@ -179,6 +188,7 @@ app = BUNDLE(
             },
             {
                 "CFBundleTypeName": "Proyecto de ZenTralAudio",
+                "CFBundleTypeIconFile": PROJECT_ICON,
                 "CFBundleTypeRole": "Editor",
                 "LSHandlerRank": "Owner",
                 "LSItemContentTypes": ["com.zentralaudio.project"],
@@ -188,6 +198,7 @@ app = BUNDLE(
             {
                 "UTTypeIdentifier": "com.zentralaudio.project",
                 "UTTypeDescription": "Proyecto de ZenTralAudio",
+                "UTTypeIconFile": PROJECT_ICON,
                 "UTTypeConformsTo": ["public.data"],
                 "UTTypeTagSpecification": {"public.filename-extension": ["zentral"]},
             }

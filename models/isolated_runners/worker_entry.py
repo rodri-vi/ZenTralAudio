@@ -328,13 +328,6 @@ def _run_resemble(req: dict[str, Any]) -> None:
 # Transcripción (faster-whisper, marcas de tiempo por palabra)
 # --------------------------------------------------------------------------------------
 
-# Las muletillas se transcriben mejor si el contexto inicial las contiene: Whisper
-# tiende a "limpiar" las disfluencias si no se le sugiere que son esperables.
-_FILLER_PROMPTS = {
-    "es": "Eh, em, mmm... o sea, este, pues bueno, ¿vale?",
-    "ca": "Eh, em, mmm... o sigui, doncs, bueno, vale?",
-    "en": "Um, uh, er, hmm... like, you know, so, well.",
-}
 
 
 def _load_whisper(weights_dir: Path) -> Any:
@@ -363,12 +356,15 @@ def _run_transcribe(req: dict[str, Any]) -> None:
         mono = soxr.resample(mono, sr, 16000)
     duration = max(1e-6, mono.shape[0] / 16000.0)
     language = params.get("language") or None
-    prompt = _FILLER_PROMPTS.get(language or "", _FILLER_PROMPTS["es"])
+    # Ejemplo de estilo literal en todos los bloques (``initial_prompt`` solo valdría para el primero): sin él,
+    # el motor se come repeticiones, palabras cortadas y muletillas.
+    styles = params.get("styles") or {}
+    style = styles.get(language or "es") or styles.get("es")
     segments, info = model.transcribe(
         mono.astype("float32"),
         language=language,
         word_timestamps=True,
-        initial_prompt=prompt,
+        hotwords=style,
         condition_on_previous_text=False,
     )
     words = []
@@ -640,6 +636,33 @@ def _run_edges(req: dict[str, Any]) -> None:
     Path(req["output_wav"]).write_text(json.dumps({"items": out, "joins": joins}, ensure_ascii=False), encoding="utf-8")
 
 
+def _run_transcribe_literal(req: dict[str, Any]) -> None:
+    """Transcripción literal (ver ``whisper_mlx`` y ``literal_check``). Entrada: WAV mono a 16 kHz."""
+    from scipy.io import wavfile
+
+    for name in ("spell_numbers", "literal_audio", "literal_text", "ctc_check_mlx", "literal_check"):
+        _import_local(name)
+    whisper_mlx = _import_local("whisper_mlx")
+    params = req["params"]
+    sr, x = wavfile.read(req["input_wav"])
+    if sr != 16000:
+        raise ValueError("Se esperaba audio a 16 kHz.")
+    mono = (x if x.ndim == 1 else x.mean(axis=1)).astype("float32")
+    _unload_current()
+    try:
+        model = whisper_mlx.load(Path(req["weights_dir"]))
+        _LOADED.update({"key": f"whisper_mlx:{req['weights_dir']}", "model": model, "workdir": None})
+        checker = _import_local("voxcpm_infer")._checker  # noqa: SLF001  (el mismo que comprueba la voz generada)
+        result = whisper_mlx.transcribe(
+            model, lambda language: checker(params["aligners"][language]), mono, params.get("language"),
+            list(params["aligners"]),
+            lambda f: _respond({"event": "progress", "request_id": req.get("request_id"), "fraction": f}))
+        del model
+    finally:
+        _unload_current()  # casi 2 GB: en un equipo de 8 GB hacen falta para lo demás
+    Path(req["output_wav"]).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+
+
 def _handle(req: dict[str, Any]) -> None:
     model_id = str(req["model_id"])
     if model_id == "transcribe":
@@ -654,6 +677,8 @@ def _handle(req: dict[str, Any]) -> None:
         _run_voxcpm(req)
     elif model_id == "edges":
         _run_edges(req)
+    elif model_id == "transcribe_literal":
+        _run_transcribe_literal(req)
     elif model_id == "voicefixer":
         _run_voicefixer(req)
     elif model_id == "resemble_enhance":

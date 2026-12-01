@@ -21,6 +21,14 @@ DEFAULT_FILLERS = {
     "en": ["uh", "um", "umm", "er", "erm", "hmm", "mm", "mmm", "ah", "eh"],
 }
 
+# Muletillas que también son palabras normales: solo cuentan cuando van sueltas (ver zenscript/disfluency.py).
+DISCOURSE_FILLERS = {
+    "es": ["bueno", "pues", "o sea", "este", "vale", "en plan", "digamos", "y nada", "y bueno", "pues nada", "pues eso",
+           "a ver", "sabes", "no", "como te digo", "y tal"],
+    "ca": ["bueno", "doncs", "o sigui", "vale", "en plan", "diguem", "i res", "i bueno", "a veure", "saps", "oi"],
+    "en": ["like", "you know", "I mean", "well", "so", "right", "okay", "basically", "actually"],
+}
+
 
 @dataclass(frozen=True)
 class Word:
@@ -28,6 +36,7 @@ class Word:
     start: float
     end: float
     probability: float = 1.0
+    drawn: bool = False  # arrastrada: se sostiene más de lo normal
 
 
 @dataclass

@@ -25,7 +25,7 @@ PAUSE_IN_PROMPT_S = 0.25
 RIGHT_MAX_WORDS = 6
 RIGHT_MIN_WORDS = 3
 RIGHT_MIN_S = 1.0
-SENTENCE_END = (".", "?", "!", "…")
+SENTENCE_END = (".", "?", "!")
 
 
 @dataclass
@@ -72,7 +72,8 @@ def _render_words(session: Any, st: EditState, positions: range) -> tuple[np.nda
 
 
 def _ends(text: str) -> bool:
-    return text.strip().rstrip("»\")'").endswith(SENTENCE_END)
+    t = text.strip().rstrip("»\")'")
+    return t.endswith(SENTENCE_END) and not t.endswith("...")
 
 
 def build_spot(session: Any, i0: int, i1: int, state: EditState | None = None) -> EditSpot:

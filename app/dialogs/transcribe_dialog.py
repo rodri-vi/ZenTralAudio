@@ -1,7 +1,7 @@
 """Ventana que bloquea la aplicación mientras se transcribe y enseña el porcentaje.
 
-El motor solo informa al terminar cada bloque de 30 s de audio (en un M1, cada medio minuto largo).
-Entre dato y dato el porcentaje avanza según lo que tardó el bloque anterior, sin llegar nunca al
+El motor informa por bloques (varias veces en cada uno con la transcripción literal, cada 30 s de audio con
+el motor pequeño). Entre dato y dato el porcentaje avanza según lo que tardó el bloque anterior, sin llegar nunca al
 siguiente dato real: se mueve, pero no promete nada que no haya pasado.
 """
 
@@ -24,11 +24,18 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 
-WINDOW_S = 30.0  # Whisper trabaja en bloques de 30 s
+WINDOW_S = 30.0  # el motor pequeño trabaja en bloques de 30 s
 FIRST_SPEED = 1.1  # segundos de cálculo por segundo de audio, hasta medir el primero
+LITERAL_WINDOW_S = 8.0  # la transcripción literal informa varias veces por bloque
+LITERAL_SPEED = 0.6
 STAGES = {  # fase: (texto, dónde empieza, dónde acaba); reparto medido en un M1
     "transcribe": ("Escuchando y escribiendo lo que se dice…", 0.0, 0.88),
     "align": ("Ajustando dónde empieza y acaba cada palabra…", 0.88, 0.99),
+    "finish": ("Preparando el editor…", 0.99, 1.0),
+}
+LITERAL_STAGES = {  # sale ya alineada: casi todo es una sola fase
+    "transcribe": ("Escuchando y escribiendo lo que se dice, palabra por palabra…", 0.0, 0.98),
+    "align": ("Ajustando dónde empieza y acaba cada palabra…", 0.98, 0.99),
     "finish": ("Preparando el editor…", 0.99, 1.0),
 }
 
@@ -36,9 +43,11 @@ STAGES = {  # fase: (texto, dónde empieza, dónde acaba); reparto medido en un 
 class ProgressEstimate:
     """Porcentaje continuo a partir de datos reales espaciados. Nunca retrocede."""
 
-    def __init__(self, duration_s: float, now: float) -> None:
-        self._step = min(1.0, WINDOW_S / max(0.1, duration_s))  # parte del audio de cada bloque
-        self._expected = min(WINDOW_S, max(0.1, duration_s)) * FIRST_SPEED
+    def __init__(self, duration_s: float, now: float, *, literal: bool = False) -> None:
+        window, speed = (LITERAL_WINDOW_S, LITERAL_SPEED) if literal else (WINDOW_S, FIRST_SPEED)
+        self._stages = LITERAL_STAGES if literal else STAGES
+        self._step = min(1.0, window / max(0.1, duration_s))  # parte del audio de cada bloque
+        self._expected = min(window, max(0.1, duration_s)) * speed + (4.0 if literal else 0.0)  # y cargar el motor
         self._stage = "transcribe"
         self._real = 0.0
         self._since = self._started = now
@@ -63,7 +72,7 @@ class ProgressEstimate:
             self.measured = True
 
     def value(self, now: float) -> float:
-        _text, start, end = STAGES[self._stage]
+        _text, start, end = self._stages[self._stage]
         x = max(0.0, now - self._since) / self._expected
         eased = x * 0.85 if x < 1.0 else 0.85 + 0.14 * (1.0 - math.exp(1.0 - x))
         ahead = self._real + min(self._step, 1.0 - self._real) * eased
@@ -92,14 +101,14 @@ class TranscribeDialog(QDialog):
 
     cancel_requested = Signal()
 
-    def __init__(self, name: str, duration_s: float, parent: QWidget | None = None) -> None:
+    def __init__(self, name: str, duration_s: float, parent: QWidget | None = None, *, literal: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Transcribiendo")
         # Modal de aplicación (no hoja pegada a la barra de título): sale en el centro y bloquea también los menús.
         self.setWindowModality(Qt.WindowModality.ApplicationModal)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint | Qt.WindowType.WindowTitleHint)
         self.setFixedWidth(460)
-        self._estimate = ProgressEstimate(duration_s, time.monotonic())
+        self._estimate = ProgressEstimate(duration_s, time.monotonic(), literal=literal)
         self._finished = False
         self._cancelling = False
 
@@ -118,7 +127,8 @@ class TranscribeDialog(QDialog):
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
-        self.stage = QLabel(STAGES["transcribe"][0])
+        self._texts = LITERAL_STAGES if literal else STAGES
+        self.stage = QLabel(self._texts["transcribe"][0])
         self.stage.setWordWrap(True)
         self.stage.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.left = QLabel(" ")
@@ -151,7 +161,7 @@ class TranscribeDialog(QDialog):
         self.bar.setValue(int(value * 1000))
         self.percent.setText(f"{int(value * 100)} %")
         if not self._cancelling:
-            self.stage.setText(STAGES[self._estimate.stage][0])
+            self.stage.setText(self._texts[self._estimate.stage][0])
             self.left.setText(remaining_text(self._estimate.remaining(now)) or " ")
 
     def _cancel(self) -> None:

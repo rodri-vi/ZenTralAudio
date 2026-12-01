@@ -46,8 +46,12 @@ def _run(command: list[str], *, cwd: Path = ROOT, env: dict[str, str] | None = N
         raise RuntimeError(f"El comando falló con código {proc.returncode}: {' '.join(command)}")
 
 
-def build_icns(svg_path: Path, out_dir: Path) -> Path | None:
-    """Rasteriza el SVG del proyecto a todos los tamaños de icono y crea el .icns."""
+def build_icns(svg_path: Path, out_dir: Path, *, name: str = "ZenTralAudio", small: Path | None = None,
+               margin: float = 0.1) -> Path | None:
+    """Rasteriza un SVG a todos los tamaños de icono y crea el .icns.
+
+    ``small``: dibujo simplificado para 16 y 32 px, donde los detalles no se ven.
+    """
     if shutil.which("iconutil") is None:
         print("iconutil no disponible; la app usará el icono genérico.", flush=True)
         return None
@@ -57,8 +61,9 @@ def build_icns(svg_path: Path, out_dir: Path) -> Path | None:
     from PySide6.QtSvg import QSvgRenderer
 
     _app = QGuiApplication.instance() or QGuiApplication([])
-    renderer = QSvgRenderer(str(svg_path))
-    iconset = out_dir / "ZenTralAudio.iconset"
+    big = QSvgRenderer(str(svg_path))
+    tiny = QSvgRenderer(str(small)) if small is not None else big
+    iconset = out_dir / f"{name}.iconset"
     if iconset.exists():
         shutil.rmtree(iconset)
     iconset.mkdir(parents=True)
@@ -69,13 +74,13 @@ def build_icns(svg_path: Path, out_dir: Path) -> Path | None:
             image.fill(Qt.GlobalColor.transparent)
             painter = QPainter(image)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            # Margen estándar de los iconos de macOS (~10 %).
-            margin = px * 0.1
-            renderer.render(painter, QRectF(margin, margin, px - 2 * margin, px - 2 * margin))
+            edge = px * margin  # ~10 % en los iconos de aplicación
+            renderer = tiny if px <= 32 else big
+            renderer.render(painter, QRectF(edge, edge, px - 2 * edge, px - 2 * edge))
             painter.end()
             suffix = "@2x" if scale == 2 else ""
             image.save(str(iconset / f"icon_{size}x{size}{suffix}.png"))
-    icns = out_dir / "ZenTralAudio.icns"
+    icns = out_dir / f"{name}.icns"
     _run(["iconutil", "-c", "icns", str(iconset), "-o", str(icns)])
     shutil.rmtree(iconset, ignore_errors=True)
     return icns
@@ -191,12 +196,17 @@ def main() -> int:
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
     icns = build_icns(ROOT / "resources" / "icons" / "zentralaudio.svg", BUILD_DIR)
+    icons = ROOT / "resources" / "icons"
+    project_icns = build_icns(icons / "zentralproject.svg", BUILD_DIR, name="ZenTralProject",
+                              small=icons / "zentralproject-small.svg", margin=0.0)
     ffmpeg = stage_ffmpeg(BUILD_DIR)
 
     env = os.environ.copy()
     env["ZENTRALAUDIO_TARGET_ARCH"] = arch
     if icns is not None:
         env["ZENTRALAUDIO_ICNS"] = str(icns)
+    if project_icns is not None:
+        env["ZENTRALAUDIO_PROJECT_ICNS"] = str(project_icns)
     if ffmpeg is not None:
         env["ZENTRALAUDIO_FFMPEG"] = str(ffmpeg)
     _run(

@@ -301,3 +301,18 @@ def test_voice_message_is_shown_whole_and_with_the_task(env):
     assert label.heightForWidth(label.width()) <= label.height()  # cabe entero
     tab.set_voice_progress(None)
     assert "Doble clic" in label.text()
+
+
+@pytest.mark.unit
+def test_project_files_have_their_own_icon():
+    """Negro del tema oscuro con el logo dorado; declarado para los .zentral."""
+    from pathlib import Path
+
+    from app.theme import THEMES
+
+    root = Path(__file__).resolve().parent.parent
+    for name in ("zentralproject.svg", "zentralproject-small.svg"):
+        svg = (root / "resources" / "icons" / name).read_text(encoding="utf-8")
+        assert THEMES["dark"]["BG_MAIN"] in svg and THEMES["dark"]["ACCENT_PRIMARY"] in svg
+    spec = (root / "packaging" / "ZenTralAudio-macos.spec").read_text(encoding="utf-8")
+    assert spec.count('"CFBundleTypeIconFile": PROJECT_ICON') == 1 and spec.count('"UTTypeIconFile": PROJECT_ICON') == 1
