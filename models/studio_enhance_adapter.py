@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 
 from core.exceptions import ModelNotInstalledError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_resampler import resample_audio
@@ -74,8 +75,8 @@ class StudioEnhanceAdapter(BaseModelAdapter):
             source_url="https://huggingface.co/ResembleAI/resemble-enhance",
             estimated_ram_mb=5000,
             limitations_note=(
-                "Mejora tipo estudio: elimina ruido y reverberación y reconstruye la voz a 44,1 kHz. "
-                "Lento en CPU (~5× la duración del audio en un M1): pensado para el resultado final."
+                tr("Mejora tipo estudio: elimina ruido y reverberación y reconstruye la voz a 44,1 kHz. "
+                "Lento en CPU (~5× la duración del audio en un M1): pensado para el resultado final.")
             ),
         )
 
@@ -83,25 +84,25 @@ class StudioEnhanceAdapter(BaseModelAdapter):
         return [
             ParameterSpec(
                 key="model_enhance_nfe",
-                label="Calidad de reconstrucción (pasos)",
+                label=tr("Calidad de reconstrucción (pasos)"),
                 param_type="int",
                 default=32,
                 min_val=16,
                 max_val=64,
                 step=8,
                 decimals=0,
-                tooltip="Más pasos = reconstrucción más fina pero más lenta (32 es un buen equilibrio).",
+                tooltip=tr("Más pasos = reconstrucción más fina pero más lenta (32 es un buen equilibrio)."),
             ),
             ParameterSpec(
                 key="model_enhance_lambd",
-                label="Limpieza adicional en la reconstrucción",
+                label=tr("Limpieza adicional en la reconstrucción"),
                 param_type="float",
                 default=0.5,
                 min_val=0.0,
                 max_val=1.0,
                 step=0.05,
                 decimals=2,
-                tooltip="Cuánto ruido residual elimina además la etapa generativa (0 = nada, 1 = máximo).",
+                tooltip=tr("Cuánto ruido residual elimina además la etapa generativa (0 = nada, 1 = máximo)."),
             ),
         ]
 
@@ -122,11 +123,11 @@ class StudioEnhanceAdapter(BaseModelAdapter):
     def get_status_detail(self) -> str:
         status = self.get_status()
         if status == ModelStatus.NOT_INSTALLED:
-            return "Pesos de Resemble Enhance (~713 MB, SHA-256 verificado) no descargados."
+            return tr("Pesos de Resemble Enhance (~713 MB, SHA-256 verificado) no descargados.")
         if status == ModelStatus.INCOMPATIBLE:
             if not self._denoiser.is_ready_for_inference():
-                return "Requiere MossFormerGAN_SE_16K instalado y su runtime IA (scripts/setup_macos.sh --with-ai)."
-            return "Falta el runtime de Resemble Enhance (scripts/setup_macos.sh --with-enhance)."
+                return tr("Requiere MossFormerGAN_SE_16K instalado y su runtime IA (scripts/setup_macos.sh --with-ai).")
+            return tr("Falta el runtime de Resemble Enhance (scripts/setup_macos.sh --with-enhance).")
         return self.get_capabilities().limitations_note
 
     def load_model(self, device: str = "auto") -> None:
@@ -150,7 +151,7 @@ class StudioEnhanceAdapter(BaseModelAdapter):
 
         # 1. Limpieza con MossFormerGAN (16 kHz).
         if progress_cb:
-            progress_cb(0.15, "Studio Enhance 1/2: eliminando ruido (MossFormerGAN)...")
+            progress_cb(0.15, tr("Studio Enhance 1/2: eliminando ruido (MossFormerGAN)..."))
         denoised = self._denoiser.process(
             mono,
             {"device": "cpu"},
@@ -199,7 +200,7 @@ class StudioEnhanceAdapter(BaseModelAdapter):
                 infer=infer,
                 cancel_token=cancel_token,
                 progress=(
-                    (lambda f: progress_cb(0.30 + 0.20 * f, "Studio Enhance 2/2: reconstruyendo la voz..."))
+                    (lambda f: progress_cb(0.30 + 0.20 * f, tr("Studio Enhance 2/2: reconstruyendo la voz...")))
                     if progress_cb
                     else None
                 ),

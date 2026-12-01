@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from core.exceptions import ValidationError
+from core.i18n import tr
 
 SUPPORTED_INPUT_EXTENSIONS: frozenset[str] = frozenset(
     {
@@ -29,26 +30,27 @@ VALID_BIT_DEPTHS: tuple[int, ...] = (16, 24, 32)
 VALID_MP3_BITRATES_KBPS: tuple[int, ...] = (128, 160, 192, 256, 320)
 
 
-def validate_existing_file(path: str | Path, *, label: str = "archivo") -> Path:
+def validate_existing_file(path: str | Path, *, label: str | None = None) -> Path:
     """Comprueba que la ruta exista y apunte a un archivo regular legible."""
+    label = label or tr("archivo")
     resolved = Path(path).expanduser()
     if not resolved.exists():
-        raise ValidationError(f"El {label} no existe: {resolved}")
+        raise ValidationError(tr("El {0} no existe: {1}").format(label, resolved))
     if not resolved.is_file():
-        raise ValidationError(f"La ruta de {label} no es un archivo válido: {resolved}")
+        raise ValidationError(tr("La ruta de {0} no es un archivo válido: {1}").format(label, resolved))
     if resolved.stat().st_size == 0:
-        raise ValidationError(f"El {label} está vacío (0 bytes): {resolved}")
+        raise ValidationError(tr("El {0} está vacío (0 bytes): {1}").format(label, resolved))
     return resolved.resolve()
 
 
 def validate_audio_input_path(path: str | Path) -> Path:
     """Valida un archivo de entrada de audio por existencia, tamaño y extensión."""
-    resolved = validate_existing_file(path, label="archivo de audio")
+    resolved = validate_existing_file(path, label=tr("archivo de audio"))
     ext = resolved.suffix.lower()
     if ext not in SUPPORTED_INPUT_EXTENSIONS:
         raise ValidationError(
-            f"Extensión de audio no soportada: '{ext or '(sin extensión)'}'.",
-            details=f"Extensiones admitidas: {', '.join(sorted(SUPPORTED_INPUT_EXTENSIONS))}",
+            tr("Extensión de audio no soportada: '{0}'.").format(ext or tr('(sin extensión)')),
+            details=tr("Extensiones admitidas: {0}").format(', '.join(sorted(SUPPORTED_INPUT_EXTENSIONS))),
         )
     return resolved
 
@@ -62,13 +64,13 @@ def validate_numeric_range(
 ) -> float:
     """Valida que un valor numérico sea finito y esté dentro de [min_value, max_value]."""
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValidationError(f"El parámetro '{name}' debe ser numérico, recibido {type(value).__name__}.")
+        raise ValidationError(tr("El parámetro '{0}' debe ser numérico, recibido {1}.").format(name, type(value).__name__))
     numeric = float(value)
     if not math.isfinite(numeric):
-        raise ValidationError(f"El parámetro '{name}' contiene un valor no finito ({numeric}).")
+        raise ValidationError(tr("El parámetro '{0}' contiene un valor no finito ({1}).").format(name, numeric))
     if numeric < min_value or numeric > max_value:
         raise ValidationError(
-            f"El parámetro '{name}' ({numeric}) está fuera de rango [{min_value}, {max_value}]."
+            tr("El parámetro '{0}' ({1}) está fuera de rango [{2}, {3}].").format(name, numeric, min_value, max_value)
         )
     return numeric
 
@@ -85,30 +87,30 @@ def validate_export_target(
     fmt = export_format.lower().strip()
     if fmt not in SUPPORTED_EXPORT_FORMATS:
         raise ValidationError(
-            f"Formato de exportación no válido: '{export_format}'.",
-            details=f"Formatos disponibles: {', '.join(sorted(SUPPORTED_EXPORT_FORMATS))}",
+            tr("Formato de exportación no válido: '{0}'.").format(export_format),
+            details=tr("Formatos disponibles: {0}").format(', '.join(sorted(SUPPORTED_EXPORT_FORMATS))),
         )
 
     if sample_rate not in VALID_SAMPLE_RATES:
         raise ValidationError(
-            f"Frecuencia de muestreo de exportación no válida: {sample_rate} Hz.",
-            details=f"Frecuencias permitidas: {VALID_SAMPLE_RATES}",
+            tr("Frecuencia de muestreo de exportación no válida: {0} Hz.").format(sample_rate),
+            details=tr("Frecuencias permitidas: {0}").format(VALID_SAMPLE_RATES),
         )
 
     target = Path(output_path).expanduser().resolve()
     if not target.parent.exists():
-        raise ValidationError(f"La carpeta de destino no existe: {target.parent}")
+        raise ValidationError(tr("La carpeta de destino no existe: {0}").format(target.parent))
 
     if source_path is not None and target == source_path.resolve():
         raise ValidationError(
-            "Por seguridad no se permite sobrescribir directamente el archivo original de entrada.",
-            details="Elige otro nombre o carpeta para conservar siempre intacta la grabación fuente.",
+            tr("Por seguridad no se permite sobrescribir directamente el archivo original de entrada."),
+            details=tr("Elige otro nombre o carpeta para conservar siempre intacta la grabación fuente."),
         )
 
     if target.exists() and not allow_overwrite:
         raise ValidationError(
-            f"El archivo de destino ya existe: {target.name}",
-            details="Confirma la sobrescritura o cambia el nombre del archivo de salida.",
+            tr("El archivo de destino ya existe: {0}").format(target.name),
+            details=tr("Confirma la sobrescritura o cambia el nombre del archivo de salida."),
         )
 
     return target

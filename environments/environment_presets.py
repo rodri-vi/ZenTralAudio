@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.i18n import tr
 from core.paths import AppPaths
 from environments.ambience_manager import AmbienceManager, ResourceStatus
 from environments.environment_catalog import EnvironmentCatalog
@@ -25,8 +26,8 @@ def build_environment_ui_state(
         res_id = layer.get("resource_id")
         file_path: str | None = None
         filename: str | None = None
-        status_text = "Sin archivo asignado"
-        license_info = "Asigna un archivo WAV/FLAC/MP3 local con 'Archivo...'."
+        status_text = tr("Sin archivo asignado")
+        license_info = tr("Asigna un archivo WAV/FLAC/MP3 local con 'Archivo...'.")
 
         if res_id:
             res = amb_manager.get_resource(str(res_id))
@@ -36,15 +37,15 @@ def build_environment_ui_state(
                 if st == ResourceStatus.AVAILABLE:
                     file_path = str(local)
                     filename = res.filename
-                    status_text = "Disponible"
+                    status_text = tr("Disponible")
                 else:
                     status_text = st.label
-                license_info = f"{res.source} | {res.license} | {res.restrictions}"
+                license_info = f"{res.source} | {res.license} | {tr(res.restrictions)}"
 
         layers_ui.append(
             {
                 "layer_id": str(layer["layer_id"]),
-                "name": str(layer["name"]),
+                "name": tr(str(layer["name"])),
                 "resource_id": res_id,
                 "file_path": file_path,
                 "filename": filename,

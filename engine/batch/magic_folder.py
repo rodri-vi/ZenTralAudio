@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from core.i18n import tr
 from core.validation import SUPPORTED_INPUT_EXTENSIONS
 
 logger = logging.getLogger("zentralaudio.magic_folder")
@@ -153,7 +154,7 @@ def process_file(
     before = None
     if mode == "auto" or current_state is None:
         if progress_cb:
-            progress_cb(0.05, f"Diagnosticando {source.name}...")
+            progress_cb(0.05, tr("Diagnosticando {0}...").format(source.name))
         quality = score_quality(buffer)
         before = quality.overall if quality else None
         report = analyze_recording(buffer, codec_name=meta.codec_name, quality=quality)

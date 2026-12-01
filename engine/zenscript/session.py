@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from core.i18n import tr
 from engine.zenscript.analysis import Features, compute_features, refine_boundaries
 from engine.zenscript.disfluency import tidy_text
 from engine.zenscript.model import EditSettings, EditState, ZWord, segments_of
@@ -136,9 +137,9 @@ class ZenScriptSession:
 
         wid = PATCH_ID_BASE + len(self.patch_meta)
         if audio.shape[0] != self.samples.shape[0]:
-            raise ValueError("El fragmento debe tener los mismos canales que la grabación.")
+            raise ValueError(tr("El fragmento debe tener los mismos canales que la grabación."))
         if not np.all(np.isfinite(audio)):
-            raise ValueError("El fragmento contiene audio dañado.")
+            raise ValueError(tr("El fragmento contiene audio dañado."))
         dur = audio.shape[1] / self.sample_rate
         if span is not None:
             start, end = max(0.0, float(span[0])), min(dur, float(span[1]))
@@ -187,7 +188,7 @@ class ZenScriptSession:
         ``mono_source``: de dónde sale ese mono (``engine.dsp.downmix``), para sacar igual el de los fragmentos.
         """
         if samples.shape[1] != self.samples.shape[1]:
-            raise ValueError("El audio no coincide con el de la sesión (duración distinta).")
+            raise ValueError(tr("El audio no coincide con el de la sesión (duración distinta)."))
         new = type(self)(samples, self.sample_rate, self.words, language=self.language,
                          source_path=self.source_path, fingerprint=self.fingerprint)
         for wid, meta in list(self.patch_meta.items()):
@@ -275,10 +276,10 @@ class ZenScriptSession:
     def load(cls, path: Path, samples: np.ndarray, sample_rate: int, mono_source: str = "mix") -> ZenScriptSession:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if int(data.get("version", 0)) > PROJECT_VERSION:
-            raise ValueError("El proyecto se creó con una versión más nueva de ZenTralAudio.")
+            raise ValueError(tr("El proyecto se creó con una versión más nueva de ZenTralAudio."))
         src = data.get("source") or {}
         if int(src.get("frames", -1)) != samples.shape[1] or int(src.get("sample_rate", -1)) != sample_rate:
-            raise ValueError("El audio no coincide con el del proyecto (duración o frecuencia distintas).")
+            raise ValueError(tr("El audio no coincide con el del proyecto (duración o frecuencia distintas)."))
         words = [ZWord(**w) for w in data["words"]]
         session = cls(samples, sample_rate, words, language=data.get("language"),
                       source_path=src.get("path"), fingerprint=src.get("sha256"))
@@ -301,7 +302,7 @@ class ZenScriptSession:
                     session._rewrite.add(int(meta["id"]))
                 wid = session._add_conformed(audio, meta, edges, span, mono_source)
                 if wid != int(meta["id"]):
-                    raise ValueError("Proyecto dañado: los fragmentos de Voice Patch no coinciden.")
+                    raise ValueError(tr("Proyecto dañado: los fragmentos de Voice Patch no coinciden."))
                 session.patch_meta[wid]["created_at"] = meta.get("created_at", "")
         h = session.history
         h.current = EditState.from_dict(data["state"])

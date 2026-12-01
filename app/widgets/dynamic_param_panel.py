@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.theme import Palette
+from core.i18n import tr
 
 
 @dataclass
@@ -61,10 +62,10 @@ class DynamicParamPanel(QWidget):
         outer.setSpacing(6)
 
         header = QHBoxLayout()
-        title = QLabel("Parámetros Avanzados Reales de la Cadena")
+        title = QLabel(tr("Parámetros Avanzados Reales de la Cadena"))
         title.setStyleSheet(f"color: {Palette.ACCENT_SECONDARY}; font-weight: 600;")
-        self._reset_btn = QPushButton("Restablecer valores")
-        self._reset_btn.setToolTip("Devuelve los parámetros avanzados a los valores del preset/modelo.")
+        self._reset_btn = QPushButton(tr("Restablecer valores"))
+        self._reset_btn.setToolTip(tr("Devuelve los parámetros avanzados a los valores del preset/modelo."))
         self._reset_btn.clicked.connect(self.reset_requested.emit)
         header.addWidget(title)
         header.addStretch(1)
@@ -92,7 +93,7 @@ class DynamicParamPanel(QWidget):
         self._values.clear()
 
         if not definitions:
-            empty_lbl = QLabel("No hay parámetros avanzados configurables para la selección actual.")
+            empty_lbl = QLabel(tr("No hay parámetros avanzados configurables para la selección actual."))
             empty_lbl.setObjectName("SecondaryText")
             self._container_layout.addWidget(empty_lbl)
             self._container_layout.addStretch(1)
@@ -130,7 +131,7 @@ class DynamicParamPanel(QWidget):
                 grid.addWidget(lbl, row, 0)
 
                 if param.param_type == "bool":
-                    chk = QCheckBox("Activado")
+                    chk = QCheckBox(tr("Activado"))
                     chk.setChecked(bool(current_val))
                     chk.setToolTip(param.tooltip)
                     chk.toggled.connect(lambda checked, k=param.key: self._on_value_edited(k, bool(checked)))

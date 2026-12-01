@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from core.i18n import tr
 from engine.audio_types import AudioBuffer
 from engine.dsp.loudness import integrated_loudness
 
@@ -195,16 +196,15 @@ def analyze_recording(buffer: AudioBuffer, *, codec_name: str = "", quality=None
     bandwidth = effective_bandwidth(mono, sr)
     metrics["bandwidth_hz"] = bandwidth
     if bandwidth < 5000:
-        findings.append(Finding("bandwidth", "Calidad telefónica",
-            f"La voz solo llega a {bandwidth / 1000:.1f} kHz: grabación de teléfono o videollamada. "
-            "Falta brillo y presencia; la IA generativa puede reconstruirlos.", "problem"))
+        findings.append(Finding("bandwidth", tr("Calidad telefónica"),
+            tr("La voz solo llega a {0:.1f} kHz: grabación de teléfono o videollamada. Falta brillo y "
+               "presencia; la IA generativa puede reconstruirlos.").format(bandwidth / 1000), "problem"))
     elif bandwidth < 10000:
-        findings.append(Finding("bandwidth", "Ancho de banda limitado",
-            f"La voz llega a {bandwidth / 1000:.1f} kHz (compresión o micrófono modesto). "
-            "Suena algo apagada.", "warning"))
+        findings.append(Finding("bandwidth", tr("Ancho de banda limitado"),
+            tr("La voz llega a {0:.1f} kHz (compresión o micrófono modesto). Suena algo apagada.").format(bandwidth / 1000), "warning"))
     else:
-        findings.append(Finding("bandwidth", "Banda completa",
-            f"La voz conserva frecuencias hasta {bandwidth / 1000:.1f} kHz.", "ok"))
+        findings.append(Finding("bandwidth", tr("Banda completa"),
+            tr("La voz conserva frecuencias hasta {0:.1f} kHz.").format(bandwidth / 1000), "ok"))
 
     # Ruido de fondo (diferencia entre voz y pausas)
     levels = frame_levels_db(mono, sr)
@@ -217,13 +217,13 @@ def analyze_recording(buffer: AudioBuffer, *, codec_name: str = "", quality=None
     snr = voice - floor
     metrics["snr_db"] = snr
     if snr < 20:
-        findings.append(Finding("noise", "Mucho ruido de fondo",
-            f"El ruido está solo {snr:.0f} dB por debajo de la voz.", "problem"))
+        findings.append(Finding("noise", tr("Mucho ruido de fondo"),
+            tr("El ruido está solo {0:.0f} dB por debajo de la voz.").format(snr), "problem"))
     elif snr < 32:
-        findings.append(Finding("noise", "Ruido de fondo audible",
-            f"El ruido está {snr:.0f} dB por debajo de la voz; se nota en las pausas.", "warning"))
+        findings.append(Finding("noise", tr("Ruido de fondo audible"),
+            tr("El ruido está {0:.0f} dB por debajo de la voz; se nota en las pausas.").format(snr), "warning"))
     else:
-        findings.append(Finding("noise", "Fondo limpio", f"El ruido está {snr:.0f} dB por debajo de la voz.", "ok"))
+        findings.append(Finding("noise", tr("Fondo limpio"), tr("El ruido está {0:.0f} dB por debajo de la voz.").format(snr), "ok"))
 
     if quality is not None:
         metrics["quality_overall"] = quality.overall
@@ -232,38 +232,38 @@ def analyze_recording(buffer: AudioBuffer, *, codec_name: str = "", quality=None
         noise_ok = next((f for f in findings if f.key == "noise" and f.severity == "ok"), None)
         if quality.background < 3.0 and noise_ok is not None:
             findings.remove(noise_ok)
-            findings.append(Finding("noise", "Ruido mezclado con la voz",
-                f"Las pausas están limpias, pero hay ruido o artefactos mientras se habla "
-                f"(nota del fondo {quality.background:.1f}/5).", "problem"))
+            findings.append(Finding("noise", tr("Ruido mezclado con la voz"),
+                tr("Las pausas están limpias, pero hay ruido o artefactos mientras se habla (nota del fondo "
+                   "{0:.1f}/5).").format(quality.background), "problem"))
         if quality.speech < 3.0:
-            findings.append(Finding("degraded", "Voz degradada",
-                f"La propia voz suena distorsionada o pobre (nota de la voz {quality.speech:.1f}/5).", "warning"))
+            findings.append(Finding("degraded", tr("Voz degradada"),
+                tr("La propia voz suena distorsionada o pobre (nota de la voz {0:.1f}/5).").format(quality.speech), "warning"))
 
     # Saturación
     clips = clipping_events(samples)
     metrics["clipping_events"] = float(clips)
     if clips >= 10:
-        findings.append(Finding("clipping", "Voz saturada",
-            f"{clips} tramos llegan al techo digital (distorsión). El Modelo 5 está entrenado para repararla.", "problem"))
+        findings.append(Finding("clipping", tr("Voz saturada"),
+            tr("{0} tramos llegan al techo digital (distorsión). El Modelo 5 está entrenado para repararla.").format(clips), "problem"))
     elif clips > 0:
-        findings.append(Finding("clipping", "Algún pico saturado", f"{clips} tramo(s) recortados.", "warning"))
+        findings.append(Finding("clipping", tr("Algún pico saturado"), tr("{0} tramo(s) recortados.").format(clips), "warning"))
 
     # Zumbido eléctrico
     hum = hum_frequency(mono, sr)
     if hum:
         metrics["hum_hz"] = hum
-        findings.append(Finding("hum", f"Zumbido eléctrico de {hum:.0f} Hz",
-            f"Hay un zumbido de red ({hum:.0f} Hz y armónicos), típico de cables o masa.", "warning"))
+        findings.append(Finding("hum", tr("Zumbido eléctrico de {0:.0f} Hz").format(hum),
+            tr("Hay un zumbido de red ({0:.0f} Hz y armónicos), típico de cables o masa.").format(hum), "warning"))
 
     # Reverberación
     rt60 = estimate_rt60(mono, sr)
     metrics["rt60_s"] = rt60
     if math.isfinite(rt60):
         if rt60 > RT60_HIGH:
-            findings.append(Finding("reverb", "Mucha reverberación",
-                "La voz tarda en apagarse: sala con eco o micrófono lejano.", "problem"))
+            findings.append(Finding("reverb", tr("Mucha reverberación"),
+                tr("La voz tarda en apagarse: sala con eco o micrófono lejano."), "problem"))
         elif rt60 > RT60_MEDIUM:
-            findings.append(Finding("reverb", "Algo de reverberación", "Se percibe la sala.", "warning"))
+            findings.append(Finding("reverb", tr("Algo de reverberación"), tr("Se percibe la sala."), "warning"))
 
     # Nivel
     lufs = integrated_loudness(samples, sr)
@@ -272,22 +272,22 @@ def analyze_recording(buffer: AudioBuffer, *, codec_name: str = "", quality=None
     metrics["peak_db"] = peak_db
     if math.isfinite(lufs):
         if lufs < -30:
-            findings.append(Finding("level", "Volumen muy bajo", f"{lufs:.0f} LUFS (lo habitual en podcast es −16).", "warning"))
+            findings.append(Finding("level", tr("Volumen muy bajo"), tr("{0:.0f} LUFS (lo habitual en podcast es −16).").format(lufs), "warning"))
         else:
-            findings.append(Finding("level", "Volumen", f"{lufs:.0f} LUFS, pico {peak_db:.1f} dBFS.", "info"))
+            findings.append(Finding("level", tr("Volumen"), tr("{0:.0f} LUFS, pico {1:.1f} dBFS.").format(lufs, peak_db), "info"))
 
     # Estéreo falso
     if samples.shape[0] == 2 and np.allclose(samples[0], samples[1], atol=1e-6):
-        findings.append(Finding("dual_mono", "Estéreo falso",
-            "Los dos canales son idénticos: se procesa como mono (la mitad de tiempo).", "info"))
+        findings.append(Finding("dual_mono", tr("Estéreo falso"),
+            tr("Los dos canales son idénticos: se procesa como mono (la mitad de tiempo)."), "info"))
 
     # Códec de origen
     codec = (codec_name or "").upper()
     lossy = next((c for c in ("MP2", "MP3", "AAC", "OPUS", "VORBIS", "AMR", "GSM") if c in codec), None)
     if lossy:
-        findings.append(Finding("codec", f"Audio comprimido ({lossy})",
-            "El original viene de un formato con pérdida; los artefactos de compresión no se pueden "
-            "eliminar con filtros, pero sí regenerando la voz.", "info"))
+        findings.append(Finding("codec", tr("Audio comprimido ({0})").format(lossy),
+            tr("El original viene de un formato con pérdida; los artefactos de compresión no se pueden "
+            "eliminar con filtros, pero sí regenerando la voz."), "info"))
 
     findings.sort(key=lambda f: -SEVERITY_ORDER[f.severity])
     return DiagnosticReport(findings=findings, recommendation=recommend(metrics, findings), metrics=metrics)
@@ -298,20 +298,20 @@ def recommend(metrics: dict[str, float], findings: list[Finding]) -> Recommendat
     reasons: list[str] = []
     if keys.get("clipping") == "problem":
         return Recommendation("voicefixer", "maximum_recovery",
-            ["La saturación solo se repara regenerando la voz; el Modelo 5 está entrenado para ello."])
+            [tr("La saturación solo se repara regenerando la voz; el Modelo 5 está entrenado para ello.")])
     if keys.get("bandwidth") in ("problem", "warning") or keys.get("codec"):
-        reasons.append("Falta ancho de banda o hay compresión: hay que reconstruir la voz, no filtrarla.")
+        reasons.append(tr("Falta ancho de banda o hay compresión: hay que reconstruir la voz, no filtrarla."))
         if keys.get("noise") == "problem" or keys.get("reverb") == "problem":
-            reasons.append("Además se eliminará el ruido y la reverberación.")
+            reasons.append(tr("Además se eliminará el ruido y la reverberación."))
         return Recommendation("studio_enhance", "podcast_enhance", reasons)
     if keys.get("reverb") == "problem":
         return Recommendation("mossformer2_se_48k", "echo_removal",
-            ["La reverberación es el problema principal: el Modelo 2 la reduce manteniendo 48 kHz."])
+            [tr("La reverberación es el problema principal: el Modelo 2 la reduce manteniendo 48 kHz.")])
     if keys.get("noise") == "problem":
         return Recommendation("deepfilternet3", "heavy_noise",
-            ["Banda completa con mucho ruido: el Modelo 1 lo elimina rápido sin perder agudos."])
+            [tr("Banda completa con mucho ruido: el Modelo 1 lo elimina rápido sin perder agudos.")])
     if keys.get("noise") == "warning":
         return Recommendation("deepfilternet3", "noise_removal",
-            ["Ruido moderado: limpieza rápida conservando la voz original."])
+            [tr("Ruido moderado: limpieza rápida conservando la voz original.")])
     return Recommendation("deepfilternet3", "natural_voice",
-        ["La grabación ya es buena: basta un retoque suave para no alterar la voz."])
+        [tr("La grabación ya es buena: basta un retoque suave para no alterar la voz.")])

@@ -15,6 +15,7 @@ import numpy as np
 import soundfile as sf
 
 from core.exceptions import ModelInferenceError, ModelLoadError, ModelNotInstalledError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -59,8 +60,8 @@ class MossFormer2Adapter(BaseModelAdapter):
             source_url="https://huggingface.co/alibabasglab/MossFormer2_SE_48K",
             estimated_ram_mb=1400,
             limitations_note=(
-                "Modelo de 48 kHz mono (en estéreo procesa canales de forma independiente). "
-                "Aplica segmentación por bloques con solapamiento para evitar el límite de 20s del motor upstream."
+                tr("Modelo de 48 kHz mono (en estéreo procesa canales de forma independiente). "
+                "Aplica segmentación por bloques con solapamiento para evitar el límite de 20s del motor upstream.")
             ),
         )
 
@@ -68,14 +69,14 @@ class MossFormer2Adapter(BaseModelAdapter):
         return [
             ParameterSpec(
                 key="model_chunk_seconds",
-                label="Duración de segmento (MossFormer2)",
+                label=tr("Duración de segmento (MossFormer2)"),
                 param_type="int",
                 default=12,
                 min_val=6,
                 max_val=18,
                 step=2,
                 unit="s",
-                tooltip="Divide audios largos en bloques seguros de hasta 18 s con solapamiento cruzado.",
+                tooltip=tr("Divide audios largos en bloques seguros de hasta 18 s con solapamiento cruzado."),
             )
         ]
 
@@ -96,17 +97,17 @@ class MossFormer2Adapter(BaseModelAdapter):
     def get_status_detail(self) -> str:
         st = self.get_status()
         if st == ModelStatus.NOT_INSTALLED:
-            return "Pesos (~222 MB, SHA-256 verificado) no descargados."
+            return tr("Pesos (~222 MB, SHA-256 verificado) no descargados.")
         if st == ModelStatus.INCOMPATIBLE:
             return (
-                "Pesos presentes, pero falta el runtime 'clearvoice' o un entorno aislado en "
-                "models_data/mossformer2_se_48k/.venv."
+                tr("Pesos presentes, pero falta el runtime 'clearvoice' o un entorno aislado en "
+                "models_data/mossformer2_se_48k/.venv.")
             )
         return self.get_capabilities().limitations_note
 
     def load_model(self, device: str = "auto") -> None:
         if not self.manager.is_weights_present(self.MODEL_ID):
-            raise ModelNotInstalledError("MossFormer2_SE_48K no está descargado en models_data/.")
+            raise ModelNotInstalledError(tr("MossFormer2_SE_48K no está descargado en models_data/."))
         if find_isolated_python(self.manager.model_dir(self.MODEL_ID)) is not None:
             return
         if self._cv_instance is not None:
@@ -115,7 +116,7 @@ class MossFormer2Adapter(BaseModelAdapter):
             from clearvoice import ClearVoice  # type: ignore[import-not-found]
         except Exception as exc:
             raise ModelLoadError(
-                "El paquete 'clearvoice' no está instalado en este entorno.",
+                tr("El paquete 'clearvoice' no está instalado en este entorno."),
                 details=str(exc),
             ) from exc
 
@@ -133,7 +134,7 @@ class MossFormer2Adapter(BaseModelAdapter):
             self._tmp_workdir = work
         except Exception as exc:
             shutil.rmtree(work, ignore_errors=True)
-            raise ModelLoadError("No se pudo inicializar MossFormer2_SE_48K.", details=str(exc)) from exc
+            raise ModelLoadError(tr("No se pudo inicializar MossFormer2_SE_48K."), details=str(exc)) from exc
         finally:
             os.chdir(prev_cwd)
 
@@ -201,7 +202,7 @@ class MossFormer2Adapter(BaseModelAdapter):
             try:
                 out = self._cv_instance(input_path=str(in_wav), online_write=False)
             except Exception as exc:
-                raise ModelInferenceError("Error en inferencia de MossFormer2_SE_48K.", details=str(exc)) from exc
+                raise ModelInferenceError(tr("Error en inferencia de MossFormer2_SE_48K."), details=str(exc)) from exc
             finally:
                 os.chdir(prev_cwd)
             arr = np.asarray(out, dtype=np.float32).reshape(1, -1)
@@ -250,7 +251,7 @@ class MossFormer2Adapter(BaseModelAdapter):
                 acc[pos:end] += seg_out * w
                 weights[pos:end] += w
                 if progress_cb:
-                    progress_cb(0.2 + 0.3 * (end / float(total_len)), "Procesando MossFormer2_SE_48K...")
+                    progress_cb(0.2 + 0.3 * (end / float(total_len)), tr("Procesando MossFormer2_SE_48K..."))
                 if end >= total_len:
                     break
                 pos += step

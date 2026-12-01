@@ -13,6 +13,7 @@ from typing import Any
 import requests
 
 from core.exceptions import IntegrityCheckError, ResourceDownloadError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from models.model_manager import compute_sha256
@@ -30,9 +31,9 @@ class ResourceStatus(str, Enum):
     @property
     def label(self) -> str:
         mapping = {
-            ResourceStatus.AVAILABLE: "Disponible",
-            ResourceStatus.NOT_DOWNLOADED: "No descargado",
-            ResourceStatus.DOWNLOADING: "Descargando",
+            ResourceStatus.AVAILABLE: tr("Disponible"),
+            ResourceStatus.NOT_DOWNLOADED: tr("No descargado"),
+            ResourceStatus.DOWNLOADING: tr("Descargando"),
             ResourceStatus.ERROR: "Error",
             ResourceStatus.INCOMPATIBLE: "Incompatible",
         }
@@ -131,11 +132,11 @@ class AmbienceManager:
         out: list[dict[str, Any]] = []
         for res in self._resources.values():
             st = self.get_status(res.id)
-            kind_lbl = f"{'IR' if res.kind == 'ir' else 'Ambiente'} ({res.environment_id})"
+            kind_lbl = f"{'IR' if res.kind == 'ir' else tr('Ambiente')} ({res.environment_id})"
             out.append(
                 {
                     "id": res.id,
-                    "name": res.name,
+                    "name": tr(res.name),
                     "kind": res.kind,
                     "kind_label": kind_lbl,
                     "source_author": f"{res.source} — {res.author}",
@@ -144,7 +145,7 @@ class AmbienceManager:
                     "download_url": res.download_url,
                     "status_code": st.value,
                     "status_label": st.label,
-                    "restrictions": res.restrictions,
+                    "restrictions": tr(res.restrictions),
                     "local_path": str(self.resolve_local_path(res)),
                 }
             )
@@ -160,12 +161,12 @@ class AmbienceManager:
     ) -> Path:
         if not user_consented:
             raise ResourceDownloadError(
-                "Descarga rechazada: se requiere consentimiento expreso del usuario."
+                tr("Descarga rechazada: se requiere consentimiento expreso del usuario.")
             )
         res = self.get_resource(resource_id)
         if res is None or not res.download_url:
             raise ResourceDownloadError(
-                f"El recurso '{resource_id}' no tiene URL directa configurada.",
+                tr("El recurso '{0}' no tiene URL directa configurada.").format(resource_id),
                 details=res.restrictions if res else None,
             )
 
@@ -195,19 +196,19 @@ class AmbienceManager:
                         downloaded += len(chunk)
                         if progress_cb:
                             frac = (downloaded / float(total)) if total > 0 else 0.5
-                            progress_cb(min(0.95, frac), f"Descargando {res.name}...")
+                            progress_cb(min(0.95, frac), tr("Descargando {0}...").format(res.name))
         except requests.RequestException as exc:
-            raise ResourceDownloadError(f"Error descargando '{res.name}'.", details=str(exc)) from exc
+            raise ResourceDownloadError(tr("Error descargando '{0}'.").format(res.name), details=str(exc)) from exc
 
         if part.stat().st_size == 0:
             part.unlink(missing_ok=True)
-            raise ResourceDownloadError(f"El recurso '{res.name}' resultó vacío.")
+            raise ResourceDownloadError(tr("El recurso '{0}' resultó vacío.").format(res.name))
 
         if res.sha256:
             actual = compute_sha256(part)
             if actual != res.sha256.lower():
                 part.unlink(missing_ok=True)
-                raise IntegrityCheckError(f"SHA-256 inválido para '{res.filename}'.")
+                raise IntegrityCheckError(tr("SHA-256 inválido para '{0}'.").format(res.filename))
         else:
             logger.info("Recurso '%s' guardado sin hash SHA-256 oficial en origen.", res.filename)
 

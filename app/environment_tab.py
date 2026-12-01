@@ -25,22 +25,23 @@ from app.theme import Palette
 from app.widgets.ambience_layer_widget import AmbienceLayerWidget
 from app.widgets.knob import KnobControl
 from app.widgets.reverb_panel import KnobSection, ReverbPanel
+from core.i18n import tr
 
 BUILTIN_ENVIRONMENT_NAMES: list[tuple[str, str]] = [
-    ("estudio", "Estudio de grabación"),
-    ("habitacion", "Habitación"),
-    ("oficina", "Oficina"),
-    ("pasillo", "Pasillo"),
-    ("wc_bano", "WC o baño"),
-    ("restaurante", "Restaurante"),
-    ("cafeteria", "Cafetería"),
-    ("iglesia", "Iglesia"),
-    ("estacion", "Estación"),
-    ("calle", "Calle"),
-    ("exterior_urbano", "Exterior urbano"),
-    ("bosque", "Bosque"),
-    ("playa", "Playa"),
-    ("montana", "Montaña"),
+    ("estudio", tr("Estudio de grabación")),
+    ("habitacion", tr("Habitación")),
+    ("oficina", tr("Oficina")),
+    ("pasillo", tr("Pasillo")),
+    ("wc_bano", tr("WC o baño")),
+    ("restaurante", tr("Restaurante")),
+    ("cafeteria", tr("Cafetería")),
+    ("iglesia", tr("Iglesia")),
+    ("estacion", tr("Estación")),
+    ("calle", tr("Calle")),
+    ("exterior_urbano", tr("Exterior urbano")),
+    ("bosque", tr("Bosque")),
+    ("playa", tr("Playa")),
+    ("montana", tr("Montaña")),
 ]
 
 
@@ -70,10 +71,10 @@ class EnvironmentTab(QWidget):
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(10)
 
-        top_group = QGroupBox("Entorno Acústico Destino")
+        top_group = QGroupBox(tr("Entorno Acústico Destino"))
         top_layout = QHBoxLayout(top_group)
 
-        self._enable_env_chk = QCheckBox("Activar simulación de ambiente acústico")
+        self._enable_env_chk = QCheckBox(tr("Activar simulación de ambiente acústico"))
         self._enable_env_chk.setChecked(False)
         self._enable_env_chk.setStyleSheet("font-weight: 600;")
         self._enable_env_chk.toggled.connect(self.environment_enabled_toggled.emit)
@@ -86,13 +87,13 @@ class EnvironmentTab(QWidget):
         )
         self._env_combo.currentIndexChanged.connect(lambda: self._refresh_description())
 
-        self._resources_btn = QPushButton("Gestor de recursos ambientales...")
-        self._resources_btn.setToolTip("Descargar bajo consentimiento o gestionar archivos de ambiente e IRs.")
+        self._resources_btn = QPushButton(tr("Gestor de recursos ambientales..."))
+        self._resources_btn.setToolTip(tr("Descargar bajo consentimiento o gestionar archivos de ambiente e IRs."))
         self._resources_btn.clicked.connect(self.manage_resources_requested.emit)
 
         top_layout.addWidget(self._enable_env_chk)
         top_layout.addSpacing(12)
-        top_layout.addWidget(QLabel("Ambiente:"))
+        top_layout.addWidget(QLabel(tr("Ambiente:")))
         top_layout.addWidget(self._env_combo, stretch=1)
         top_layout.addWidget(self._resources_btn)
         # Separador horizontal entre cabecera y espacio de trabajo acústico.
@@ -120,10 +121,10 @@ class EnvironmentTab(QWidget):
         self.reverb_panel = ReverbPanel(self._on_knob_changed)
         self._ir_status_lbl = QLabel("")
         self._ir_status_lbl.setObjectName("SecondaryText")
-        self._load_ir_btn = QPushButton("Cargar IR local...")
-        self._load_ir_btn.setToolTip("Cargar una respuesta impulsional WAV/FLAC real para convolución.")
+        self._load_ir_btn = QPushButton(tr("Cargar IR local..."))
+        self._load_ir_btn.setToolTip(tr("Cargar una respuesta impulsional WAV/FLAC real para convolución."))
         self._load_ir_btn.clicked.connect(self._browse_ir_file)
-        self._clear_ir_btn = QPushButton("Quitar IR local")
+        self._clear_ir_btn = QPushButton(tr("Quitar IR local"))
         self._clear_ir_btn.setEnabled(False)
         self._clear_ir_btn.clicked.connect(self.clear_ir_requested.emit)
         self.reverb_panel.header.addWidget(self._ir_status_lbl)
@@ -144,7 +145,7 @@ class EnvironmentTab(QWidget):
         reverb_scroll.setMinimumHeight(190)
         splitter.addWidget(reverb_scroll)
 
-        mixer_group = QGroupBox("Mezclador de Capas Ambientales")
+        mixer_group = QGroupBox(tr("Mezclador de Capas Ambientales"))
         mix_layout = QVBoxLayout(mixer_group)
         mix_layout.setSpacing(8)
 
@@ -152,16 +153,16 @@ class EnvironmentTab(QWidget):
         mixer_body.setSpacing(12)
         master_section = KnobSection("AMBIENCE", Palette.ACCENT_PRIMARY)
         self._master_vol_control = KnobControl(
-            "Level", minimum=0, maximum=150, value=60, formatter=lambda v: f"{v} %",
+            tr("Level"), minimum=0, maximum=150, value=60, formatter=lambda v: f"{v} %",
             accent=Palette.ACCENT_PRIMARY, diameter=64,
-            tooltip="Volumen general de todas las capas de ambiente.",
+            tooltip=tr("Volumen general de todas las capas de ambiente."),
         )
         self._master_vol_slider = self._master_vol_control.knob
         self._master_vol_lbl = self._master_vol_control.value_label
         self._master_vol_slider.valueChanged.connect(self._on_master_vol_changed)
-        self._add_layer_btn = QPushButton("+ Añadir capa...")
+        self._add_layer_btn = QPushButton(tr("+ Añadir capa..."))
         self._add_layer_btn.setObjectName("SecondaryAccentButton")
-        self._add_layer_btn.setToolTip("Añade una grabación ambiental local WAV/FLAC/MP3 como capa.")
+        self._add_layer_btn.setToolTip(tr("Añade una grabación ambiental local WAV/FLAC/MP3 como capa."))
         self._add_layer_btn.clicked.connect(self._browse_add_layer)
         master_section.grid.addWidget(self._master_vol_control, 0, 0)
         master_section.grid.addWidget(self._add_layer_btn, 1, 0)
@@ -201,7 +202,7 @@ class EnvironmentTab(QWidget):
         self._layer_widgets.clear()
 
         if not layers:
-            empty = QLabel("Este ambiente no tiene capas activas. Puedes añadir grabaciones locales o descargar recursos verificados.")
+            empty = QLabel(tr("Este ambiente no tiene capas activas. Puedes añadir grabaciones locales o descargar recursos verificados."))
             empty.setObjectName("SecondaryText")
             empty.setWordWrap(True)
             self._layers_layout.addWidget(empty)
@@ -230,11 +231,11 @@ class EnvironmentTab(QWidget):
         self._ir_name = ir_name
         self._ir_builtin = builtin and bool(ir_name)
         if ir_name and not builtin:
-            self._ir_status_lbl.setText(f"IR local: {ir_name}")
+            self._ir_status_lbl.setText(tr("IR local: {0}").format(ir_name))
             self._ir_status_lbl.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY}; font-weight: 600;")
             self._clear_ir_btn.setEnabled(True)
         else:
-            self._ir_status_lbl.setText("Sala real de serie" if ir_name else "Sala simulada")
+            self._ir_status_lbl.setText(tr("Sala real de serie") if ir_name else tr("Sala simulada"))
             self._ir_status_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY};")
             self._clear_ir_btn.setEnabled(False)
         self._refresh_description()
@@ -243,13 +244,13 @@ class EnvironmentTab(QWidget):
         env_id = str(self._env_combo.currentData())
         env_name = self._env_combo.currentText()
         if self._ir_name and not self._ir_builtin:
-            room = (f"Convolución con tu IR «{self._ir_name}», tal cual. "
-                    "Las perillas de mezcla, niveles, imagen y distancia siguen activas.")
+            room = (tr("Convolución con tu IR «{0}», tal cual. Las perillas de mezcla, niveles, imagen y distancia "
+                       "siguen activas.").format(self._ir_name))
         elif self._ir_name:
-            room = (f"Primeras reflexiones de una sala real medida ({self._ir_name}) "
-                    "+ cola ajustable con Decay, Size y HF Damping.")
+            room = (tr("Primeras reflexiones de una sala real medida ({0}) + cola ajustable con Decay, Size y HF "
+                       "Damping.").format(self._ir_name))
         else:
-            room = "Sala simulada por el motor: todas las perillas modelan el espacio."
+            room = tr("Sala simulada por el motor: todas las perillas modelan el espacio.")
         self.reverb_panel.set_description(env_name, env_id, room)
 
     def set_environment(self, enabled: bool, env_id: str, master_volume: float) -> None:
@@ -289,9 +290,9 @@ class EnvironmentTab(QWidget):
     def _browse_ir_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Seleccionar Respuesta Impulsional (IR)",
+            tr("Seleccionar Respuesta Impulsional (IR)"),
             "",
-            "Audio IR (*.wav *.flac);;Todos (*.*)",
+            tr("Audio IR (*.wav *.flac);;Todos (*.*)"),
         )
         if path:
             self.load_local_ir_requested.emit(path)
@@ -299,9 +300,9 @@ class EnvironmentTab(QWidget):
     def _browse_add_layer(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Añadir capa de ambiente local",
+            tr("Añadir capa de ambiente local"),
             "",
-            "Archivos de audio (*.wav *.flac *.mp3 *.ogg *.m4a);;Todos (*.*)",
+            tr("Archivos de audio (*.wav *.flac *.mp3 *.ogg *.m4a);;Todos (*.*)"),
         )
         if path:
             self.add_local_layer_requested.emit(path)
@@ -309,9 +310,9 @@ class EnvironmentTab(QWidget):
     def _browse_replace_layer(self, layer_id: str) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Asignar archivo de audio a la capa",
+            tr("Asignar archivo de audio a la capa"),
             "",
-            "Archivos de audio (*.wav *.flac *.mp3 *.ogg *.m4a);;Todos (*.*)",
+            tr("Archivos de audio (*.wav *.flac *.mp3 *.ogg *.m4a);;Todos (*.*)"),
         )
         if path:
             self.replace_layer_file_requested.emit(layer_id, path)

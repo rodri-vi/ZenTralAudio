@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.knob import KnobControl
+from core.i18n import tr
 
 
 class AmbienceLayerWidget(QFrame):
@@ -46,7 +47,7 @@ class AmbienceLayerWidget(QFrame):
 
         self._file_lbl = QLabel(self._format_file_label(layer_data))
         self._file_lbl.setObjectName("SecondaryText")
-        self._file_lbl.setToolTip(str(layer_data.get("license_info", "Sin información de archivo.")))
+        self._file_lbl.setToolTip(str(layer_data.get("license_info", tr("Sin información de archivo."))))
         info.addWidget(self._enable_chk)
         info.addWidget(self._file_lbl)
         root.addLayout(info, stretch=1)
@@ -54,7 +55,7 @@ class AmbienceLayerWidget(QFrame):
         self._vol_control = KnobControl(
             "VOL", minimum=0, maximum=150, value=int(round(float(layer_data.get("volume", 0.35)) * 100)),
             formatter=lambda v: f"{v} %", accent=Palette.ACCENT_PRIMARY, diameter=40,
-            tooltip="Nivel relativo de mezcla de la capa ambiental (0 a 150 %).",
+            tooltip=tr("Nivel relativo de mezcla de la capa ambiental (0 a 150 %)."),
         )
         self._vol_slider = self._vol_control.knob
         self._vol_val_lbl = self._vol_control.value_label
@@ -63,7 +64,7 @@ class AmbienceLayerWidget(QFrame):
         self._pan_control = KnobControl(
             "PAN", minimum=-100, maximum=100, value=int(round(float(layer_data.get("pan", 0.0)) * 100)),
             formatter=self._format_pan, accent=Palette.ACCENT_SECONDARY, diameter=40, bipolar=True,
-            tooltip="Posición estéreo izquierda (-100) a derecha (+100). Doble clic: centro.",
+            tooltip=tr("Posición estéreo izquierda (-100) a derecha (+100). Doble clic: centro."),
         )
         self._pan_slider = self._pan_control.knob
         self._pan_val_lbl = self._pan_control.value_label
@@ -79,16 +80,16 @@ class AmbienceLayerWidget(QFrame):
         self._solo_btn.setFixedSize(34, 30)
         self._solo_btn.setStyleSheet("padding: 0px; font-weight: 700;")
         self._solo_btn.setChecked(bool(layer_data.get("solo", False)))
-        self._solo_btn.setToolTip("Escuchar esta capa ambiental en Solo.")
+        self._solo_btn.setToolTip(tr("Escuchar esta capa ambiental en Solo."))
         self._solo_btn.toggled.connect(self._on_solo)
 
-        self._replace_btn = QPushButton("Archivo...")
-        self._replace_btn.setToolTip("Asignar o sustituir con un archivo WAV/FLAC/MP3 local.")
+        self._replace_btn = QPushButton(tr("Archivo..."))
+        self._replace_btn.setToolTip(tr("Asignar o sustituir con un archivo WAV/FLAC/MP3 local."))
         self._replace_btn.clicked.connect(lambda: self.replace_requested.emit(self.layer_id))
 
-        self._remove_btn = QPushButton("Quitar")
+        self._remove_btn = QPushButton(tr("Quitar"))
         self._remove_btn.setObjectName("DangerButton")
-        self._remove_btn.setToolTip("Eliminar esta capa del mezclador actual.")
+        self._remove_btn.setToolTip(tr("Eliminar esta capa del mezclador actual."))
         self._remove_btn.clicked.connect(lambda: self.remove_requested.emit(self.layer_id))
 
         root.addSpacing(6)
@@ -142,7 +143,7 @@ class AmbienceLayerWidget(QFrame):
     @staticmethod
     def _format_file_label(layer_data: dict[str, Any]) -> str:
         file_name = layer_data.get("filename")
-        status = layer_data.get("status", "Sin archivo asignado")
+        status = layer_data.get("status", tr("Sin archivo asignado"))
         if file_name:
             return f"[{status}] {file_name}"
         return f"[{status}]"

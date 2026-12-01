@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from core.i18n import tr
 from engine.audio_types import AudioBuffer
 from engine.voice import prosody, watermark
 from engine.voice.spot import EditSpot
@@ -266,15 +267,15 @@ def assess(spot: EditSpot, new_text: str, take: Any, words: list[tuple[float, fl
                     rep.right_pitch = abs(prosody.semitones(float(np.median(vg)), float(np.median(vo))))
 
     if not new or cer > MAX_CER:
-        problems.append(f"no se entiende bien (se oye «{heard}»)")
+        problems.append(tr("no se entiende bien (se oye «{0}»)").format(heard))
     elif align < MIN_ALIGN:
-        problems.append("pronunciación dudosa")
+        problems.append(tr("pronunciación dudosa"))
     if not take.finished:
-        problems.append("la frase no termina sola")
+        problems.append(tr("la frase no termina sola"))
     if sim is not None and sim < MIN_SIMILARITY:
-        problems.append("la voz se parece poco")
+        problems.append(tr("la voz se parece poco"))
     if not 0.45 <= rate <= 2.2:
-        problems.append("ritmo poco natural")
+        problems.append(tr("ritmo poco natural"))
     rep.problems = problems
     rep.score = (
         -6.0 * max(0.0, cer - 0.02)
@@ -601,7 +602,7 @@ def build_patch(paths: Any, session: Any, spot: EditSpot, rep: TakeReport, *, ca
         audio = audio + (marked - audio) * _inside(audio.shape[0], sr, start, end)
     audio = _to_channels(audio, session, cut)
     if not np.all(np.isfinite(audio)):
-        raise RuntimeError("El fragmento generado no es válido. Prueba otra vez.")
+        raise RuntimeError(tr("El fragmento generado no es válido. Prueba otra vez."))
     details = {
         "calibration_db": round(eq_gain, 2), "background_db": round(noise_db, 1) or None, "level_fix_db": round(level_fix, 2), "lead_s": round(edges.lead, 3), "tail_s": round(edges.tail, 3),
         "similarity": None if rep.similarity is None else round(rep.similarity, 3), "heard": rep.heard,

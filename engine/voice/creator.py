@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from core.i18n import tr
 from engine.voice import speaker
 from engine.voice.patcher import VoiceReference, char_error, mono16, spoken, to_model_level
 
@@ -129,7 +130,7 @@ def analyse(samples: np.ndarray, sr: int, words: list[Any] | None, paths: Any, *
 
     encoder = speaker.get_encoder(paths)
     if encoder is None:
-        raise RuntimeError("Falta el medidor de voces (scripts/setup_macos.sh --with-voice-ai).")
+        raise RuntimeError(tr("Falta el medidor de voces (scripts/setup_macos.sh --with-voice-ai)."))
     feat = features if features is not None else compute_features(samples, sr)
     blocks = blocks_from_words(words) if words else []
     if sum(b.seconds for b in blocks) < MIN_VOICE_S:  # p. ej. habla sin pausas: por energía
@@ -154,7 +155,7 @@ def analyse(samples: np.ndarray, sr: int, words: list[Any] | None, paths: Any, *
     total = sum(b.seconds for b in usable)
     if total < MIN_VOICE_S:
         raise VoiceTooShortError(
-            f"Hacen falta al menos {MIN_VOICE_S:.0f} s de voz limpia y en esta grabación hay {total:.0f} s.")
+            tr("Hacen falta al menos {0:.0f} s de voz limpia y en esta grabación hay {1:.0f} s.").format(MIN_VOICE_S, total))
     if len(usable) > MAX_BLOCKS:
         usable = [usable[i] for i in np.linspace(0, len(usable) - 1, MAX_BLOCKS).round().astype(int)]
     for k, b in enumerate(usable):
@@ -162,7 +163,7 @@ def analyse(samples: np.ndarray, sr: int, words: list[Any] | None, paths: Any, *
             cancel.raise_if_cancelled()
         b.embedding = encoder.embed(samples[:, int(b.start * sr) : int(b.end * sr)], sr)
         if progress is not None and k % 4 == 0:
-            progress(k / len(usable), "Escuchando la voz…")
+            progress(k / len(usable), tr("Escuchando la voz…"))
     voices = _group(usable)
     return Analysis(usable, voices, total)
 
@@ -258,6 +259,7 @@ def natural_similarity(group: VoiceGroup) -> float:
 
 
 def grade(ratio: float) -> str:
+    """Se guarda en el perfil en español; se traduce al mostrarlo."""
     if ratio >= 0.95:
         return "excelente"
     if ratio >= 0.90:
@@ -315,7 +317,7 @@ def build(paths: Any, samples: np.ndarray, sr: int, analysis: Analysis, voice_in
     group = analysis.voices[voice_index]
     if group.seconds < MIN_VOICE_S:
         raise VoiceTooShortError(
-            f"De esta voz solo hay {group.seconds:.0f} s limpios; hacen falta al menos {MIN_VOICE_S:.0f} s.")
+            tr("De esta voz solo hay {0:.0f} s limpios; hacen falta al menos {1:.0f} s.").format(group.seconds, MIN_VOICE_S))
     ordered = score_blocks(group)
     natural = natural_similarity(group)
     probes, held = _probes(session, group, ordered, language)
@@ -330,7 +332,7 @@ def build(paths: Any, samples: np.ndarray, sr: int, analysis: Analysis, voice_in
     encoder = speaker.get_encoder(paths)
     results: list[tuple[float, float, str, list[Block], list[float]]] = []
     for n, (label, blocks) in enumerate(options):
-        report(0.08 + 0.72 * n / len(options), f"Aprendiendo la voz… ({n + 1} de {len(options)})")
+        report(0.08 + 0.72 * n / len(options), tr("Aprendiendo la voz… ({0} de {1})").format(n + 1, len(options)))
         ref = AudioBuffer(samples=reference_audio(samples, sr, blocks)[None, :], sample_rate=16000)
         sims: list[float] = []
         errors: list[float] = []
@@ -349,7 +351,7 @@ def build(paths: Any, samples: np.ndarray, sr: int, analysis: Analysis, voice_in
     results.sort(key=lambda r: -(r[0] + 0.3 * r[1] - LENGTH_COST * sum(b.seconds for b in r[3])))
     best = results[0]
 
-    report(0.82, "Preparando una muestra…")
+    report(0.82, tr("Preparando una muestra…"))
     text = SAMPLE_TEXT.get(language, SAMPLE_TEXT["es"])
     ref = AudioBuffer(samples=reference_audio(samples, sr, best[3])[None, :], sample_rate=16000)
     takes = generate(paths, [SpeechJob(text, (21, 22), max_seconds=14.0)], reference=ref, cancel_token=cancel)
@@ -371,7 +373,7 @@ def build(paths: Any, samples: np.ndarray, sr: int, analysis: Analysis, voice_in
         "snr_db": round(float(np.median([b.snr_db for b in best[3]])), 1),
         "voices_found": len(analysis.voices),
     }
-    report(1.0, "Perfil listo")
+    report(1.0, tr("Perfil listo"))
     return BuiltVoice(best[3], group.embedding, quality, sample)
 
 

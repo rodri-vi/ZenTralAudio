@@ -11,13 +11,14 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from core.i18n import tr
 from engine.zenscript import disfluency
 from engine.zenscript.model import Correction, EditState
 
 GRAMMAR, MANUAL = "grammar", "manual"
 REASONS = {
-    GRAMMAR: "Gramática", MANUAL: "Propuesta tuya", disfluency.FILLER: "Muletilla", disfluency.REPEAT: "Repetido",
-    disfluency.STUTTER: "Atasco",
+    GRAMMAR: tr("Gramática"), MANUAL: tr("Propuesta tuya"), disfluency.FILLER: tr("Muletilla"), disfluency.REPEAT: tr("Repetido"),
+    disfluency.STUTTER: tr("Atasco"),
 }
 MAX_SENTENCE = 45  # palabras: más largo, se parte por las comas
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.exceptions import ModelLoadError, ModelNotInstalledError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_types import AudioBuffer
@@ -35,13 +36,13 @@ class GTCRNAdapter(BaseModelAdapter):
             supports_dereverb=False,
             bandwidth_limit_hz=8000,
             license_code="MIT",
-            license_weights="Pendiente de verificación en Xiaobin-Rong/gtcrn",
+            license_weights=tr("Pendiente de verificación en Xiaobin-Rong/gtcrn"),
             attribution_required=True,
             source_url="https://github.com/Xiaobin-Rong/gtcrn",
             estimated_ram_mb=90,
             limitations_note=(
-                "No disponible en esta versión: todavía no hay pesos con origen y hash verificados "
-                "(detalles en el README). No se muestran parámetros ni descargas inventadas."
+                tr("No disponible en esta versión: todavía no hay pesos con origen y hash verificados "
+                "(detalles en el README). No se muestran parámetros ni descargas inventadas.")
             ),
         )
 
@@ -57,7 +58,7 @@ class GTCRNAdapter(BaseModelAdapter):
 
     def load_model(self, device: str = "auto") -> None:
         raise ModelNotInstalledError(
-            "GTCRN no está habilitado automáticamente.",
+            tr("GTCRN no está habilitado automáticamente."),
             details=self.get_capabilities().limitations_note,
         )
 
@@ -73,6 +74,6 @@ class GTCRNAdapter(BaseModelAdapter):
         cancel_token: CancellationToken | None = None,
     ) -> AudioBuffer:
         raise ModelLoadError(
-            "GTCRN no puede ejecutarse porque faltan los pesos y definición verificada de arquitectura.",
+            tr("GTCRN no puede ejecutarse porque faltan los pesos y definición verificada de arquitectura."),
             details=self.get_capabilities().limitations_note,
         )

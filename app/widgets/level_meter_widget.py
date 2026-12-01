@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QWidget
 
 from app.theme import Palette
 from app.widgets.safe_paint import safe_paint
+from core.i18n import tr
 
 
 class LevelMeterWidget(QWidget):
@@ -22,7 +23,7 @@ class LevelMeterWidget(QWidget):
         super().__init__(parent)
         self.setMinimumSize(130, 24)
         self.setMaximumHeight(28)
-        self.setToolTip("Nivel de salida (clic para reiniciar indicador de pico/clip).")
+        self.setToolTip(tr("Nivel de salida (clic para reiniciar indicador de pico/clip)."))
         self._rms_db: list[float] = [self.MIN_DB, self.MIN_DB]
         self._peak_db: list[float] = [self.MIN_DB, self.MIN_DB]
         self._clipped: bool = False

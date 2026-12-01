@@ -9,6 +9,7 @@ import numpy as np
 
 from core.configuration import AppSettings
 from core.exceptions import ExportError
+from core.i18n import tr
 from core.job_manager import JobContext
 from core.paths import AppPaths
 from core.validation import validate_export_target
@@ -65,7 +66,7 @@ def export_with_pipeline(
         token.raise_if_cancelled()
 
     if progress_cb:
-        progress_cb(0.92, f"Formateando salida ({req.export_format.upper()})...")
+        progress_cb(0.92, tr("Formateando salida ({0})...").format(req.export_format.upper()))
 
     out_buf = rendered
     if out_buf.sample_rate != int(req.sample_rate):
@@ -87,10 +88,9 @@ def export_with_pipeline(
 
     if verified_meta.sample_rate != int(req.sample_rate) or verified_meta.channels != int(req.channels):
         raise ExportError(
-            "El archivo exportado no coincide con las propiedades seleccionadas.",
+            tr("El archivo exportado no coincide con las propiedades seleccionadas."),
             details=(
-                f"Esperado {req.sample_rate} Hz / {req.channels} ch, "
-                f"obtenido {verified_meta.sample_rate} Hz / {verified_meta.channels} ch."
+                tr("Esperado {0} Hz / {1} ch, obtenido {2} Hz / {3} ch.").format(req.sample_rate, req.channels, verified_meta.sample_rate, verified_meta.channels)
             ),
         )
 
@@ -103,6 +103,6 @@ def export_with_pipeline(
             report["summary"] = ""
 
     if progress_cb:
-        progress_cb(1.0, f"Exportación verificada: {output_path.name}")
+        progress_cb(1.0, tr("Exportación verificada: {0}").format(output_path.name))
 
     return output_path

@@ -23,20 +23,21 @@ from PySide6.QtWidgets import (
 )
 
 from app.theme import Palette
+from core.i18n import tr
 
 WINDOW_S = 30.0  # el motor pequeño trabaja en bloques de 30 s
 FIRST_SPEED = 1.1  # segundos de cálculo por segundo de audio, hasta medir el primero
 LITERAL_WINDOW_S = 8.0  # la transcripción literal informa varias veces por bloque
 LITERAL_SPEED = 0.6
 STAGES = {  # fase: (texto, dónde empieza, dónde acaba); reparto medido en un M1
-    "transcribe": ("Escuchando y escribiendo lo que se dice…", 0.0, 0.88),
-    "align": ("Ajustando dónde empieza y acaba cada palabra…", 0.88, 0.99),
-    "finish": ("Preparando el editor…", 0.99, 1.0),
+    "transcribe": (tr("Escuchando y escribiendo lo que se dice…"), 0.0, 0.88),
+    "align": (tr("Ajustando dónde empieza y acaba cada palabra…"), 0.88, 0.99),
+    "finish": (tr("Preparando el editor…"), 0.99, 1.0),
 }
 LITERAL_STAGES = {  # sale ya alineada: casi todo es una sola fase
-    "transcribe": ("Escuchando y escribiendo lo que se dice, palabra por palabra…", 0.0, 0.98),
-    "align": ("Ajustando dónde empieza y acaba cada palabra…", 0.98, 0.99),
-    "finish": ("Preparando el editor…", 0.99, 1.0),
+    "transcribe": (tr("Escuchando y escribiendo lo que se dice, palabra por palabra…"), 0.0, 0.98),
+    "align": (tr("Ajustando dónde empieza y acaba cada palabra…"), 0.98, 0.99),
+    "finish": (tr("Preparando el editor…"), 0.99, 1.0),
 }
 
 
@@ -89,11 +90,11 @@ def remaining_text(seconds: float | None) -> str:
     if seconds is None:
         return ""
     if seconds < 10:
-        return "Casi está."
+        return tr("Casi está.")
     if seconds < 55:
-        return f"Quedan unos {int(round(seconds / 10.0) * 10)} segundos."
+        return tr("Quedan unos {0} segundos.").format(int(round(seconds / 10.0) * 10))
     minutes = max(1, int(round(seconds / 60.0)))
-    return "Queda alrededor de 1 minuto." if minutes == 1 else f"Quedan unos {minutes} minutos."
+    return tr("Queda alrededor de 1 minuto.") if minutes == 1 else tr("Quedan unos {0} minutos.").format(minutes)
 
 
 class TranscribeDialog(QDialog):
@@ -103,7 +104,7 @@ class TranscribeDialog(QDialog):
 
     def __init__(self, name: str, duration_s: float, parent: QWidget | None = None, *, literal: bool = False) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Transcribiendo")
+        self.setWindowTitle(tr("Transcribiendo"))
         # Modal de aplicación (no hoja pegada a la barra de título): sale en el centro y bloquea también los menús.
         self.setWindowModality(Qt.WindowModality.ApplicationModal)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint | Qt.WindowType.WindowTitleHint)
@@ -115,7 +116,7 @@ class TranscribeDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 20)
         layout.setSpacing(12)
-        title = QLabel("Transcribiendo")
+        title = QLabel(tr("Transcribiendo"))
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         file = QLabel(self.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, 390))
@@ -134,7 +135,7 @@ class TranscribeDialog(QDialog):
         self.left = QLabel(" ")
         self.left.setObjectName("SecondaryText")
         self.left.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.cancel_btn = QPushButton("Cancelar")
+        self.cancel_btn = QPushButton(tr("Cancelar"))
         self.cancel_btn.setAutoDefault(False)  # Intro o espacio sin querer no cancelan
         self.cancel_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cancel_btn.clicked.connect(self._cancel)
@@ -169,7 +170,7 @@ class TranscribeDialog(QDialog):
             return
         self._cancelling = True
         self.cancel_btn.setEnabled(False)
-        self.stage.setText("Cancelando…")
+        self.stage.setText(tr("Cancelando…"))
         self.left.setText(" ")
         self.cancel_requested.emit()
 

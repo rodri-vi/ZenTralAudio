@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QInputDialog
 
 from core.exceptions import JobCancelledError
+from core.i18n import tr
 from engine.zenscript import corrections as fixes
 from engine.zenscript import disfluency
 from engine.zenscript.model import Correction
@@ -55,7 +56,7 @@ class CorrectionsController(QObject):
         if s is None:
             return
         if self.zen.voice.busy:
-            self.tab.set_voice_message("Espera a que termine lo que se está haciendo con la voz.")
+            self.tab.set_voice_message(tr("Espera a que termine lo que se está haciendo con la voz."))
             return
         language = s.language if s.language in grammar.LANGUAGES else "es"
         ok, detail = grammar.availability(self.ctrl.paths, s.language)
@@ -71,7 +72,7 @@ class CorrectionsController(QObject):
             return
         paths = self.ctrl.paths
         lists = [f.words for f in found]
-        message = "Corrigiendo el texto…"
+        message = tr("Corrigiendo el texto…")
 
         def _job(ctx: Any) -> dict[str, Any]:
             from models.voice_ai import release_memory
@@ -86,7 +87,7 @@ class CorrectionsController(QObject):
     def _on_done(self, out: Any) -> None:
         self.zen.voice.end_task()
         if isinstance(out, JobCancelledError):
-            self.tab.set_voice_message("Corrección cancelada.")
+            self.tab.set_voice_message(tr("Corrección cancelada."))
         elif isinstance(out, Exception):
             logger.warning("No se pudo corregir el texto: %s", out)
             self.tab.set_voice_message(str(getattr(out, "message", "") or out))
@@ -98,13 +99,13 @@ class CorrectionsController(QObject):
         s = self.session
         before = len(self.placed())
         if new:
-            self.zen._edit("Corregir el texto", lambda st: fixes.add(st, new), audio_changes=False)  # noqa: SLF001
+            self.zen._edit(tr("Corregir el texto"), lambda st: fixes.add(st, new), audio_changes=False)  # noqa: SLF001
         total = len(self.placed())
         if total == 0:
-            message = "El texto está bien: no hay nada que corregir."
+            message = tr("El texto está bien: no hay nada que corregir.")
         else:
-            message = (f"{total - before if before else total} correcciones propuestas. Revísalas (doble clic para "
-                       "cambiar una, clic derecho para descartarla) y pulsa «Arreglar el audio».")
+            message = (tr("{0} correcciones propuestas. Revísalas (doble clic para cambiar una, clic derecho para "
+                          "descartarla) y pulsa «Arreglar el audio».").format(total - before if before else total))
         self.tab.set_voice_message(f"{message} {note}".strip())
         assert s is not None
 
@@ -115,13 +116,13 @@ class CorrectionsController(QObject):
             return
         units = tuple(s.state.order[i0:i1])
         old = " ".join(s.text_of(w) for w in units)
-        text, ok = QInputDialog.getText(self.tab, "Proponer otro texto",
-                                        "Qué debería decir (vacío: quitarlo). El audio no cambia hasta que lo arregles:",
+        text, ok = QInputDialog.getText(self.tab, tr("Proponer otro texto"),
+                                        tr("Qué debería decir (vacío: quitarlo). El audio no cambia hasta que lo arregles:"),
                                         text=old)
         if not ok or text.strip() == old.strip():
             return
         c = Correction(units, s.state.order[i0 - 1] if i0 else None, text.strip(), fixes.MANUAL)
-        self.zen._edit("Proponer otro texto", lambda st: fixes.add(st, [c]), audio_changes=False)  # noqa: SLF001
+        self.zen._edit(tr("Proponer otro texto"), lambda st: fixes.add(st, [c]), audio_changes=False)  # noqa: SLF001
 
     def _on_one(self, action: str, index: int) -> None:
         items = self.placed()
@@ -130,25 +131,25 @@ class CorrectionsController(QObject):
         item = items[index]
         c = item.correction
         if action == "drop":
-            self.zen._edit("Descartar corrección", lambda st: fixes.drop(st, [c]), audio_changes=False)  # noqa: SLF001
+            self.zen._edit(tr("Descartar corrección"), lambda st: fixes.drop(st, [c]), audio_changes=False)  # noqa: SLF001
         elif action == "fix":
             self.fix_audio([c])
         elif action == "edit":
             s = self.session
             old = " ".join(s.text_of(w) for w in s.state.order[item.start : item.end])
-            label = f"En lugar de «{old}», debería decir (vacío: quitarlo):" if old else "Debería añadir:"
-            text, ok = QInputDialog.getText(self.tab, "Cambiar la corrección", label, text=c.text)
+            label = tr("En lugar de «{0}», debería decir (vacío: quitarlo):").format(old) if old else tr("Debería añadir:")
+            text, ok = QInputDialog.getText(self.tab, tr("Cambiar la corrección"), label, text=c.text)
             if not ok or text.strip() == c.text:
                 return
             if text.strip() == old.strip():  # se deja como se dijo
-                self.zen._edit("Descartar corrección", lambda st: fixes.drop(st, [c]), audio_changes=False)  # noqa: SLF001
+                self.zen._edit(tr("Descartar corrección"), lambda st: fixes.drop(st, [c]), audio_changes=False)  # noqa: SLF001
             else:
-                self.zen._edit("Cambiar corrección", lambda st: fixes.change_text(st, c, text), audio_changes=False)  # noqa: SLF001
+                self.zen._edit(tr("Cambiar corrección"), lambda st: fixes.change_text(st, c, text), audio_changes=False)  # noqa: SLF001
 
     def discard_all(self) -> None:
         items = [p.correction for p in self.placed()]
         if items:
-            self.zen._edit("Descartar correcciones", lambda st: fixes.drop(st, items), audio_changes=False)  # noqa: SLF001
+            self.zen._edit(tr("Descartar correcciones"), lambda st: fixes.drop(st, items), audio_changes=False)  # noqa: SLF001
 
     # ------------------------------------------------------------------ 2. el audio
 
@@ -165,18 +166,18 @@ class CorrectionsController(QObject):
         changes = [c for c in changes if not waiting & set(state.order[c.start : c.end])]  # ya en marcha
         order = list(s.state.order)
         if len(order) <= sum(p.end - p.start for p in removals):
-            self.tab.set_status("No se puede borrar todo el audio.")
+            self.tab.set_status(tr("No se puede borrar todo el audio."))
             return
         ok, detail = voice.availability()
         requests = [voice.correction_request(order, c.start, c.end, c.text, c.corrections) for c in changes] if ok else []
         if removals:
             gone = list(removals)
-            self.zen._edit(f"Corregir: quitar {len(gone)}", lambda st: fixes.remove(st, gone))  # noqa: SLF001
+            self.zen._edit(tr("Corregir: quitar {0}").format(len(gone)), lambda st: fixes.remove(st, gone))  # noqa: SLF001
         if changes and not ok:
-            self.tab.set_voice_message(f"Se ha quitado lo que sobraba. {detail} Lo demás queda propuesto: puedes "
-                                       "buscar la palabra o regrabarla con clic derecho.")
+            self.tab.set_voice_message(tr("Se ha quitado lo que sobraba. {0} Lo demás queda propuesto: puedes buscar la palabra o "
+                                          "regrabarla con clic derecho.").format(detail))
             return
         if not requests:
-            self.tab.set_voice_message(f"Audio arreglado: se han quitado {len(removals)} cosas. Con ⌘Z se deshace.")
+            self.tab.set_voice_message(tr("Audio arreglado: se han quitado {0} cosas. Con ⌘Z se deshace.").format(len(removals)))
             return
         voice.start_batch(requests, removed=len(removals))

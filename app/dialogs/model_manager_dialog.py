@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.paths import AppPaths
 from core.platform_utils import open_in_file_manager
 from models.public_names import scrub
@@ -34,7 +35,7 @@ class ModelManagerDialog(QDialog):
 
     def __init__(self, paths: AppPaths, models: list[dict[str, Any]], parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Gestor de Modelos IA — ZenTralAudio")
+        self.setWindowTitle(tr("Gestor de Modelos IA — ZenTralAudio"))
         self.resize(920, 470)
         self._paths = paths
         self._models = models
@@ -42,8 +43,8 @@ class ModelManagerDialog(QDialog):
 
         layout = QVBoxLayout(self)
         info = QLabel(
-            "Ningún peso de modelo se descarga sin tu consentimiento explícito. "
-            "Los pesos descargados se almacenan en la carpeta portable 'models_data/'."
+            tr("Ningún peso de modelo se descarga sin tu consentimiento explícito. "
+            "Los pesos descargados se almacenan en la carpeta portable 'models_data/'.")
         )
         info.setObjectName("SecondaryText")
         info.setWordWrap(True)
@@ -51,7 +52,7 @@ class ModelManagerDialog(QDialog):
 
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
-            ["Modelo", "Frecuencia", "Licencia (Código / Pesos)", "Estado", "Tamaño aprox.", "Notas técnicas"]
+            [tr("Modelo"), tr("Frecuencia"), tr("Licencia (Código / Pesos)"), tr("Estado"), tr("Tamaño aprox."), tr("Notas técnicas")]
         )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -62,11 +63,11 @@ class ModelManagerDialog(QDialog):
         layout.addWidget(self._table, stretch=1)
 
         prog_row = QHBoxLayout()
-        self._status_lbl = QLabel("Listo")
+        self._status_lbl = QLabel(tr("Listo"))
         self._status_lbl.setObjectName("SecondaryText")
         self._progress = QProgressBar()
         self._progress.setVisible(False)
-        self._cancel_dl_btn = QPushButton("Cancelar descarga")
+        self._cancel_dl_btn = QPushButton(tr("Cancelar descarga"))
         self._cancel_dl_btn.setObjectName("DangerButton")
         self._cancel_dl_btn.setVisible(False)
         self._cancel_dl_btn.clicked.connect(self.cancel_download_requested.emit)
@@ -76,21 +77,21 @@ class ModelManagerDialog(QDialog):
         layout.addLayout(prog_row)
 
         btn_row = QHBoxLayout()
-        self._download_btn = QPushButton("Descargar / Instalar...")
+        self._download_btn = QPushButton(tr("Descargar / Instalar..."))
         self._download_btn.setObjectName("PrimaryButton")
         self._download_btn.clicked.connect(self._on_download)
 
-        self._delete_btn = QPushButton("Eliminar pesos locales")
+        self._delete_btn = QPushButton(tr("Eliminar pesos locales"))
         self._delete_btn.setObjectName("DangerButton")
         self._delete_btn.clicked.connect(self._on_delete)
 
-        self._open_dir_btn = QPushButton("Abrir carpeta models_data")
+        self._open_dir_btn = QPushButton(tr("Abrir carpeta models_data"))
         self._open_dir_btn.clicked.connect(self._open_models_dir)
 
-        self._refresh_btn = QPushButton("Actualizar estado")
+        self._refresh_btn = QPushButton(tr("Actualizar estado"))
         self._refresh_btn.clicked.connect(self.refresh_requested.emit)
 
-        close_btn = QPushButton("Cerrar")
+        close_btn = QPushButton(tr("Cerrar"))
         close_btn.clicked.connect(self.accept)
 
         btn_row.addWidget(self._download_btn)
@@ -108,9 +109,9 @@ class ModelManagerDialog(QDialog):
         self._table.setRowCount(len(models))
         for row, m in enumerate(models):
             self._table.setItem(row, 0, QTableWidgetItem(str(m.get("display_name", m["model_id"]))))
-            self._table.setItem(row, 1, QTableWidgetItem(f"{m.get('sample_rate', '—')} Hz"))
-            self._table.setItem(row, 2, QTableWidgetItem(str(m.get("license_summary", "Ver repositorio"))))
-            self._table.setItem(row, 3, QTableWidgetItem(str(m.get("status_label", "No instalado"))))
+            self._table.setItem(row, 1, QTableWidgetItem(tr("{0} Hz").format(m.get('sample_rate', '—'))))
+            self._table.setItem(row, 2, QTableWidgetItem(str(m.get("license_summary", tr("Ver repositorio")))))
+            self._table.setItem(row, 3, QTableWidgetItem(str(m.get("status_label", tr("No instalado")))))
             self._table.setItem(row, 4, QTableWidgetItem(str(m.get("size_label", "N/D"))))
             self._table.setItem(row, 5, QTableWidgetItem(str(m.get("note", ""))))
         self._update_buttons()
@@ -151,10 +152,8 @@ class ModelManagerDialog(QDialog):
             return
         answer = QMessageBox.question(
             self,
-            "Confirmar descarga de modelo",
-            f"¿Autorizas descargar los pesos de '{m['display_name']}'?\n\n"
-            f"Fuente: {m.get('source_url', 'Oficial')}\n"
-            f"Licencia: {m.get('license_summary', '')}",
+            tr("Confirmar descarga de modelo"),
+            tr("¿Autorizas descargar los pesos de '{0}'?\n\nFuente: {1}\nLicencia: {2}").format(m['display_name'], m.get('source_url', tr('Oficial')), m.get('license_summary', '')),
         )
         if answer == QMessageBox.StandardButton.Yes:
             self.download_requested.emit(str(m["model_id"]))
@@ -165,8 +164,8 @@ class ModelManagerDialog(QDialog):
             return
         answer = QMessageBox.question(
             self,
-            "Eliminar modelo local",
-            f"¿Seguro que deseas eliminar los archivos locales de '{m['display_name']}'?",
+            tr("Eliminar modelo local"),
+            tr("¿Seguro que deseas eliminar los archivos locales de '{0}'?").format(m['display_name']),
         )
         if answer == QMessageBox.StandardButton.Yes:
             self.delete_requested.emit(str(m["model_id"]))

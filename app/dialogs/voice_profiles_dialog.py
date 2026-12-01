@@ -28,9 +28,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.theme import Palette
+from core.i18n import decimal_mark, plural, tr
 from engine.voice.profile import CONSENT_TEXT, ProfileStore, VoiceProfile
 
-LANG_NAMES = {"es": "castellano", "ca": "catalán", "en": "inglés"}
+LANG_NAMES = {"es": tr("castellano"), "ca": tr("catalán"), "en": tr("inglés")}
 
 
 class ConsentForm(QDialog):
@@ -38,52 +39,52 @@ class ConsentForm(QDialog):
 
     def __init__(self, default_name: str, parent: QWidget | None = None, *, confirmed_by: str = "") -> None:
         super().__init__(parent)
-        self.setWindowTitle("Crear perfil de voz")
+        self.setWindowTitle(tr("Crear perfil de voz"))
         self.setMinimumWidth(640)
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
-        intro = QLabel("ZenTralAudio escuchará esta grabación y aprenderá la voz con IA, en tu Mac y sin conexión. "
+        intro = QLabel(tr("ZenTralAudio escuchará esta grabación y aprenderá la voz con IA, en tu Mac y sin conexión. "
                        "Tarda un par de minutos y puedes seguir trabajando. Después, doble clic en cualquier palabra "
-                       "para cambiar lo que se dijo con esa misma voz.")
+                       "para cambiar lo que se dijo con esa misma voz."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         form = QFormLayout()
         self.name = QLineEdit(default_name)
         self.speaker = QLineEdit()
-        self.speaker.setPlaceholderText("Nombre de la persona que habla")
-        self.mine = QRadioButton("Es mi propia voz")
-        self.authorized = QRadioButton("Es la voz de otra persona que me ha autorizado expresamente")
+        self.speaker.setPlaceholderText(tr("Nombre de la persona que habla"))
+        self.mine = QRadioButton(tr("Es mi propia voz"))
+        self.authorized = QRadioButton(tr("Es la voz de otra persona que me ha autorizado expresamente"))
         group = QButtonGroup(self)
         group.addButton(self.mine)
         group.addButton(self.authorized)
         self._last_confirmed = confirmed_by
         self.confirmed_by = QLineEdit(confirmed_by)
-        self.confirmed_by.setPlaceholderText("Tu nombre")
+        self.confirmed_by.setPlaceholderText(tr("Tu nombre"))
         rel = QVBoxLayout()
         rel.addWidget(self.mine)
         rel.addWidget(self.authorized)
-        form.addRow("¿De quién es la voz?", rel)
-        form.addRow("Hablante:", self.speaker)
-        form.addRow("Lo confirma:", self.confirmed_by)
-        form.addRow("Nombre del perfil:", self.name)
+        form.addRow(tr("¿De quién es la voz?"), rel)
+        form.addRow(tr("Hablante:"), self.speaker)
+        form.addRow(tr("Lo confirma:"), self.confirmed_by)
+        form.addRow(tr("Nombre del perfil:"), self.name)
         layout.addLayout(form)
-        self.consent = QCheckBox("Lo confirmo")
+        self.consent = QCheckBox(tr("Lo confirmo"))
         text = QLabel(CONSENT_TEXT)
         text.setWordWrap(True)
         text.setStyleSheet(f"color: {Palette.TEXT_PRIMARY}; padding: 6px; border: 1px solid {Palette.ACCENT_SECONDARY};"
                            " border-radius: 6px;")
         layout.addWidget(text)
         layout.addWidget(self.consent)
-        note = QLabel("No se puede crear un perfil de una voz ajena sin su autorización expresa. "
-                      "Todo se guarda en tu Mac; nada se envía a ningún servidor.")
+        note = QLabel(tr("No se puede crear un perfil de una voz ajena sin su autorización expresa. "
+                      "Todo se guarda en tu Mac; nada se envía a ningún servidor."))
         note.setObjectName("SecondaryText")
         note.setWordWrap(True)
         layout.addWidget(note)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         create = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        create.setText("Crear perfil de voz")
+        create.setText(tr("Crear perfil de voz"))
         create.setObjectName("PrimaryButton")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancelar"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
@@ -122,16 +123,16 @@ class ProfilePrompt(QDialog):
 
     def __init__(self, saved: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Perfil de voz")
+        self.setWindowTitle(tr("Perfil de voz"))
         self.setFixedWidth(460)
         self.choice = "cancel"
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 20)
         layout.setSpacing(10)
-        title = QLabel("Transcripción lista")
+        title = QLabel(tr("Transcripción lista"))
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        text = QLabel("Con un perfil de voz se puede cambiar lo dicho y arreglar el audio con la misma voz.")
+        text = QLabel(tr("Con un perfil de voz se puede cambiar lo dicho y arreglar el audio con la misma voz."))
         text.setObjectName("SecondaryText")
         text.setWordWrap(True)
         text.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -140,14 +141,14 @@ class ProfilePrompt(QDialog):
         self.hint.setWordWrap(True)
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.hide()
-        self.create_btn = QPushButton("Generar perfil de voz")
+        self.create_btn = QPushButton(tr("Generar perfil de voz"))
         self.create_btn.setObjectName("PrimaryButton")
-        self.create_btn.setToolTip("Aprende la voz de esta grabación con IA, en tu Mac (un par de minutos).")
-        self.load_btn = QPushButton("Cargar perfil de voz…")
+        self.create_btn.setToolTip(tr("Aprende la voz de esta grabación con IA, en tu Mac (un par de minutos)."))
+        self.load_btn = QPushButton(tr("Cargar perfil de voz…"))
         self.load_btn.setEnabled(saved > 0)
-        self.load_btn.setToolTip("Elige uno de los perfiles guardados." if saved else "Todavía no hay perfiles guardados.")
-        self.cancel_btn = QPushButton("Cancelar")
-        self.cancel_btn.setToolTip("Seguir sin perfil: se puede crear o cargar después en Editar > Perfil de voz.")
+        self.load_btn.setToolTip(tr("Elige uno de los perfiles guardados.") if saved else tr("Todavía no hay perfiles guardados."))
+        self.cancel_btn = QPushButton(tr("Cancelar"))
+        self.cancel_btn.setToolTip(tr("Seguir sin perfil: se puede crear o cargar después en Editar > Perfil de voz."))
         for w in (title, text, self.hint):
             layout.addWidget(w)
         layout.addSpacing(6)
@@ -163,7 +164,7 @@ class ProfilePrompt(QDialog):
 
     def set_recognised(self, name: str) -> None:
         """Mientras se decide, se ha reconocido la voz: se sugiere cargar su perfil."""
-        self.hint.setText(f"Se ha reconocido la voz: se parece a la del perfil «{name}».")
+        self.hint.setText(tr("Se ha reconocido la voz: se parece a la del perfil «{0}».").format(name))
         self.hint.show()
         self.load_btn.setDefault(True)
         self.load_btn.setObjectName("PrimaryButton")
@@ -179,28 +180,28 @@ class VoicePickDialog(QDialog):
 
     def __init__(self, seconds: list[float], play: Callable[[int], None], parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("¿De quién es el perfil?")
+        self.setWindowTitle(tr("¿De quién es el perfil?"))
         self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
-        intro = QLabel(f"En esta grabación hablan {len(seconds)} personas. Elige de cuál quieres crear el perfil.")
+        intro = QLabel(tr("En esta grabación hablan {0} personas. Elige de cuál quieres crear el perfil.").format(len(seconds)))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self._group = QButtonGroup(self)
         for k, secs in enumerate(seconds):
             row = QHBoxLayout()
             mins, rest = divmod(int(round(secs)), 60)
-            radio = QRadioButton(f"Voz {k + 1} · {f'{mins} min ' if mins else ''}{rest} s")
+            radio = QRadioButton(tr("Voz {0} · {1}{2} s").format(k + 1, f'{mins} min ' if mins else '', rest))
             radio.setChecked(k == 0)
             self._group.addButton(radio, k)
-            listen = QPushButton("▶ Escuchar")
+            listen = QPushButton(tr("▶ Escuchar"))
             listen.setAutoDefault(False)
             listen.clicked.connect(lambda _=False, i=k: play(i))
             row.addWidget(radio, stretch=1)
             row.addWidget(listen)
             layout.addLayout(row)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Crear con esta voz")
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Crear con esta voz"))
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancelar"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -212,26 +213,26 @@ class VoicePickDialog(QDialog):
 def describe(profile: VoiceProfile) -> str:
     s = profile.stats
     c = profile.consent
-    rel = "su propia voz" if c.relationship == "self" else "voz de otra persona con autorización expresa"
+    rel = tr("su propia voz") if c.relationship == "self" else tr("voz de otra persona con autorización expresa")
     rows = [
         f"<b style='color:{Palette.ACCENT_PRIMARY}'>{html.escape(profile.name)}</b>",
-        f"Hablante: {html.escape(c.speaker)} ({rel})",
-        f"Autorización confirmada por {html.escape(c.confirmed_by)} el {c.confirmed_at.replace('T', ' a las ')}",
-        (f"Referencia: {profile.reference_seconds:.0f} s de voz limpia en {len(profile.clips)} "
-         f"{'fragmento' if len(profile.clips) == 1 else 'fragmentos'}"),
-        f"Idioma: {LANG_NAMES.get(profile.language or '', profile.language or '—')}",
+        tr("Hablante: {0} ({1})").format(html.escape(c.speaker), rel),
+        tr("Autorización confirmada por {0} el {1}").format(html.escape(c.confirmed_by), c.confirmed_at.replace('T', tr(' a las '))),
+        (tr("Referencia: {0:.0f} s de voz limpia en {1}").format(
+                profile.reference_seconds, plural(len(profile.clips), "{0} fragmento", "{0} fragmentos"))),
+        tr("Idioma: {0}").format(LANG_NAMES.get(profile.language or '', profile.language or '—')),
     ]
     if profile.quality.get("ratio"):
         q = profile.quality
-        where = "dicho dentro de sus frases" if q.get("in_context") else "en una frase de prueba"
-        rows.append(f"Parecido medido: <b>{q['ratio'] * 100:.0f} %</b> ({html.escape(str(q.get('grade', '')))}), {where}. "
-                    "El 100 % es lo que se parecen entre sí dos frases reales de esta persona.")
+        where = tr("dicho dentro de sus frases") if q.get("in_context") else tr("en una frase de prueba")
+        rows.append(tr("Parecido medido: <b>{0:.0f} %</b> ({1}), {2}. El 100 % es lo que se parecen entre sí dos "
+                       "frases reales de esta persona.").format(q['ratio'] * 100, html.escape(tr(str(q.get('grade', '')))), where))
     if s.get("f0_median_hz"):
-        rows.append(f"Tono: {s['f0_median_hz']:.0f} Hz (habitual {s['f0_p10_hz']:.0f}–{s['f0_p90_hz']:.0f} Hz)")
+        rows.append(tr("Tono: {0:.0f} Hz (habitual {1:.0f}–{2:.0f} Hz)").format(s['f0_median_hz'], s['f0_p10_hz'], s['f0_p90_hz']))
     if s.get("words_per_second"):
-        rows.append(f"Velocidad: {s['words_per_second']:.1f} palabras/s".replace(".", ","))
+        rows.append(tr("Velocidad: {0:.1f} palabras/s").format(s['words_per_second']).replace(".", decimal_mark()))
     if s.get("loudness_lufs") is not None:
-        rows.append(f"Sonoridad de la referencia: {s['loudness_lufs']:.0f} LUFS")
+        rows.append(tr("Sonoridad de la referencia: {0:.0f} LUFS").format(s['loudness_lufs']))
     return "<br>".join(rows)
 
 
@@ -248,11 +249,11 @@ class VoiceProfilesDialog(QDialog):
         self.store = store
         self._create_current = create_from_current
         self._create_files = create_from_files
-        self.setWindowTitle("Perfiles de voz")
+        self.setWindowTitle(tr("Perfiles de voz"))
         self.resize(760, 460)
         root = QVBoxLayout(self)
-        intro = QLabel("Un perfil de voz se crea con una grabación de la persona (y su autorización) y sirve para "
-                       "cambiar lo que dijo con su propia voz. Se guarda en tu Mac.")
+        intro = QLabel(tr("Un perfil de voz se crea con una grabación de la persona (y su autorización) y sirve para "
+                       "cambiar lo que dijo con su propia voz. Se guarda en tu Mac."))
         intro.setWordWrap(True)
         intro.setObjectName("SecondaryText")
         root.addWidget(intro)
@@ -268,16 +269,16 @@ class VoiceProfilesDialog(QDialog):
         body.addWidget(self.detail, stretch=1)
         root.addLayout(body, stretch=1)
         row = QHBoxLayout()
-        self.new_current = QPushButton("Nuevo desde el audio cargado…")
+        self.new_current = QPushButton(tr("Nuevo desde el audio cargado…"))
         self.new_current.setEnabled(create_from_current is not None)
-        self.new_current.setToolTip("Usa los mejores fragmentos de la grabación transcrita en Zen Script.")
-        self.new_files = QPushButton("Nuevo desde archivos…")
-        self.rename_btn = QPushButton("Renombrar…")
-        self.delete_btn = QPushButton("Eliminar…")
+        self.new_current.setToolTip(tr("Usa los mejores fragmentos de la grabación transcrita en Zen Script."))
+        self.new_files = QPushButton(tr("Nuevo desde archivos…"))
+        self.rename_btn = QPushButton(tr("Renombrar…"))
+        self.delete_btn = QPushButton(tr("Eliminar…"))
         self.delete_btn.setObjectName("DangerButton")
-        self.use_btn = QPushButton("Usar en este proyecto")
+        self.use_btn = QPushButton(tr("Usar en este proyecto"))
         self.use_btn.setObjectName("PrimaryButton")
-        self.none_btn = QPushButton("Sin perfil")
+        self.none_btn = QPushButton(tr("Sin perfil"))
         for b in (self.new_current, self.new_files, self.rename_btn, self.delete_btn):
             row.addWidget(b)
         row.addStretch(1)
@@ -306,7 +307,7 @@ class VoiceProfilesDialog(QDialog):
         if self.list.currentItem() is None and self.list.count():
             self.list.setCurrentRow(0)
         if not self.list.count():
-            self.detail.setText("Todavía no hay perfiles de voz.")
+            self.detail.setText(tr("Todavía no hay perfiles de voz."))
         for b in (self.rename_btn, self.delete_btn, self.use_btn):
             b.setEnabled(self.list.count() > 0)
 
@@ -327,17 +328,17 @@ class VoiceProfilesDialog(QDialog):
         return form.values() if form.exec() == QDialog.DialogCode.Accepted else None
 
     def _new_current(self) -> None:
-        values = self._ask_consent("Mi voz")
+        values = self._ask_consent(tr("Mi voz"))
         if values and self._create_current:
             self._create_current(values)
             self.accept()  # el progreso se ve en Zen Script
 
     def _new_files(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "Grabaciones de la voz (autorizadas)", "",
-                                                "Audio (*.wav *.flac *.mp3 *.m4a *.aiff *.ogg)")
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Grabaciones de la voz (autorizadas)"), "",
+                                                tr("Audio (*.wav *.flac *.mp3 *.m4a *.aiff *.ogg)"))
         if not files:
             return
-        values = self._ask_consent("Mi voz")
+        values = self._ask_consent(tr("Mi voz"))
         if values:
             self._create_files(files, values)
             self.accept()
@@ -347,7 +348,7 @@ class VoiceProfilesDialog(QDialog):
         p = self.store.get(pid) if pid else None
         if p is None:
             return
-        name, ok = QInputDialog.getText(self, "Renombrar perfil", "Nuevo nombre:", text=p.name)
+        name, ok = QInputDialog.getText(self, tr("Renombrar perfil"), tr("Nuevo nombre:"), text=p.name)
         if ok and name.strip():
             self.store.rename(p.id, name)
             self.reload(select=p.id)
@@ -358,8 +359,8 @@ class VoiceProfilesDialog(QDialog):
         if p is None:
             return
         answer = QMessageBox.question(
-            self, "Eliminar perfil",
-            f"¿Eliminar el perfil «{p.name}» y sus {len(p.clips)} fragmentos de voz? No se puede deshacer.",
+            self, tr("Eliminar perfil"),
+            tr("¿Eliminar el perfil «{0}» y sus {1} fragmentos de voz? No se puede deshacer.").format(p.name, len(p.clips)),
         )
         if answer == QMessageBox.StandardButton.Yes:
             self.store.delete(p.id)
@@ -373,7 +374,7 @@ class VoiceProfilesDialog(QDialog):
 
     def on_created(self, profile: VoiceProfile) -> None:
         self.reload(select=profile.id)
-        self.set_status(f"Perfil «{profile.name}» creado con {profile.reference_seconds:.0f} s de voz.")
+        self.set_status(tr("Perfil «{0}» creado con {1:.0f} s de voz.").format(profile.name, profile.reference_seconds))
 
     def on_failed(self, message: str) -> None:
         self.set_status(message)

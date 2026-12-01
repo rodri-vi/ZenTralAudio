@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core.exceptions import PathPermissionError
+from core.i18n import tr
 
 APP_NAME = "ZenTralAudio"
 APP_VERSION = "0.1.0"
@@ -181,7 +182,7 @@ class AppPaths:
                 probe.unlink(missing_ok=True)
             except OSError as exc:
                 raise PathPermissionError(
-                    f"No hay permisos de escritura en la carpeta portable: {directory}",
+                    tr("No hay permisos de escritura en la carpeta portable: {0}").format(directory),
                     details=str(exc),
                 ) from exc
 
@@ -286,5 +287,5 @@ class AppPaths:
             "config_dir": str(self.config_dir),
             "logs_dir": str(self.logs_dir),
             "resources_dir": str(self.resources_dir),
-            "ffmpeg": str(self.find_ffmpeg() or "No detectado"),
+            "ffmpeg": str(self.find_ffmpeg() or tr("No detectado")),
         }

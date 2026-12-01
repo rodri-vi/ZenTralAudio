@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from core.exceptions import ValidationError
+from core.i18n import tr
 
 
 @dataclass(frozen=True)
@@ -34,9 +35,9 @@ class AudioBuffer:
         if arr.ndim == 1:
             arr = arr[np.newaxis, :]
         elif arr.ndim != 2:
-            raise ValidationError(f"Forma de audio inválida: {arr.shape}; se esperaba 1D o 2D.")
+            raise ValidationError(tr("Forma de audio inválida: {0}; se esperaba 1D o 2D.").format(arr.shape))
         if self.sample_rate <= 0:
-            raise ValidationError(f"Frecuencia de muestreo inválida: {self.sample_rate}")
+            raise ValidationError(tr("Frecuencia de muestreo inválida: {0}").format(self.sample_rate))
         if not np.all(np.isfinite(arr)):
             arr = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0)
         self.samples = np.ascontiguousarray(arr, dtype=np.float32)
@@ -75,4 +76,4 @@ class AudioBuffer:
             return self.to_mono()
         if target_channels == 2:
             return self.to_stereo()
-        raise ValidationError(f"Número de canales no soportado: {target_channels}")
+        raise ValidationError(tr("Número de canales no soportado: {0}").format(target_channels))

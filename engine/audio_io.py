@@ -21,6 +21,7 @@ from core.exceptions import (
     FFmpegNotFoundError,
     JobCancelledError,
 )
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from core.validation import validate_audio_input_path
@@ -46,8 +47,8 @@ _LIBSNDFILE_MP3 = _libsndfile_supports_mp3()
 # y sigue siendo necesario para M4A/AAC.
 _SOUNDFILE_DIRECT_EXTS = frozenset(_SOUNDFILE_BASE_EXTS | ({".mp3"} if _LIBSNDFILE_MP3 else set()))
 _FFMPEG_HINT = (
-    "Coloca ffmpeg en la carpeta 'bin/' de la aplicación, instálalo (p. ej. con Homebrew) "
-    "o configúralo en Ajustes."
+    tr("Coloca ffmpeg en la carpeta 'bin/' de la aplicación, instálalo (p. ej. con Homebrew) "
+    "o configúralo en Ajustes.")
 )
 
 
@@ -107,7 +108,7 @@ def _read_soundfile_cancellable(
     """Lee audio por bloques para que una carga grande se pueda cancelar."""
     info = sf.info(str(file_path))
     if info.frames <= 0 or info.channels <= 0 or info.samplerate <= 0:
-        raise AudioFormatUnsupportedError(f"El archivo '{Path(file_path).name}' no contiene audio válido.")
+        raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene audio válido.").format(Path(file_path).name))
 
     samples = np.empty((int(info.frames), int(info.channels)), dtype=np.float32)
     offset = 0
@@ -129,7 +130,7 @@ def _read_soundfile_cancellable(
     if cancel_token:
         cancel_token.raise_if_cancelled()
     if offset == 0:
-        raise AudioFormatUnsupportedError(f"El archivo '{Path(file_path).name}' está vacío.")
+        raise AudioFormatUnsupportedError(tr("El archivo '{0}' está vacío.").format(Path(file_path).name))
     return samples[:offset], info
 
 
@@ -174,7 +175,7 @@ def probe_audio_info(
         try:
             info = sf.info(str(resolved))
             if info.frames <= 0 or info.samplerate <= 0:
-                raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' no contiene tramas válidas.")
+                raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene tramas válidas.").format(resolved.name))
             return AudioMetadata(
                 file_path=str(resolved),
                 sample_rate=int(info.samplerate),
@@ -192,7 +193,7 @@ def probe_audio_info(
     ffprobe = app_paths.find_ffprobe(custom)
     if ffprobe is None:
         raise FFmpegNotFoundError(
-            f"No se pudo inspeccionar '{resolved.name}' sin FFmpeg/FFprobe.",
+            tr("No se pudo inspeccionar '{0}' sin FFmpeg/FFprobe.").format(resolved.name),
             details=_FFMPEG_HINT,
         )
 
@@ -216,13 +217,13 @@ def probe_audio_info(
     )
     if proc.returncode != 0:
         raise AudioFormatUnsupportedError(
-            f"No se pudo leer la cabecera de audio de '{resolved.name}'.",
+            tr("No se pudo leer la cabecera de audio de '{0}'.").format(resolved.name),
             details=proc.stderr.strip(),
         )
     data = json.loads(proc.stdout or "{}")
     streams = data.get("streams") or []
     if not streams:
-        raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' no contiene ninguna pista de audio.")
+        raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene ninguna pista de audio.").format(resolved.name))
     st = streams[0]
     sr = int(st.get("sample_rate") or 0)
     ch = int(st.get("channels") or 0)
@@ -230,7 +231,7 @@ def probe_audio_info(
     raw_bits = st.get("bits_per_raw_sample")
     bit_depth = int(raw_bits) if raw_bits and str(raw_bits).isdigit() else None
     if sr <= 0 or ch <= 0:
-        raise AudioFormatUnsupportedError(f"Metadatos de audio inválidos en '{resolved.name}'.")
+        raise AudioFormatUnsupportedError(tr("Metadatos de audio inválidos en '{0}'.").format(resolved.name))
 
     return AudioMetadata(
         file_path=str(resolved),
@@ -260,7 +261,7 @@ def load_audio(
         try:
             samples, info = _read_soundfile_cancellable(resolved, cancel_token=cancel_token)
             if samples.size == 0:
-                raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' no contiene audio.")
+                raise AudioFormatUnsupportedError(tr("El archivo '{0}' no contiene audio.").format(resolved.name))
             buf = AudioBuffer(samples=samples.T, sample_rate=int(info.samplerate))
             meta = AudioMetadata(
                 file_path=str(resolved),
@@ -296,7 +297,7 @@ def _decode_with_ffmpeg(
     ffmpeg = app_paths.find_ffmpeg(custom)
     if ffmpeg is None:
         raise FFmpegNotFoundError(
-            f"Se requiere FFmpeg para decodificar el formato '{resolved.suffix}'.",
+            tr("Se requiere FFmpeg para decodificar el formato '{0}'.").format(resolved.suffix),
             details=_FFMPEG_HINT,
         )
 
@@ -331,13 +332,13 @@ def _decode_with_ffmpeg(
         )
         if proc.returncode != 0 or not tmp_wav.is_file():
             raise AudioFormatUnsupportedError(
-                f"FFmpeg no pudo decodificar '{resolved.name}'.",
+                tr("FFmpeg no pudo decodificar '{0}'.").format(resolved.name),
                 details=_describe_ffmpeg_failure(ffmpeg, proc.returncode, proc.stderr),
             )
 
         data, decoded_info = _read_soundfile_cancellable(tmp_wav, cancel_token=cancel_token)
         if data.size == 0:
-            raise AudioFormatUnsupportedError(f"El archivo '{resolved.name}' decodificado está vacío.")
+            raise AudioFormatUnsupportedError(tr("El archivo '{0}' decodificado está vacío.").format(resolved.name))
 
         buf = AudioBuffer(samples=data.T, sample_rate=int(decoded_info.samplerate))
         meta = AudioMetadata(
@@ -397,13 +398,13 @@ def write_audio(
             if ffmpeg is None or ffmpeg_error is not None:
                 if not _LIBSNDFILE_MP3:
                     raise FFmpegNotFoundError(
-                        "Se requiere FFmpeg para exportar en formato MP3.",
+                        tr("Se requiere FFmpeg para exportar en formato MP3."),
                         details=ffmpeg_error or _FFMPEG_HINT,
                     )
                 tmp_target.unlink(missing_ok=True)
                 _encode_mp3_with_libsndfile(safe_samples, buffer.sample_rate, tmp_target, mp3_bitrate_kbps, comment)
         else:
-            raise AudioFormatUnsupportedError(f"Formato de salida no soportado: '{export_format}'")
+            raise AudioFormatUnsupportedError(tr("Formato de salida no soportado: '{0}'").format(export_format))
 
         if cancel_token:
             cancel_token.raise_if_cancelled()
@@ -454,13 +455,13 @@ def _verify_written_file(path: Path, fmt: str, *, paths: AppPaths | None, config
     """Comprueba el archivo escrito sin decodificarlo entero (antes se cargaba completo en memoria)."""
     meta = probe_audio_info(path, paths=paths, config=config, cancel_token=cancel_token)
     if meta.num_samples <= 0:
-        raise AudioIOError(f"El archivo exportado resultó vacío: {path}")
+        raise AudioIOError(tr("El archivo exportado resultó vacío: {0}").format(path))
     if fmt in ("wav", "flac"):
         # Leer el final confirma que los datos están completos y son decodificables.
         with sf.SoundFile(str(path)) as handle:
             handle.seek(max(0, handle.frames - 4096))
             if handle.read(4096, dtype="float32").size == 0:
-                raise AudioIOError(f"El archivo exportado está incompleto: {path}")
+                raise AudioIOError(tr("El archivo exportado está incompleto: {0}").format(path))
     return meta
 
 
@@ -477,11 +478,11 @@ def _describe_ffmpeg_failure(ffmpeg: Path, returncode: int, stderr: str | None) 
     detail = (stderr or "").strip()
     if sys.platform == "darwin" and returncode in (-9, 137):
         return (
-            f"macOS bloqueó la ejecución de {ffmpeg} (binario descargado en cuarentena o sin "
-            "firma válida). Usa el FFmpeg incluido en la app, instala FFmpeg con Homebrew o "
-            "desbloquéalo en Ajustes del Sistema > Privacidad y seguridad."
+            tr("macOS bloqueó la ejecución de {0} (binario descargado en cuarentena o sin firma válida). "
+               "Usa el FFmpeg incluido en la app, instala FFmpeg con Homebrew o desbloquéalo en Ajustes del "
+               "Sistema > Privacidad y seguridad.").format(ffmpeg)
         )
-    return detail or f"FFmpeg terminó con código {returncode}."
+    return detail or tr("FFmpeg terminó con código {0}.").format(returncode)
 
 
 def _encode_mp3_with_ffmpeg(
@@ -521,7 +522,7 @@ def _encode_mp3_with_libsndfile(samples: np.ndarray, sample_rate: int, target: P
     """Codificador MP3 integrado (LAME vía libsndfile), sin procesos externos."""
     if sample_rate not in (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000):
         raise AudioFormatUnsupportedError(
-            f"MP3 no admite {sample_rate} Hz. Exporta en WAV/FLAC o remuestrea a 44.1/48 kHz."
+            tr("MP3 no admite {0} Hz. Exporta en WAV/FLAC o remuestrea a 44.1/48 kHz.").format(sample_rate)
         )
     # compression_level 0.0 = máxima calidad (320 kbps en CBR); 1.0 = mínima.
     level = max(0.0, min(1.0, (320.0 - float(bitrate_kbps)) / (320.0 - 32.0)))

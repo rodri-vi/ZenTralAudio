@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from app.theme import Palette
 from app.widgets.level_meter_widget import LevelMeterWidget
+from core.i18n import tr
 from models.public_names import scrub
 
 
@@ -100,12 +101,12 @@ class PreviewPlayer(QFrame):
         self._loudness_lbl = QLabel("")
         self._loudness_lbl.setObjectName("SecondaryText")
         self._loudness_lbl.setToolTip(
-            "Sonoridad integrada (ITU-R BS.1770) y pico real del resultado procesado: lo que se exportará.\n"
-            "Referencias: podcast −16 LUFS, streaming −14 LUFS, broadcast EBU R128 −23 LUFS; pico ≤ −1 dBTP."
+            tr("Sonoridad integrada (ITU-R BS.1770) y pico real del resultado procesado: lo que se exportará.\n"
+            "Referencias: podcast −16 LUFS, streaming −14 LUFS, broadcast EBU R128 −23 LUFS; pico ≤ −1 dBTP.")
         )
-        self._selection_lbl = QLabel("Fragmento: Completo")
+        self._selection_lbl = QLabel(tr("Fragmento: Completo"))
         self._selection_lbl.setObjectName("SecondaryText")
-        self._clear_sel_btn = QPushButton("Limpiar fragmento")
+        self._clear_sel_btn = QPushButton(tr("Limpiar fragmento"))
         self._clear_sel_btn.setVisible(False)
         self._clear_sel_btn.clicked.connect(self.clear_selection_requested.emit)
 
@@ -118,25 +119,25 @@ class PreviewPlayer(QFrame):
         controls_row.setSpacing(8)
 
         # Transporte con colores universales: verde reproducir, gris pausa, rojo parar.
-        self._play_btn = QPushButton("Play")
+        self._play_btn = QPushButton(tr("Play"))
         self._play_btn.setObjectName("PlayButton")
         self._play_btn.setEnabled(False)
         self._play_btn.clicked.connect(self.play_clicked.emit)
 
-        self._pause_btn = QPushButton("Pause")
+        self._pause_btn = QPushButton(tr("Pause"))
         self._pause_btn.setObjectName("PauseButton")
         self._pause_btn.setEnabled(False)
         self._pause_btn.clicked.connect(self.pause_clicked.emit)
 
-        self._stop_btn = QPushButton("Stop")
+        self._stop_btn = QPushButton(tr("Stop"))
         self._stop_btn.setObjectName("StopButton")
         self._stop_btn.setEnabled(False)
         self._stop_btn.clicked.connect(self.stop_clicked.emit)
 
-        self._loop_btn = QPushButton("Loop")
+        self._loop_btn = QPushButton(tr("Loop"))
         self._loop_btn.setObjectName("TogglePill")
         self._loop_btn.setCheckable(True)
-        self._loop_btn.setToolTip("Repetir continuamente el audio o el fragmento seleccionado.")
+        self._loop_btn.setToolTip(tr("Repetir continuamente el audio o el fragmento seleccionado."))
         self._loop_btn.toggled.connect(self.loop_toggled.emit)
 
         controls_row.addWidget(self._play_btn)
@@ -145,23 +146,23 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(self._loop_btn)
         controls_row.addSpacing(10)
 
-        self._bypass_btn = QPushButton("PROCESADO: ON")
+        self._bypass_btn = QPushButton(tr("PROCESADO: ON"))
         self._bypass_btn.setObjectName("BypassButton")
         self._bypass_btn.setCheckable(True)
         self._bypass_btn.setChecked(True)
         self._bypass_btn.setToolTip(
-            "ON: escucha la cadena activa (IA + DSP + Ambiente). OFF: escucha el audio original intacto."
+            tr("ON: escucha la cadena activa (IA + DSP + Ambiente). OFF: escucha el audio original intacto.")
         )
         self._bypass_btn.toggled.connect(self._on_bypass_toggled)
         # Ancho suficiente para "PROCESADO: ON" / "PROCESADO: OFF" con la fuente de macOS.
-        self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance("PROCESADO: OFF") + 40)
+        self._bypass_btn.setMinimumWidth(self._bypass_btn.fontMetrics().horizontalAdvance(tr("PROCESADO: OFF")) + 40)
         controls_row.addWidget(self._bypass_btn)
 
         self._btn_a = QPushButton("A")
         self._btn_a.setObjectName("TogglePill")
         self._btn_a.setCheckable(True)
         self._btn_a.setFixedWidth(46)
-        self._btn_a.setToolTip("Escuchar el estado guardado en memoria A.")
+        self._btn_a.setToolTip(tr("Escuchar el estado guardado en memoria A."))
         self._btn_a.clicked.connect(lambda: self._select_ab("A"))
 
         self._btn_b = QPushButton("B")
@@ -169,16 +170,16 @@ class PreviewPlayer(QFrame):
         self._btn_b.setCheckable(True)
         self._btn_b.setChecked(True)
         self._btn_b.setFixedWidth(46)
-        self._btn_b.setToolTip("Escuchar el procesamiento actual (estado B).")
+        self._btn_b.setToolTip(tr("Escuchar el procesamiento actual (estado B)."))
         self._btn_b.clicked.connect(lambda: self._select_ab("B"))
 
-        self._save_a_btn = QPushButton("Guardar B->A")
-        self._save_a_btn.setToolTip("Guarda una instantánea del procesamiento actual en A para comparar.")
+        self._save_a_btn = QPushButton(tr("Guardar B->A"))
+        self._save_a_btn.setToolTip(tr("Guarda una instantánea del procesamiento actual en A para comparar."))
         self._save_a_btn.clicked.connect(self.snapshot_a_requested.emit)
 
-        self._loudness_chk = QCheckBox("Compensar sonoridad")
+        self._loudness_chk = QCheckBox(tr("Compensar sonoridad"))
         self._loudness_chk.setChecked(True)
-        self._loudness_chk.setToolTip("Iguala el volumen percibido al comparar Original y Procesado.")
+        self._loudness_chk.setToolTip(tr("Iguala el volumen percibido al comparar Original y Procesado."))
         self._loudness_chk.toggled.connect(self.loudness_match_toggled.emit)
         self._loudness_chk.setMinimumWidth(self._loudness_chk.sizeHint().width() + 36)
 
@@ -188,18 +189,18 @@ class PreviewPlayer(QFrame):
         controls_row.addSpacing(12)
         controls_row.addStretch(1)
 
-        vol_lbl = QLabel("Monitor:")
+        vol_lbl = QLabel(tr("Monitor:"))
         vol_lbl.setObjectName("SecondaryText")
         self._vol_slider = QSlider(Qt.Orientation.Horizontal)
         self._vol_slider.setRange(0, 125)
         self._vol_slider.setValue(85)
         self._vol_slider.setFixedWidth(95)
-        self._vol_slider.setToolTip("Volumen de escucha (no altera el archivo exportado).")
+        self._vol_slider.setToolTip(tr("Volumen de escucha (no altera el archivo exportado)."))
         self._vol_slider.valueChanged.connect(lambda v: self.monitor_volume_changed.emit(v / 100.0))
 
         self.level_meter = LevelMeterWidget()
 
-        self._status_lbl = QLabel("Sin audio cargado")
+        self._status_lbl = QLabel(tr("Sin audio cargado"))
         # El estado puede ser largo; se recorta él en vez de comprimir los botones.
         self._status_lbl.setMinimumWidth(60)
         self._status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -207,7 +208,7 @@ class PreviewPlayer(QFrame):
         self._progress = QProgressBar()
         self._progress.setFixedWidth(120)
         self._progress.setVisible(False)
-        self._cancel_btn = QPushButton("Cancelar")
+        self._cancel_btn = QPushButton(tr("Cancelar"))
         self._cancel_btn.setObjectName("DangerButton")
         self._cancel_btn.setVisible(False)
         self._cancel_btn.clicked.connect(self.cancel_processing_requested.emit)
@@ -238,7 +239,7 @@ class PreviewPlayer(QFrame):
 
     def set_loudness_summary(self, text: str) -> None:
         """Muestra «Resultado: −16,0 LUFS · −1,0 dBTP» del audio procesado (vacío = sin medida)."""
-        self._loudness_lbl.setText(f"Resultado: {text}" if text else "")
+        self._loudness_lbl.setText(tr("Resultado: {0}").format(text) if text else "")
 
     def set_bypass_processed(self, enabled: bool) -> None:
         """Cambia programáticamente el estado ON (procesado) / OFF (original)."""
@@ -265,11 +266,11 @@ class PreviewPlayer(QFrame):
         self._seek_slider.setValue(0)
         self._seek_slider.setEnabled(False)
         self._seek_slider.blockSignals(False)
-        self._selection_lbl.setText("Fragmento: Completo")
+        self._selection_lbl.setText(tr("Fragmento: Completo"))
         self._clear_sel_btn.setVisible(False)
         for button in (self._play_btn, self._pause_btn, self._stop_btn):
             button.setEnabled(False)
-        self.set_processing_state(False, "Sin audio cargado", 0.0)
+        self.set_processing_state(False, tr("Sin audio cargado"), 0.0)
         self.level_meter.reset()
         self._loudness_lbl.setText("")
 
@@ -284,10 +285,10 @@ class PreviewPlayer(QFrame):
 
     def set_selection_range(self, start_s: float | None, end_s: float | None) -> None:
         if start_s is None or end_s is None:
-            self._selection_lbl.setText("Fragmento: Completo")
+            self._selection_lbl.setText(tr("Fragmento: Completo"))
             self._clear_sel_btn.setVisible(False)
         else:
-            self._selection_lbl.setText(f"Fragmento: {format_timecode(start_s)} - {format_timecode(end_s)}")
+            self._selection_lbl.setText(tr("Fragmento: {0} - {1}").format(format_timecode(start_s), format_timecode(end_s)))
             self._clear_sel_btn.setVisible(True)
 
     def set_processing_state(self, busy: bool, message: str, progress: float = 0.0) -> None:
@@ -320,7 +321,7 @@ class PreviewPlayer(QFrame):
         self._vol_slider.blockSignals(False)
 
     def _on_bypass_toggled(self, checked: bool) -> None:
-        self._bypass_btn.setText("PROCESADO: ON" if checked else "PROCESADO: OFF")
+        self._bypass_btn.setText(tr("PROCESADO: ON") if checked else tr("PROCESADO: OFF"))
         self.bypass_toggled.emit(checked)
 
     def toggle_loop(self) -> None:

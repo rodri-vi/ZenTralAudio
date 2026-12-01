@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from engine.audio_types import AudioBuffer
 
@@ -25,13 +26,13 @@ class ModelStatus(str, Enum):
     @property
     def display_label(self) -> str:
         labels = {
-            ModelStatus.INSTALLED: "Instalado",
-            ModelStatus.NOT_INSTALLED: "No instalado",
-            ModelStatus.DOWNLOADING: "Descargando",
-            ModelStatus.PREPARING: "Preparando",
-            ModelStatus.AVAILABLE: "Disponible",
-            ModelStatus.ERROR: "Error",
-            ModelStatus.INCOMPATIBLE: "Incompatible / Incompleto",
+            ModelStatus.INSTALLED: tr("Instalado"),
+            ModelStatus.NOT_INSTALLED: tr("No instalado"),
+            ModelStatus.DOWNLOADING: tr("Descargando"),
+            ModelStatus.PREPARING: tr("Preparando"),
+            ModelStatus.AVAILABLE: tr("Disponible"),
+            ModelStatus.ERROR: tr("Error"),
+            ModelStatus.INCOMPATIBLE: tr("Incompatible / Incompleto"),
         }
         return labels[self]
 
@@ -110,15 +111,15 @@ class BaseModelAdapter(ABC):
         caps = self.get_capabilities()
         warnings: list[str] = []
         if buffer.num_samples == 0:
-            return ValidationResult(valid=False, reason="El audio de entrada está vacío.")
+            return ValidationResult(valid=False, reason=tr("El audio de entrada está vacío."))
         if buffer.sample_rate != caps.required_sample_rate:
             warnings.append(
-                f"El audio ({buffer.sample_rate} Hz) se convertirá a {caps.required_sample_rate} Hz para el modelo."
+                tr("El audio ({0} Hz) se convertirá a {1} Hz para el modelo.").format(buffer.sample_rate, caps.required_sample_rate)
             )
         if caps.bandwidth_limit_hz and buffer.sample_rate > caps.required_sample_rate:
             warnings.append(
-                f"Este modelo trabaja a {caps.required_sample_rate} Hz (techo ~{caps.bandwidth_limit_hz} Hz); "
-                "no reconstruirá información por encima de ese límite."
+                tr("Este modelo trabaja a {0} Hz (techo ~{1} Hz); no reconstruirá información por encima de ese "
+                   "límite.").format(caps.required_sample_rate, caps.bandwidth_limit_hz)
             )
         return ValidationResult(valid=True, warnings=warnings)
 

@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.theme import Palette
+from core.i18n import plural, tr
 from engine.voice.textdiff import TextPlan, plan_changes, tokenize
 
 RECORD_SR = 48000
@@ -122,7 +123,7 @@ class ReplaceDialog(QDialog):
                  profile_detail: str = "", can_restore: bool = False, spoken_text: str | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Cambiar lo dicho")
+        self.setWindowTitle(tr("Cambiar lo dicho"))
         self.resize(680, 440)
         self._play = play
         self._candidate: dict[str, Any] | None = None
@@ -132,11 +133,11 @@ class ReplaceDialog(QDialog):
         root = QVBoxLayout(self)
         root.setSpacing(8)
 
-        said = QLabel(f"Se dijo: <b>«{html.escape(spoken_text or original_text)}»</b>")
+        said = QLabel(tr("Se dijo: <b>«{0}»</b>").format(html.escape(spoken_text or original_text)))
         said.setWordWrap(True)
         said.setTextFormat(Qt.TextFormat.RichText)
         root.addWidget(said)
-        root.addWidget(QLabel("Debe decir:"))
+        root.addWidget(QLabel(tr("Debe decir:")))
         self.text = _TextField(original_text)
         self.text.setTabChangesFocus(True)
         lines = min(5, max(1, (len(original_text) // 60) + 1))
@@ -153,36 +154,36 @@ class ReplaceDialog(QDialog):
         self.tabs = QTabWidget()
         self.tabs.currentChanged.connect(lambda _i: self._refresh())
         root.addWidget(self.tabs, stretch=1)
-        self.tabs.addTab(self._voice_page(profile_name, profile_detail, voice_detail), "✦ Con el perfil de voz")
-        self.tabs.addTab(self._reuse_page(), "Buscar palabra original")
-        self.tabs.addTab(self._record_page(), "Regrabar con micrófono")
+        self.tabs.addTab(self._voice_page(profile_name, profile_detail, voice_detail), tr("✦ Con el perfil de voz"))
+        self.tabs.addTab(self._reuse_page(), tr("Buscar palabra original"))
+        self.tabs.addTab(self._record_page(), tr("Regrabar con micrófono"))
         if language == "ca":
-            self.tabs.setTabToolTip(0, "Todavía no disponible en catalán.")
+            self.tabs.setTabToolTip(0, tr("Todavía no disponible en catalán."))
 
         # --- pie
         self.preview_lbl = QLabel("")
         self.preview_lbl.setStyleSheet(f"color: {Palette.TEXT_SECONDARY};")
         root.addWidget(self.preview_lbl)
         foot = QHBoxLayout()
-        self.text_only_btn = QPushButton("Solo corregir el texto")
-        self.text_only_btn.setToolTip("Arregla un error de la transcripción. El audio no cambia.")
+        self.text_only_btn = QPushButton(tr("Solo corregir el texto"))
+        self.text_only_btn.setToolTip(tr("Arregla un error de la transcripción. El audio no cambia."))
         self.text_only_btn.clicked.connect(self._text_only)
-        self.restore_btn = QPushButton("Volver a lo que se dijo")
-        self.restore_btn.setToolTip("Quita este fragmento y recupera el audio original.")
+        self.restore_btn = QPushButton(tr("Volver a lo que se dijo"))
+        self.restore_btn.setToolTip(tr("Quita este fragmento y recupera el audio original."))
         self.restore_btn.clicked.connect(self._restore)
         self.restore_btn.setVisible(can_restore)
-        self.listen_btn = QPushButton("Escuchar")
+        self.listen_btn = QPushButton(tr("Escuchar"))
         self.listen_btn.setEnabled(False)
         self.listen_btn.clicked.connect(self._listen)
-        self.use_btn = QPushButton("Usar esta corrección")
+        self.use_btn = QPushButton(tr("Usar esta corrección"))
         self.use_btn.setObjectName("PrimaryButton")
         self.use_btn.setEnabled(False)
         self.use_btn.clicked.connect(self._use)
-        self.replace_btn = QPushButton("Reemplazar")
+        self.replace_btn = QPushButton(tr("Reemplazar"))
         self.replace_btn.setObjectName("PrimaryButton")
         self.replace_btn.setDefault(True)
         self.replace_btn.clicked.connect(self._submit)
-        cancel = QPushButton("Cancelar")
+        cancel = QPushButton(tr("Cancelar"))
         cancel.clicked.connect(self.reject)
         for b in (self.text_only_btn, self.restore_btn, self.listen_btn, self.use_btn, self.replace_btn, cancel):
             b.setAutoDefault(b is self.replace_btn)
@@ -208,10 +209,10 @@ class ReplaceDialog(QDialog):
         self.voice_lbl.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.voice_lbl)
         row = QHBoxLayout()
-        self.create_btn = QPushButton("Crear perfil de voz y reemplazar")
+        self.create_btn = QPushButton(tr("Crear perfil de voz y reemplazar"))
         self.create_btn.setObjectName("PrimaryButton")
         self.create_btn.clicked.connect(self._create_profile)
-        self.change_profile_btn = QPushButton("Cambiar de perfil…")
+        self.change_profile_btn = QPushButton(tr("Cambiar de perfil…"))
         self.change_profile_btn.clicked.connect(self.change_profile_requested.emit)
         row.addWidget(self.create_btn)
         row.addWidget(self.change_profile_btn)
@@ -226,14 +227,14 @@ class ReplaceDialog(QDialog):
         if not self._voice_ok:
             self.voice_lbl.setText(html.escape(status))
         elif name is None:
-            self.voice_lbl.setText("Todavía no hay un perfil de voz para esta grabación. Se crea con el propio audio, "
-                                   "en tu Mac, en un par de minutos; después el cambio se hace solo.")
+            self.voice_lbl.setText(tr("Todavía no hay un perfil de voz para esta grabación. Se crea con el propio audio, "
+                                   "en tu Mac, en un par de minutos; después el cambio se hace solo."))
         else:
             extra = f" · {html.escape(detail)}" if detail else ""
             self.voice_lbl.setText(
-                f"Voz: <b style='color:{Palette.ACCENT_PRIMARY}'>{html.escape(name)}</b>{extra}<br>"
-                "La IA lo dice con esta voz, con la entonación y la sala de la frase. Comprueba varias versiones y se "
-                "queda con la mejor; mientras tanto puedes seguir editando.")
+                tr("Voz: <b style='color:{0}'>{1}</b>{2}<br>La IA lo dice con esta voz, con la entonación y la "
+                   "sala de la frase. Comprueba varias versiones y se queda con la mejor; mientras tanto puedes "
+                   "seguir editando.").format(Palette.ACCENT_PRIMARY, html.escape(name), extra))
         self.create_btn.setVisible(self._voice_ok and name is None)
         self.change_profile_btn.setVisible(self._voice_ok and name is not None)
         if hasattr(self, "replace_btn"):
@@ -242,12 +243,12 @@ class ReplaceDialog(QDialog):
     def _reuse_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        hint = QLabel("Busca la misma palabra o expresión dicha en otro momento de la grabación. "
+        hint = QLabel(tr("Busca la misma palabra o expresión dicha en otro momento de la grabación. "
                       "Solo encaja si la entonación es parecida: escúchala antes de usarla. Si la palabra iba "
-                      "enganchada a la de al lado, también se buscan las dos juntas.")
+                      "enganchada a la de al lado, también se buscan las dos juntas."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        find = QPushButton("Buscar en la grabación")
+        find = QPushButton(tr("Buscar en la grabación"))
         find.setAutoDefault(False)
         find.clicked.connect(lambda: self.search_requested.emit(self.value()))
         self.reuse_list = QListWidget()
@@ -259,11 +260,11 @@ class ReplaceDialog(QDialog):
     def _record_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        hint = QLabel("Pulsa «Grabar», di solo la palabra o frase con el mismo tono que en la grabación y "
-                      "pulsa «Parar». Se recorta, se iguala el nivel y se adapta a la sala automáticamente.")
+        hint = QLabel(tr("Pulsa «Grabar», di solo la palabra o frase con el mismo tono que en la grabación y "
+                      "pulsa «Parar». Se recorta, se iguala el nivel y se adapta a la sala automáticamente."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        self.rec_btn = QPushButton("● Grabar")
+        self.rec_btn = QPushButton(tr("● Grabar"))
         self.rec_btn.setObjectName("StopButton")
         self.rec_btn.setAutoDefault(False)
         self.rec_btn.clicked.connect(self._toggle_record)
@@ -314,24 +315,25 @@ class ReplaceDialog(QDialog):
             self.text.blockSignals(True)  # repintar también emite textChanged
             self._highlighter.rehighlight()
             self.text.blockSignals(False)
-        label = "Reemplazar"
+        label = tr("Reemplazar")
         if not text:
-            msg = "Escribe lo que debería decir."
+            msg = tr("Escribe lo que debería decir.")
         elif plan.empty:
-            msg = "El texto es el mismo. Cámbialo, o pulsa «Decirlo de nuevo» para que se repita igual."
-            label = "Decirlo de nuevo"
+            msg = tr("El texto es el mismo. Cámbialo, o pulsa «Decirlo de nuevo» para que se repita igual.")
+            label = tr("Decirlo de nuevo")
         elif not plan.changes:
-            msg = "Solo cambia cómo se escribe: el audio no se toca."
-            label = "Corregir el texto"
+            msg = tr("Solo cambia cómo se escribe: el audio no se toca.")
+            label = tr("Corregir el texto")
         elif not said:
             gone = " ".join(" ".join(self._words[c.start:c.end]) for c in removed)
-            msg = f"Se quitará del audio «{gone}». No hace falta generar nada."
-            label = "Eliminar"
+            msg = tr("Se quitará del audio «{0}». No hace falta generar nada.").format(gone)
+            label = tr("Eliminar")
         else:
-            parts = "», «".join(c.text for c in said)
+            parts = tr("», «").join(c.text for c in said)
             n = sum(len(c.words) for c in said)
-            rest = "El resto sigue siendo el audio original." if n < len(tokenize(text)) else ""
-            msg = f"Se volverá a decir «{parts}» ({n} {'palabra' if n == 1 else 'palabras'}). {rest}".strip()
+            rest = tr("El resto sigue siendo el audio original.") if n < len(tokenize(text)) else ""
+            msg = tr("Se volverá a decir «{0}» ({1}). {2}").format(
+                parts, plural(n, "{0} palabra", "{0} palabras"), rest).strip()
         self.plan_lbl.setText(msg)
         needs_voice = bool(said) or plan.empty
         self.replace_btn.setText(label)
@@ -404,12 +406,12 @@ class ReplaceDialog(QDialog):
             try:
                 self._recorder.start()
             except Exception as exc:  # p. ej. sin permiso de micrófono
-                self.rec_status.setText(f"No se pudo abrir el micrófono: {exc}")
+                self.rec_status.setText(tr("No se pudo abrir el micrófono: {0}").format(exc))
                 return
             self._rec_started = time.monotonic()
-            self.rec_btn.setText("■ Parar")
+            self.rec_btn.setText(tr("■ Parar"))
             self._meter_timer.start()
-            self.rec_status.setText("Grabando…")
+            self.rec_status.setText(tr("Grabando…"))
         else:
             self._stop_record()
 
@@ -417,17 +419,17 @@ class ReplaceDialog(QDialog):
         audio = self._recorder.stop()
         self._meter_timer.stop()
         self.meter.setValue(0)
-        self.rec_btn.setText("● Grabar")
+        self.rec_btn.setText(tr("● Grabar"))
         if audio.size < RECORD_SR * 0.2:
-            self.rec_status.setText("La grabación es demasiado corta.")
+            self.rec_status.setText(tr("La grabación es demasiado corta."))
             return
         peak = float(np.max(np.abs(audio)))
         if peak < 0.01:
-            self.rec_status.setText("No se oye nada: revisa el micrófono y el permiso de micrófono de macOS.")
+            self.rec_status.setText(tr("No se oye nada: revisa el micrófono y el permiso de micrófono de macOS."))
             return
-        self.rec_status.setText(f"Grabado: {audio.size / RECORD_SR:.1f} s.".replace(".", ",", 1))
+        self.rec_status.setText(tr("Grabado: {0:.1f} s.").format(audio.size / RECORD_SR).replace(".", ",", 1))
         self.set_candidate({"kind": "recorded", "audio": audio, "sr": RECORD_SR, "synthetic": False},
-                           "Candidato: tu grabación")
+                           tr("Candidato: tu grabación"))
 
     def _tick(self) -> None:
         level = self._recorder.level
@@ -440,7 +442,7 @@ class ReplaceDialog(QDialog):
     def set_reuse_candidates(self, items: list[dict[str, Any]]) -> None:
         self.reuse_list.clear()
         if not items:
-            self.reuse_list.addItem("No aparece en otra parte de la grabación.")
+            self.reuse_list.addItem(tr("No aparece en otra parte de la grabación."))
             return
         for it in items:
             item = QListWidgetItem(f"{it['label']}  ·  {', '.join(it['reasons'])}")
@@ -453,7 +455,7 @@ class ReplaceDialog(QDialog):
         if it:
             self.set_candidate({"kind": "reused", "audio": it["audio"], "sr": it["sr"], "synthetic": False,
                                 "reuse_ids": it["ids"], **{k: it[k] for k in ("i0", "i1", "full_text") if it.get(k) is not None}},
-                               f"Candidato: {it['label']}")
+                               tr("Candidato: {0}").format(it['label']))
 
     def reject(self) -> None:
         if self._recorder.recording:

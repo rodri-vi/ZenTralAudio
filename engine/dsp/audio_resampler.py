@@ -7,6 +7,7 @@ import math
 import numpy as np
 from scipy.signal import resample_poly
 
+from core.i18n import tr
 from engine.audio_types import AudioBuffer
 
 
@@ -20,7 +21,7 @@ def resample_audio(
     src_sr = buffer.sample_rate
     dst_sr = int(target_sample_rate)
     if dst_sr <= 0:
-        raise ValueError(f"Frecuencia destino inválida: {dst_sr}")
+        raise ValueError(tr("Frecuencia destino inválida: {0}").format(dst_sr))
 
     if src_sr == dst_sr:
         out = buffer.samples.copy()

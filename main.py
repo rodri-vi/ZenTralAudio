@@ -9,6 +9,7 @@ import sys
 from collections.abc import Sequence
 
 from core.configuration import ConfigManager
+from core.i18n import install_qt_translation, set_language, tr
 from core.job_manager import JobManager
 from core.logging_config import setup_logging
 from core.paths import APP_NAME, APP_ORGANIZATION, AppPaths
@@ -393,6 +394,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         from PySide6.QtWidgets import QApplication
 
         # El tema se fija antes de importar la interfaz: algunos módulos guardan sus colores al cargarse.
+        # El idioma, igual: los textos se traducen al cargarse.
+        set_language(config_manager.settings.ui_language)
         from app.theme import set_theme
 
         set_theme(config_manager.settings.ui_theme)
@@ -401,6 +404,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         app = QApplication([sys.argv[0] if sys.argv else APP_NAME])
         app.setApplicationName(APP_NAME)
         app.setOrganizationName(APP_ORGANIZATION)
+        install_qt_translation(app)
         file_open_filter = _FileOpenFilter(app)
         app.installEventFilter(file_open_filter)
         _warm_up_dsp_kernels_in_background()
@@ -447,7 +451,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             app_instance = QApplication.instance()
             if app_instance is not None:
-                QMessageBox.critical(None, f"{APP_NAME} — Error de inicio", str(exc))
+                QMessageBox.critical(None, tr("{0} — Error de inicio").format(APP_NAME), str(exc))
         except Exception:
             app_instance = None
 

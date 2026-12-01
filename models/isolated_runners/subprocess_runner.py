@@ -19,6 +19,7 @@ import numpy as np
 import soundfile as sf
 
 from core.exceptions import JobCancelledError, ModelInferenceError
+from core.i18n import tr
 from core.job_manager import CancellationToken
 from engine.audio_types import AudioBuffer
 from models.isolated_runners.runner_protocol import IsolatedRunRequest
@@ -120,12 +121,12 @@ def run_in_isolated_subprocess(
     de un solo uso como antes.
     """
     if not python_exe.is_file():
-        raise ModelInferenceError(f"Runtime aislado no encontrado: {python_exe}")
+        raise ModelInferenceError(tr("Runtime aislado no encontrado: {0}").format(python_exe))
     # En macOS los ejecutables no llevan extensión .exe. Identificamos el worker
     # empaquetado por su carpeta estable, no por el nombre del binario.
     bundled_worker = python_exe.parent.name.lower() == "zentralmodelworker"
     if not bundled_worker and not worker_script.is_file():
-        raise ModelInferenceError(f"Script de inferencia aislada no encontrado: {worker_script}")
+        raise ModelInferenceError(tr("Script de inferencia aislada no encontrado: {0}").format(worker_script))
 
     command = [str(python_exe)] if bundled_worker else [str(python_exe), str(worker_script)]
     with tempfile.TemporaryDirectory(prefix=f"zentral_iso_{model_id}_") as tmp_dir:
@@ -153,7 +154,7 @@ def run_in_isolated_subprocess(
             _run_one_shot(command, req, tmp, weights_dir, model_id, cancel_token, timeout_seconds)
 
         if not out_wav.is_file():
-            raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó audio de salida.")
+            raise ModelInferenceError(tr("El runner aislado de '{0}' no generó audio de salida.").format(model_id))
         out_data, out_sr = sf.read(str(out_wav), dtype="float32", always_2d=True)
         return AudioBuffer(samples=out_data.T, sample_rate=int(out_sr))
 
@@ -175,7 +176,7 @@ def run_isolated_json_task(
 ) -> dict[str, Any]:
     """Como run_in_isolated_subprocess, pero el worker devuelve un JSON (p. ej. transcripción)."""
     if not python_exe.is_file():
-        raise ModelInferenceError(f"Runtime aislado no encontrado: {python_exe}")
+        raise ModelInferenceError(tr("Runtime aislado no encontrado: {0}").format(python_exe))
     command = [str(python_exe), str(worker_script)]
     with tempfile.TemporaryDirectory(prefix=f"zentral_iso_{model_id}_") as tmp_dir:
         tmp = Path(tmp_dir)
@@ -197,7 +198,7 @@ def run_isolated_json_task(
             worker.request(req.to_json_dict(), cancel_token=cancel_token, timeout=timeout_seconds,
                            progress_cb=progress_cb)
         if not out_json.is_file():
-            raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó resultado.")
+            raise ModelInferenceError(tr("El runner aislado de '{0}' no generó resultado.").format(model_id))
         return json.loads(out_json.read_text(encoding="utf-8"))
 
 
@@ -221,7 +222,7 @@ def run_isolated_files_task(
     salidas antes de borrar la carpeta temporal.
     """
     if not python_exe.is_file():
-        raise ModelInferenceError(f"Runtime aislado no encontrado: {python_exe}")
+        raise ModelInferenceError(tr("Runtime aislado no encontrado: {0}").format(python_exe))
     command = [str(python_exe), str(worker_script)]
     with tempfile.TemporaryDirectory(prefix=f"zentral_iso_{model_id}_") as tmp_dir:
         tmp = Path(tmp_dir)
@@ -251,7 +252,7 @@ def run_isolated_files_task(
             worker.request(req.to_json_dict(), cancel_token=cancel_token, timeout=timeout_seconds,
                            progress_cb=progress_cb)
         if not out_json.is_file():
-            raise ModelInferenceError(f"El runner aislado de '{model_id}' no generó resultado.")
+            raise ModelInferenceError(tr("El runner aislado de '{0}' no generó resultado.").format(model_id))
         audio: dict[str, AudioBuffer] = {}
         for wav in sorted(out_dir.glob("*.wav")):
             data, sr = sf.read(str(wav), dtype="float32", always_2d=True)
@@ -294,16 +295,16 @@ def _run_one_shot(
                 proc.wait(timeout=3.0)
             except subprocess.TimeoutExpired:
                 proc.kill()
-            raise JobCancelledError(f"Inferencia aislada de '{model_id}' cancelada.")
+            raise JobCancelledError(tr("Inferencia aislada de '{0}' cancelada.").format(model_id))
         if time.monotonic() > deadline:
             proc.kill()
-            raise ModelInferenceError(f"La inferencia aislada de '{model_id}' superó el tiempo límite.")
+            raise ModelInferenceError(tr("La inferencia aislada de '{0}' superó el tiempo límite.").format(model_id))
         time.sleep(0.05)
 
     stdout, stderr = proc.communicate()
     if proc.returncode != 0 or not Path(req.output_wav).is_file():
         raise ModelInferenceError(
-            f"Fallo en el runner aislado de '{model_id}' (código {proc.returncode}).",
+            tr("Fallo en el runner aislado de '{0}' (código {1}).").format(model_id, proc.returncode),
             details=(stderr or stdout or "").strip(),
         )
 
@@ -441,7 +442,7 @@ class PersistentWorker:
                 self._proc.stdin.flush()
             except OSError as exc:
                 self._kill()
-                raise ModelInferenceError("El worker IA se cerró inesperadamente.", details=str(exc)) from exc
+                raise ModelInferenceError(tr("El worker IA se cerró inesperadamente."), details=str(exc)) from exc
 
             model_id = str(payload.get("model_id"))
             started = time.monotonic()
@@ -450,11 +451,11 @@ class PersistentWorker:
                 while True:
                     if cancel_token and cancel_token.is_cancelled:
                         self._kill()
-                        raise JobCancelledError(f"Inferencia aislada de '{model_id}' cancelada.")
+                        raise JobCancelledError(tr("Inferencia aislada de '{0}' cancelada.").format(model_id))
                     if time.monotonic() > deadline:
                         self._kill()
                         raise ModelInferenceError(
-                            f"La inferencia aislada de '{model_id}' superó el tiempo límite."
+                            tr("La inferencia aislada de '{0}' superó el tiempo límite.").format(model_id)
                         )
                     try:
                         line = self._lines.get(timeout=0.05)
@@ -467,7 +468,7 @@ class PersistentWorker:
                         if not self._ready and ("--serve" in tail or "request.json" in tail or code == 2):
                             raise _ServerModeUnavailable()
                         raise ModelInferenceError(
-                            f"El worker IA terminó inesperadamente (código {code}).", details=tail
+                            tr("El worker IA terminó inesperadamente (código {0}).").format(code), details=tail
                         )
                     if not line.startswith(RESPONSE_PREFIX):
                         continue  # salida informativa de clearvoice/voicefixer
@@ -483,7 +484,7 @@ class PersistentWorker:
                         continue
                     if not message.get("ok"):
                         raise ModelInferenceError(
-                            f"Fallo en el runner aislado de '{model_id}'.",
+                            tr("Fallo en el runner aislado de '{0}'.").format(model_id),
                             details=str(message.get("error") or ""),
                         )
                     return message

@@ -23,6 +23,7 @@ datas = [
     (str(ROOT / "presets" / "restoration"), "presets/restoration"),
     (str(ROOT / "presets" / "environments"), "presets/environments"),
     (str(ROOT / "LICENSE"), "."),
+    *((str(ROOT / "packaging" / "lproj" / f"{code}.lproj"), f"{code}.lproj") for code in ("es", "en", "ca")),
     (str(ROOT / "LICENSES_AI.md"), "."),
     # Script del runtime IA aislado (se ejecuta con el intérprete del runtime, no
     # con el de la app, por eso debe existir como archivo real dentro del bundle).
@@ -168,6 +169,8 @@ app = BUNDLE(
         "LSMinimumSystemVersion": "12.0",
         "LSApplicationCategoryType": "public.app-category.music",
         "NSHighResolutionCapable": True,
+        "CFBundleDevelopmentRegion": "es",
+        "CFBundleLocalizations": ["es", "en", "ca"],
         "NSHumanReadableCopyright": "ZenTralAudio - MIT License",
         # La interfaz usa su propio tema oscuro.
         "NSRequiresAquaSystemAppearance": False,

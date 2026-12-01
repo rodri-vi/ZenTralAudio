@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import re
 
+from core.i18n import tr
+
 # Orden estable: no reordenar (los usuarios y el README se refieren a estos números).
 MODEL_NUMBERS: dict[str, int] = {
     "deepfilternet3": 1,
@@ -28,7 +30,7 @@ MODEL_NUMBERS: dict[str, int] = {
 
 def public_name(model_id: str) -> str:
     number = MODEL_NUMBERS.get(model_id)
-    return f"Modelo {number}" if number else "Modelo IA"
+    return tr("Modelo {0}").format(number) if number else tr("Modelo IA")
 
 
 # (patrón, sustituto). Los más específicos primero.
@@ -41,9 +43,9 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"DeepFilter[\s_-]?Net[\s_-]?3?", re.I), public_name("deepfilternet3")),
     (re.compile(r"Voice[\s_-]?Fixer", re.I), public_name("voicefixer")),
     (re.compile(r"GTCRN", re.I), public_name("gtcrn")),
-    (re.compile(r"ClearerVoice(?:-Studio)?|ClearVoice", re.I), "motor IA"),
-    (re.compile(r"(?:faster[-_])?Whisper(?:\s+small)?", re.I), "motor de transcripción"),
-    (re.compile(r"DNSMOS(?:\s+de\s+Microsoft)?", re.I), "medidor de calidad"),
+    (re.compile(r"ClearerVoice(?:-Studio)?|ClearVoice", re.I), tr("motor IA")),
+    (re.compile(r"(?:faster[-_])?Whisper(?:\s+small)?", re.I), tr("motor de transcripción")),
+    (re.compile(r"DNSMOS(?:\s+de\s+Microsoft)?", re.I), tr("medidor de calidad")),
     (re.compile(r"\s*\(?estilo Adobe(?: Podcast)?\)?", re.I), ""),
 ]
 

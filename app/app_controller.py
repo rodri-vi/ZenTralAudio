@@ -25,6 +25,7 @@ from app.spectrogram_widget import compute_spectrogram_image
 from app.widgets.dynamic_param_panel import UIParamDefinition
 from core.configuration import ConfigManager
 from core.exceptions import ZenTralAudioError
+from core.i18n import decimal_mark, tr
 from core.job_manager import JobContext, JobManager
 from core.macos_audio import default_output_device_id
 from core.paths import AppPaths
@@ -66,32 +67,32 @@ _FADE_CACHE: dict[int, np.ndarray] = {}
 def build_dsp_parameter_schema() -> list[UIParamDefinition]:
     """Esquema real de parámetros DSP conectados directamente a ProcessingPipeline."""
     return [
-        UIParamDefinition("nr_enabled", "Activar reducción de ruido DSP", "Reducción de ruido", "bool", True, tooltip="Aplica reducción espectral complementaria."),
-        UIParamDefinition("nr_amount", "Intensidad reducción ruido", "Reducción de ruido", "float", 0.50, 0.0, 1.0, 0.05, 2, "", "Nivel de atenuación del ruido estacionario."),
-        UIParamDefinition("nr_smoothing", "Suavizado temporal", "Reducción de ruido", "float", 0.40, 0.0, 1.0, 0.05, 2, "", "Reduce el ruido musical entre tramas."),
-        UIParamDefinition("eq_hp_freq", "Filtro paso alto", "Ecualización", "int", 80, 20, 400, 5, 0, "Hz", "Elimina retumbes y ruido subgrave."),
-        UIParamDefinition("eq_lp_freq", "Filtro paso bajo", "Ecualización", "int", 18000, 3000, 22000, 250, 0, "Hz", "Recorta siseo ultrasónico o aspereza extrema."),
-        UIParamDefinition("eq_mid_gain", "Realce/corte medios (2.5 kHz)", "Ecualización", "float", 0.0, -12.0, 12.0, 0.5, 1, "dB", "Ajusta inteligibilidad en la zona media-alta."),
-        UIParamDefinition("gate_enabled", "Activar gate / expansor suave", "Dinámica", "bool", False, tooltip="Atenúa ruido residual en pausas entre frases."),
-        UIParamDefinition("gate_threshold", "Umbral gate", "Dinámica", "float", -48.0, -70.0, -20.0, 1.0, 0, "dB", "Nivel bajo el cual actúa el expansor."),
-        UIParamDefinition("comp_enabled", "Activar compresor", "Dinámica", "bool", True, tooltip="Controla picos y nivela el volumen vocal."),
-        UIParamDefinition("comp_threshold", "Threshold", "Dinámica", "float", -18.0, -45.0, 0.0, 0.5, 1, "dB", "Umbral a partir del cual actúa la compresión."),
-        UIParamDefinition("comp_ratio", "Ratio", "Dinámica", "float", 2.5, 1.0, 12.0, 0.2, 1, ":1", "Relación de compresión."),
-        UIParamDefinition("comp_attack_ms", "Attack", "Dinámica", "float", 12.0, 1.0, 100.0, 1.0, 1, "ms", "Velocidad de respuesta ante transitorios."),
-        UIParamDefinition("comp_release_ms", "Release", "Dinámica", "float", 140.0, 20.0, 600.0, 10.0, 0, "ms", "Velocidad de recuperación del compresor."),
-        UIParamDefinition("vocal_presence", "Presencia vocal", "Tratamiento vocal", "float", 1.5, -6.0, 9.0, 0.5, 1, "dB", "Realce controlado alrededor de 3.5 kHz."),
-        UIParamDefinition("vocal_clarity", "Claridad / aire", "Tratamiento vocal", "float", 1.0, -6.0, 9.0, 0.5, 1, "dB", "Brillo suave en frecuencias altas de voz."),
-        UIParamDefinition("deesser_amount", "Control de sibilancia (De-Esser)", "Tratamiento vocal", "float", 0.25, 0.0, 1.0, 0.05, 2, "", "Atenúa eses excesivas (5-9 kHz)."),
-        UIParamDefinition("vocal_saturation", "Saturación armónica suave", "Tratamiento vocal", "float", 0.0, 0.0, 1.0, 0.05, 2, "", "Añade calidez analógica controlada."),
-        UIParamDefinition("dereverb_amount", "Reducción de reverberación DSP", "Tratamiento espacial", "float", 0.0, 0.0, 1.0, 0.05, 2, "", "Reduce cola reverberante leve mediante envolvente."),
-        UIParamDefinition("stereo_width", "Anchura estéreo", "Tratamiento espacial", "float", 1.0, 0.0, 2.0, 0.05, 2, "", "0 = mono, 1 = original, >1 = más amplio."),
-        UIParamDefinition("match_enabled", "Igualar con la voz de referencia", "Igualar voces", "bool", False, tooltip="Elige la referencia con «Elegir voz de referencia...» en el panel principal."),
-        UIParamDefinition("match_amount", "Cantidad de igualación", "Igualar voces", "float", 1.0, 0.0, 1.0, 0.05, 2, "", "1 = mismo timbre que la referencia; valores menores lo acercan parcialmente."),
-        UIParamDefinition("match_tone", "Igualar timbre", "Igualar voces", "bool", True, tooltip="Ecualización de fase lineal hacia el timbre de la referencia (±12 dB como máximo)."),
-        UIParamDefinition("match_loudness", "Igualar volumen", "Igualar voces", "bool", True, tooltip="Misma sonoridad integrada (LUFS) que la referencia."),
-        UIParamDefinition("match_room", "Igualar sala (añadir reverberación)", "Igualar voces", "bool", False, tooltip="Añade sala si la referencia es más reverberante (aproximado; nunca la quita)."),
-        UIParamDefinition("loudnorm_enabled", "Normalizar sonoridad (LUFS)", "Salida", "bool", False, tooltip="Ajusta el volumen final a una sonoridad integrada fija (ITU-R BS.1770)."),
-        UIParamDefinition("loudnorm_target", "Sonoridad objetivo", "Salida", "float", -16.0, -24.0, -12.0, 1.0, 0, "LUFS", "−16 LUFS: estándar de podcast. −14: más fuerte (streaming). −23: broadcast (EBU R128)."),
+        UIParamDefinition("nr_enabled", tr("Activar reducción de ruido DSP"), tr("Reducción de ruido"), "bool", True, tooltip=tr("Aplica reducción espectral complementaria.")),
+        UIParamDefinition("nr_amount", tr("Intensidad reducción ruido"), tr("Reducción de ruido"), "float", 0.50, 0.0, 1.0, 0.05, 2, "", tr("Nivel de atenuación del ruido estacionario.")),
+        UIParamDefinition("nr_smoothing", tr("Suavizado temporal"), tr("Reducción de ruido"), "float", 0.40, 0.0, 1.0, 0.05, 2, "", tr("Reduce el ruido musical entre tramas.")),
+        UIParamDefinition("eq_hp_freq", tr("Filtro paso alto"), tr("Ecualización"), "int", 80, 20, 400, 5, 0, "Hz", tr("Elimina retumbes y ruido subgrave.")),
+        UIParamDefinition("eq_lp_freq", tr("Filtro paso bajo"), tr("Ecualización"), "int", 18000, 3000, 22000, 250, 0, "Hz", tr("Recorta siseo ultrasónico o aspereza extrema.")),
+        UIParamDefinition("eq_mid_gain", tr("Realce/corte medios (2.5 kHz)"), tr("Ecualización"), "float", 0.0, -12.0, 12.0, 0.5, 1, "dB", tr("Ajusta inteligibilidad en la zona media-alta.")),
+        UIParamDefinition("gate_enabled", tr("Activar gate / expansor suave"), tr("Dinámica"), "bool", False, tooltip=tr("Atenúa ruido residual en pausas entre frases.")),
+        UIParamDefinition("gate_threshold", tr("Umbral gate"), tr("Dinámica"), "float", -48.0, -70.0, -20.0, 1.0, 0, "dB", tr("Nivel bajo el cual actúa el expansor.")),
+        UIParamDefinition("comp_enabled", tr("Activar compresor"), tr("Dinámica"), "bool", True, tooltip=tr("Controla picos y nivela el volumen vocal.")),
+        UIParamDefinition("comp_threshold", tr("Threshold"), tr("Dinámica"), "float", -18.0, -45.0, 0.0, 0.5, 1, "dB", tr("Umbral a partir del cual actúa la compresión.")),
+        UIParamDefinition("comp_ratio", tr("Ratio"), tr("Dinámica"), "float", 2.5, 1.0, 12.0, 0.2, 1, ":1", tr("Relación de compresión.")),
+        UIParamDefinition("comp_attack_ms", tr("Attack"), tr("Dinámica"), "float", 12.0, 1.0, 100.0, 1.0, 1, "ms", tr("Velocidad de respuesta ante transitorios.")),
+        UIParamDefinition("comp_release_ms", tr("Release"), tr("Dinámica"), "float", 140.0, 20.0, 600.0, 10.0, 0, "ms", tr("Velocidad de recuperación del compresor.")),
+        UIParamDefinition("vocal_presence", tr("Presencia vocal"), tr("Tratamiento vocal"), "float", 1.5, -6.0, 9.0, 0.5, 1, "dB", tr("Realce controlado alrededor de 3.5 kHz.")),
+        UIParamDefinition("vocal_clarity", tr("Claridad / aire"), tr("Tratamiento vocal"), "float", 1.0, -6.0, 9.0, 0.5, 1, "dB", tr("Brillo suave en frecuencias altas de voz.")),
+        UIParamDefinition("deesser_amount", tr("Control de sibilancia (De-Esser)"), tr("Tratamiento vocal"), "float", 0.25, 0.0, 1.0, 0.05, 2, "", tr("Atenúa eses excesivas (5-9 kHz).")),
+        UIParamDefinition("vocal_saturation", tr("Saturación armónica suave"), tr("Tratamiento vocal"), "float", 0.0, 0.0, 1.0, 0.05, 2, "", tr("Añade calidez analógica controlada.")),
+        UIParamDefinition("dereverb_amount", tr("Reducción de reverberación DSP"), tr("Tratamiento espacial"), "float", 0.0, 0.0, 1.0, 0.05, 2, "", tr("Reduce cola reverberante leve mediante envolvente.")),
+        UIParamDefinition("stereo_width", tr("Anchura estéreo"), tr("Tratamiento espacial"), "float", 1.0, 0.0, 2.0, 0.05, 2, "", tr("0 = mono, 1 = original, >1 = más amplio.")),
+        UIParamDefinition("match_enabled", tr("Igualar con la voz de referencia"), tr("Igualar voces"), "bool", False, tooltip=tr("Elige la referencia con «Elegir voz de referencia...» en el panel principal.")),
+        UIParamDefinition("match_amount", tr("Cantidad de igualación"), tr("Igualar voces"), "float", 1.0, 0.0, 1.0, 0.05, 2, "", tr("1 = mismo timbre que la referencia; valores menores lo acercan parcialmente.")),
+        UIParamDefinition("match_tone", tr("Igualar timbre"), tr("Igualar voces"), "bool", True, tooltip=tr("Ecualización de fase lineal hacia el timbre de la referencia (±12 dB como máximo).")),
+        UIParamDefinition("match_loudness", tr("Igualar volumen"), tr("Igualar voces"), "bool", True, tooltip=tr("Misma sonoridad integrada (LUFS) que la referencia.")),
+        UIParamDefinition("match_room", tr("Igualar sala (añadir reverberación)"), tr("Igualar voces"), "bool", False, tooltip=tr("Añade sala si la referencia es más reverberante (aproximado; nunca la quita).")),
+        UIParamDefinition("loudnorm_enabled", tr("Normalizar sonoridad (LUFS)"), tr("Salida"), "bool", False, tooltip=tr("Ajusta el volumen final a una sonoridad integrada fija (ITU-R BS.1770).")),
+        UIParamDefinition("loudnorm_target", tr("Sonoridad objetivo"), tr("Salida"), "float", -16.0, -24.0, -12.0, 1.0, 0, "LUFS", tr("−16 LUFS: estándar de podcast. −14: más fuerte (streaming). −23: broadcast (EBU R128).")),
     ]
 
 
@@ -385,7 +386,7 @@ class AppController(QObject):
             return
 
         self.stop()
-        self._sig_job_progress.emit(True, f"Cargando {validated.name}...", -1.0)
+        self._sig_job_progress.emit(True, tr("Cargando {0}...").format(validated.name), -1.0)
 
         def _load_worker(ctx: JobContext) -> tuple[np.ndarray, dict[str, Any]]:
             ctx.check_cancelled()
@@ -421,7 +422,7 @@ class AppController(QObject):
             on_failed=lambda exc: self._sig_load_failed.emit(
                 exc.format_for_user() if isinstance(exc, ZenTralAudioError) else str(exc)
             ),
-            on_cancelled=lambda: self._sig_job_progress.emit(False, "Carga cancelada", 0.0),
+            on_cancelled=lambda: self._sig_job_progress.emit(False, tr("Carga cancelada"), 0.0),
         )
 
     def _on_audio_loaded_worker(self, samples: np.ndarray, meta: dict[str, Any]) -> None:
@@ -497,14 +498,14 @@ class AppController(QObject):
         self._show_mono()
         full = self._full_source.shape[0] if self._full_source is not None else samples.shape[0]
         if samples.shape[0] == 1:
-            labels = (f"Mono · {self._mono_name()}" if self._mono_name() else "Mono",)
+            labels = (tr("Mono · {0}").format(self._mono_name()) if self._mono_name() else tr("Mono"),)
         else:
-            labels = ("L", "R") if samples.shape[0] == 2 else ("Canal 1", "Canal 2")
+            labels = ("L", "R") if samples.shape[0] == 2 else (tr("Canal 1"), tr("Canal 2"))
         self.restoration_tab.waveform.set_audio(
             samples, int(meta["sample_rate"]), meta["filename"], labels=labels, lanes=full)
         self.preview_player.set_audio_loaded(float(meta["duration_s"]), enabled=True)
         self.preview_player.set_selection_range(None, None)
-        self.preview_player.set_processing_state(False, f"Listo ({meta['filename']})", 1.0)
+        self.preview_player.set_processing_state(False, tr("Listo ({0})").format(meta['filename']), 1.0)
         if not self._applying_edit:  # una edición de Zen Script es la misma grabación: el diagnóstico vale
             self._start_diagnostics(samples, int(meta["sample_rate"]), str(meta.get("codec_name") or ""))
         if project is not None and self.project is not None:
@@ -544,10 +545,10 @@ class AppController(QObject):
             return
         busy = zen.busy_reason() if zen is not None else None
         if busy is None and self.project is not None and self.project.opening:
-            busy = "Espera a que termine de abrirse el proyecto"
+            busy = tr("Espera a que termine de abrirse el proyecto")
         if busy is not None:
             self._show_mono()
-            self.preview_player.set_processing_state(False, f"{busy} para cambiar entre estéreo y mono.", 1.0)
+            self.preview_player.set_processing_state(False, tr("{0} para cambiar entre estéreo y mono.").format(busy), 1.0)
             return
         sr = int(self._source_meta.get("sample_rate", 48000))
         choice = choose_mono(full, sr) if mode == AUTO else None
@@ -560,11 +561,11 @@ class AppController(QObject):
         self._mono_mode, self.mono_source = mode, source
         self._show_mono()
         if source is None:
-            message = "La grabación vuelve a estar en estéreo."
+            message = tr("La grabación vuelve a estar en estéreo.")
         else:
-            message = f"La grabación está en mono: {self._mono_name()}."
+            message = tr("La grabación está en mono: {0}.").format(self._mono_name())
             if choice is not None:
-                message = f"Mono automático: {self._mono_name()} ({choice.reason})."
+                message = tr("Mono automático: {0} ({1}).").format(self._mono_name(), choice.reason)
         if same:  # solo cambia cómo se ha elegido: suena igual
             self._sig_job_progress.emit(False, message, 1.0)
             return
@@ -589,15 +590,15 @@ class AppController(QObject):
         self._sig_job_progress.emit(False, message, 1.0)
         if source == MIX and cancels(full, samples):
             QMessageBox.warning(
-                self.restoration_tab.window(), "Canales en contrafase",
-                "Los dos canales de esta grabación están en contrafase: al juntarlos se anulan casi del todo y la voz "
-                "puede no oírse. En el mismo botón puedes elegir «Mono automático» o uno de los dos canales.")
+                self.restoration_tab.window(), tr("Canales en contrafase"),
+                tr("Los dos canales de esta grabación están en contrafase: al juntarlos se anulan casi del todo y la voz "
+                "puede no oírse. En el mismo botón puedes elegir «Mono automático» o uno de los dos canales."))
 
     def revert_mono_input(self) -> None:
         """No se ha podido cambiar (fallo al rehacer las ediciones): se queda como estaba."""
         self._mono_mode, self.mono_source = self._mono_before
         self._show_mono()
-        self._show_error("No se ha podido cambiar entre estéreo y mono: las ediciones siguen como estaban.")
+        self._show_error(tr("No se ha podido cambiar entre estéreo y mono: las ediciones siguen como estaban."))
 
     def cancel_active_processing(self) -> None:
         """Cancela carga, análisis, previsualización o exportación desde el botón inferior."""
@@ -612,9 +613,9 @@ class AppController(QObject):
         if active:
             # Desbloquear visualmente el reproductor de inmediato. El trabajo que
             # esté dentro de FFmpeg/IA terminará de detenerse en segundo plano.
-            self.preview_player.set_processing_state(False, "Cancelación solicitada", 0.0)
+            self.preview_player.set_processing_state(False, tr("Cancelación solicitada"), 0.0)
         else:
-            self.preview_player.set_processing_state(False, "No hay ninguna operación activa", 0.0)
+            self.preview_player.set_processing_state(False, tr("No hay ninguna operación activa"), 0.0)
 
     def clear_audio(self) -> None:
         """Quita el audio de la sesión sin borrar el archivo original del disco."""
@@ -692,11 +693,11 @@ class AppController(QObject):
             known = self._playback.live_base if self._base_key == base_key else None
         quiet = known is not None  # solo ha cambiado la tira: ya se está oyendo, no hay nada que esperar
         if not quiet:
-            self._sig_job_progress.emit(True, "Renderizando previsualización...", 0.05)
+            self._sig_job_progress.emit(True, tr("Renderizando previsualización..."), 0.05)
             self._submit_preview_window(original, sr, state_snapshot, generation)
         if self._preview_held and original.shape[1] >= PROGRESSIVE_MIN_SECONDS * sr:
             self._preview_waiting = True  # el completo, cuando termine la voz
-            self._sig_job_progress.emit(False, "Previsualización completa en espera de la voz con IA", 1.0)
+            self._sig_job_progress.emit(False, tr("Previsualización completa en espera de la voz con IA"), 1.0)
             return
         self.job_manager.submit(
             "preview_render",
@@ -708,7 +709,7 @@ class AppController(QObject):
             on_failed=lambda exc: self._sig_job_error.emit(
                 exc.format_for_user() if isinstance(exc, ZenTralAudioError) else str(exc)
             ),
-            on_cancelled=lambda: self._sig_job_progress.emit(False, "Procesamiento cancelado", 0.0),
+            on_cancelled=lambda: self._sig_job_progress.emit(False, tr("Procesamiento cancelado"), 0.0),
         )
 
     # ------------------------------------------------------------------ dinámica y EQ en tiempo real
@@ -834,7 +835,7 @@ class AppController(QObject):
         model_id = self._recommendation_available(report.recommendation.model_id)
         if model_id != report.recommendation.model_id:
             report.recommendation.reasons.append(
-                "El modelo ideal no está instalado; se propone la mejor alternativa disponible."
+                tr("El modelo ideal no está instalado; se propone la mejor alternativa disponible.")
             )
             report.recommendation.model_id = model_id
         adapter = self.model_registry.get_adapter(model_id)
@@ -897,7 +898,7 @@ class AppController(QObject):
             self._selected_preset_id = preset_id
             self.restoration_tab.set_presets_list(self.preset_manager.list_all(), preset_id)
             self._apply_preset_resolution(preset_id)
-        self.preview_player.set_processing_state(True, "Aplicando la recomendación del diagnóstico...", 0.05)
+        self.preview_player.set_processing_state(True, tr("Aplicando la recomendación del diagnóstico..."), 0.05)
 
     # ------------------------------------------------------------------ igualar voces
 
@@ -905,13 +906,13 @@ class AppController(QObject):
         start_dir = self.config_manager.settings.last_open_dir or str(Path.home())
         path, _ = QFileDialog.getOpenFileName(
             self.restoration_tab,
-            "Elegir la voz de referencia",
+            tr("Elegir la voz de referencia"),
             start_dir,
-            "Audio (*.wav *.flac *.mp3 *.m4a *.aac *.aif *.aiff *.ogg);;Todos los archivos (*)",
+            tr("Audio (*.wav *.flac *.mp3 *.m4a *.aac *.aif *.aiff *.ogg);;Todos los archivos (*)"),
         )
         if not path:
             return
-        self.preview_player.set_processing_state(True, "Midiendo la voz de referencia...", -1.0)
+        self.preview_player.set_processing_state(True, tr("Midiendo la voz de referencia..."), -1.0)
 
         def _job(ctx: JobContext) -> dict[str, Any]:
             from engine.dsp.voice_match import voice_profile
@@ -936,11 +937,11 @@ class AppController(QObject):
         if profile.get("lufs") is not None:
             parts.append(f"{profile['lufs']:.0f} LUFS")
         if profile.get("rt60") is not None:
-            parts.append(f"sala {profile['rt60']:.1f} s".replace(".", ","))
-        self.restoration_tab.set_match_reference(str(profile.get("name") or "Referencia"), " · ".join(parts))
+            parts.append(tr("sala {0:.1f} s").format(profile['rt60']).replace(".", decimal_mark()))
+        self.restoration_tab.set_match_reference(str(profile.get("name") or tr("Referencia")), " · ".join(parts))
         self._advanced_values["match_enabled"] = True
         self.restoration_tab.advanced_panel.set_values(self._advanced_values)
-        self.preview_player.set_processing_state(False, "Voz de referencia lista", 1.0)
+        self.preview_player.set_processing_state(False, tr("Voz de referencia lista"), 1.0)
         self._schedule_preview_render()
 
     def _clear_match_reference(self) -> None:
@@ -1099,17 +1100,17 @@ class AppController(QObject):
             self._strip_bake_timer.start()
         if is_window:
             self.preview_player.set_processing_state(
-                True, "Previsualización rápida aplicada; completando el resto...", 0.5
+                True, tr("Previsualización rápida aplicada; completando el resto..."), 0.5
             )
         else:
-            self.preview_player.set_processing_state(False, "Previsualización actualizada", 1.0)
+            self.preview_player.set_processing_state(False, tr("Previsualización actualizada"), 1.0)
             self._start_quality_after(rendered)
             self._start_loudness_readout(rendered)
 
     def _on_render_error(self, message: str) -> None:
         if self._source_path is None:
             return
-        self.preview_player.set_error_state(f"Error de procesamiento: {message}")
+        self.preview_player.set_error_state(tr("Error de procesamiento: {0}").format(message))
 
     def export_pipeline_dict(self, *, include_environment: bool | None = None) -> dict[str, Any]:
         """Representación serializable única compartida entre previsualización y exportación."""
@@ -1174,7 +1175,7 @@ class AppController(QObject):
         profile = state.get("match_profile")
         self._match_profile = dict(profile) if isinstance(profile, dict) else None
         self.restoration_tab.set_match_reference(
-            str(self._match_profile.get("name") or "Referencia") if self._match_profile else None)
+            str(self._match_profile.get("name") or tr("Referencia")) if self._match_profile else None)
 
         env = state.get("environment") or {}
         self._env_enabled = bool(env.get("enabled", False))
@@ -1227,7 +1228,7 @@ class AppController(QObject):
             with self._pb_lock:
                 self._playback.playing = False
             logger.exception("No se pudo abrir la salida de audio")
-            self._show_error(f"No se pudo abrir el dispositivo de salida de audio:\n{exc}")
+            self._show_error(tr("No se pudo abrir el dispositivo de salida de audio:\n{0}").format(exc))
             return
         self._ui_timer.start()
 
@@ -1257,12 +1258,12 @@ class AppController(QObject):
             active = False
         reason: str | None = None
         if not active:
-            reason = "el stream de salida se detuvo (¿dispositivo desconectado?)"
+            reason = tr("el stream de salida se detuvo (¿dispositivo desconectado?)")
         elif self.config_manager.settings.output_device_index is None:
             current = default_output_device_id()
             previous = self._stream_default_device
             if current is not None and previous is not None and current != previous:
-                reason = "cambió el dispositivo de salida predeterminado"
+                reason = tr("cambió el dispositivo de salida predeterminado")
         if reason is None:
             return
         self.reopen_output_stream(reason)
@@ -1287,7 +1288,7 @@ class AppController(QObject):
             with self._pb_lock:
                 self._playback.playing = False
             logger.exception("No se pudo reabrir la salida de audio")
-            self.preview_player.set_error_state(f"Salida de audio no disponible: {exc}")
+            self.preview_player.set_error_state(tr("Salida de audio no disponible: {0}").format(exc))
 
     def _close_output_stream(self) -> None:
         stream, self._sd_stream = self._sd_stream, None
@@ -1366,7 +1367,7 @@ class AppController(QObject):
                 float(new_stream.latency or 0.0) * 1000.0,
             )
             return
-        raise last_error if last_error is not None else RuntimeError("Sin salida de audio")
+        raise last_error if last_error is not None else RuntimeError(tr("Sin salida de audio"))
 
     def toggle_play_pause(self) -> None:
         """Barra espaciadora: pausa si está sonando y reproduce si no."""
@@ -1643,8 +1644,8 @@ class AppController(QObject):
     def _save_custom_preset(self) -> None:
         name, ok = QInputDialog.getText(
             self.restoration_tab,
-            "Guardar preset personalizado",
-            "Nombre del preset:",
+            tr("Guardar preset personalizado"),
+            tr("Nombre del preset:"),
         )
         if not ok or not name.strip():
             return
@@ -1656,7 +1657,7 @@ class AppController(QObject):
                 model_id=self._selected_model_id,
             )
         except Exception as exc:
-            self._show_error(f"No se pudo guardar el preset: {exc}")
+            self._show_error(tr("No se pudo guardar el preset: {0}").format(exc))
             return
         self._selected_preset_id = f"custom:{target.stem}"
         self.restoration_tab.set_presets_list(
@@ -1668,7 +1669,7 @@ class AppController(QObject):
         try:
             self.preset_manager.delete_custom(preset_id)
         except Exception as exc:
-            self._show_error(f"No se pudo eliminar el preset: {exc}")
+            self._show_error(tr("No se pudo eliminar el preset: {0}").format(exc))
             return
         presets = self.preset_manager.list_all()
         available_ids = {str(item.get("preset_id")) for item in presets}
@@ -1797,7 +1798,7 @@ class AppController(QObject):
                 return
             self._playback.pending_crossfade = True
         self._refresh_loudness_compensation()
-        self.preview_player.set_processing_state(False, "Instantánea guardada en A", 1.0)
+        self.preview_player.set_processing_state(False, tr("Instantánea guardada en A"), 1.0)
 
     def _on_loudness_match_toggled(self, checked: bool) -> None:
         with self._pb_lock:
@@ -1826,7 +1827,7 @@ class AppController(QObject):
     def _on_load_local_ir(self, file_path: str) -> None:
         path = Path(file_path).expanduser()
         if not path.is_file():
-            self._show_error(f"No existe el archivo de respuesta impulsional: {path}")
+            self._show_error(tr("No existe el archivo de respuesta impulsional: {0}").format(path))
             return
         self._ir_path = path
         self.environment_tab.set_ir_status(path.name)
@@ -1841,15 +1842,15 @@ class AppController(QObject):
     def _on_add_local_layer(self, file_path: str) -> None:
         path = Path(file_path).expanduser()
         if not path.is_file():
-            self._show_error(f"No existe el archivo de ambiente: {path}")
+            self._show_error(tr("No existe el archivo de ambiente: {0}").format(path))
             return
         layer = {
             "layer_id": f"local_{uuid.uuid4().hex[:8]}",
             "name": path.stem,
             "filename": path.name,
             "file_path": str(path),
-            "status": "Local disponible",
-            "license_info": f"Archivo local del usuario: {path}",
+            "status": tr("Local disponible"),
+            "license_info": tr("Archivo local del usuario: {0}").format(path),
             "enabled": True,
             "volume": 0.35,
             "pan": 0.0,
@@ -1862,14 +1863,14 @@ class AppController(QObject):
     def _on_replace_layer_file(self, layer_id: str, file_path: str) -> None:
         path = Path(file_path).expanduser()
         if not path.is_file():
-            self._show_error(f"No existe el archivo de ambiente: {path}")
+            self._show_error(tr("No existe el archivo de ambiente: {0}").format(path))
             return
         for layer in self._layers:
             if layer.get("layer_id") == layer_id:
                 layer["file_path"] = str(path)
                 layer["filename"] = path.name
-                layer["status"] = "Local disponible"
-                layer["license_info"] = f"Archivo local del usuario: {path}"
+                layer["status"] = tr("Local disponible")
+                layer["license_info"] = tr("Archivo local del usuario: {0}").format(path)
                 break
         self.environment_tab.set_layers(self._layers)
         self._schedule_preview_render()
@@ -1937,7 +1938,7 @@ class AppController(QObject):
                 cancel_token=ctx.token,
             )
 
-        self._sig_model_dl_progress.emit(True, f"Preparando descarga de {model_id}...", 0.0)
+        self._sig_model_dl_progress.emit(True, tr("Preparando descarga de {0}...").format(model_id), 0.0)
         self.job_manager.submit(
             f"model_download:{model_id}",
             _download,
@@ -1945,7 +1946,7 @@ class AppController(QObject):
             resource_key=f"model:{model_id}",
             on_completed=lambda result: self._sig_model_dl_done.emit(result.model_id),
             on_failed=lambda exc: self._sig_load_failed.emit(str(exc)),
-            on_cancelled=lambda: self._sig_model_dl_progress.emit(False, "Descarga cancelada", 0.0),
+            on_cancelled=lambda: self._sig_model_dl_progress.emit(False, tr("Descarga cancelada"), 0.0),
         )
 
     def _on_model_dl_progress(self, busy: bool, message: str, fraction: float) -> None:
@@ -1956,7 +1957,7 @@ class AppController(QObject):
         models = self.model_registry.list_ui_summaries()
         self.restoration_tab.set_models_list(models, self._selected_model_id)
         if self._active_model_dlg is not None:
-            self._active_model_dlg.set_download_progress(False, f"Modelo {model_id} listo", 1.0)
+            self._active_model_dlg.set_download_progress(False, tr("Modelo {0} listo").format(model_id), 1.0)
             self._active_model_dlg.populate(models)
 
     def _delete_model(self, model_id: str) -> None:
@@ -1969,7 +1970,7 @@ class AppController(QObject):
             self.restoration_tab.set_models_list(models, self._selected_model_id)
             if self._active_model_dlg is not None:
                 self._active_model_dlg.populate(models)
-                self._active_model_dlg.set_download_progress(False, f"Archivos de {model_id} eliminados", 0.0)
+                self._active_model_dlg.set_download_progress(False, tr("Archivos de {0} eliminados").format(model_id), 0.0)
         except Exception as exc:
             self._sig_load_failed.emit(str(exc))
 
@@ -1999,7 +2000,7 @@ class AppController(QObject):
                 cancel_token=ctx.token,
             )
 
-        self._sig_resource_dl_progress.emit(True, f"Preparando descarga de {resource_id}...", 0.0)
+        self._sig_resource_dl_progress.emit(True, tr("Preparando descarga de {0}...").format(resource_id), 0.0)
         self.job_manager.submit(
             f"resource_download:{resource_id}",
             _download,
@@ -2007,7 +2008,7 @@ class AppController(QObject):
             resource_key=f"resource:{resource_id}",
             on_completed=lambda _path: self._sig_resource_dl_done.emit(resource_id),
             on_failed=lambda exc: self._sig_load_failed.emit(str(exc)),
-            on_cancelled=lambda: self._sig_resource_dl_progress.emit(False, "Descarga cancelada", 0.0),
+            on_cancelled=lambda: self._sig_resource_dl_progress.emit(False, tr("Descarga cancelada"), 0.0),
         )
 
     def _on_resource_dl_progress(self, busy: bool, message: str, fraction: float) -> None:
@@ -2017,7 +2018,7 @@ class AppController(QObject):
     def _on_resource_dl_done(self, resource_id: str) -> None:
         resources = self.ambience_manager.list_summaries()
         if self._active_resource_dlg is not None:
-            self._active_resource_dlg.set_download_progress(False, f"Recurso {resource_id} listo", 1.0)
+            self._active_resource_dlg.set_download_progress(False, tr("Recurso {0} listo").format(resource_id), 1.0)
             self._active_resource_dlg.populate(resources)
 
     def _delete_resource(self, resource_id: str) -> None:
@@ -2032,8 +2033,8 @@ class AppController(QObject):
         if self._source_path is None:
             QMessageBox.information(
                 self.restoration_tab.window(),
-                "Exportar audio",
-                "Carga primero una grabación de audio antes de exportar.",
+                tr("Exportar audio"),
+                tr("Carga primero una grabación de audio antes de exportar."),
             )
             return
 
@@ -2066,7 +2067,7 @@ class AppController(QObject):
         report: dict[str, Any] = {}
 
         comment = self.zen_script.export_comment() if self.zen_script is not None else None
-        self._sig_job_progress.emit(True, f"Exportando {request.output_path.name}...", 0.0)
+        self._sig_job_progress.emit(True, tr("Exportando {0}...").format(request.output_path.name), 0.0)
         self.job_manager.submit(
             f"export:{request.output_path.name}",
             lambda ctx: export_with_pipeline(
@@ -2088,19 +2089,19 @@ class AppController(QObject):
             on_failed=lambda exc: self._sig_job_error.emit(
                 exc.format_for_user() if isinstance(exc, ZenTralAudioError) else str(exc)
             ),
-            on_cancelled=lambda: self._sig_job_progress.emit(False, "Exportación cancelada", 0.0),
+            on_cancelled=lambda: self._sig_job_progress.emit(False, tr("Exportación cancelada"), 0.0),
         )
 
     def _on_export_done(self, output_path: str, summary: str = "") -> None:
         path = Path(output_path)
-        self._sig_job_progress.emit(False, f"Exportado: {path.name}" + (f" · {summary}" if summary else ""), 1.0)
+        self._sig_job_progress.emit(False, tr("Exportado: {0}").format(path.name) + (f" · {summary}" if summary else ""), 1.0)
         box = QMessageBox(self.restoration_tab.window())
         box.setIcon(QMessageBox.Icon.Information)
-        box.setWindowTitle("Exportación terminada")
-        box.setText(f"Se ha guardado «{path.name}».")
+        box.setWindowTitle(tr("Exportación terminada"))
+        box.setText(tr("Se ha guardado «{0}».").format(path.name))
         if summary:
             box.setInformativeText(summary)
-        reveal = box.addButton("Mostrar en Finder" if sys.platform == "darwin" else "Mostrar en la carpeta",
+        reveal = box.addButton(tr("Mostrar en Finder") if sys.platform == "darwin" else tr("Mostrar en la carpeta"),
                                QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Ok)
         box.exec()

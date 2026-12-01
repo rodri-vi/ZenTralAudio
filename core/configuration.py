@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from core.exceptions import ConfigurationError
+from core.i18n import tr
 from core.validation import validate_numeric_range
 
 logger = logging.getLogger("zentralaudio.config")
@@ -18,6 +19,8 @@ CONFIG_SCHEMA_VERSION = 1
 CONFIG_FILENAME = "settings.json"
 # Ajustes del sonido: valen mientras el programa está abierto. Cada arranque empieza con los de serie.
 SESSION_FIELDS = ("last_selected_model", "preview_monitor_volume", "channel_strip")
+THEME_NAMES = ("dark", "light", "forest", "ocean", "amethyst", "wine", "sand")
+UI_LANGUAGES = ("es", "en", "ca")
 VALID_COMPUTE_DEVICES = ("auto", "cpu", "cuda")
 
 
@@ -46,8 +49,8 @@ class AppSettings:
     magic_output_dir: str | None = None
     magic_mode: str = "auto"  # auto (recomendación por archivo) | current (ajustes actuales)
     magic_format: str = "wav"
-    # Tema de la interfaz: "dark" (negro y dorado, predeterminado) o "light" (gris claro).
-    ui_theme: str = "dark"
+    ui_theme: str = "dark"  # uno de THEME_NAMES (negro y dorado, predeterminado)
+    ui_language: str = "es"  # uno de UI_LANGUAGES
     # Pestaña DINÁMICA Y EQ: ajustes de la sesión (no se guardan, ver SESSION_FIELDS).
     channel_strip: dict[str, Any] = field(default_factory=dict)
     # Perfil de voz: quién confirmó la última autorización (para no volver a escribirlo).
@@ -55,11 +58,13 @@ class AppSettings:
 
     def validate(self) -> None:
         """Valida invariantes de configuración antes de usar o persistir."""
-        if self.ui_theme not in ("dark", "light"):
+        if self.ui_theme not in THEME_NAMES:
             self.ui_theme = "dark"
+        if self.ui_language not in UI_LANGUAGES:
+            self.ui_language = "es"
         if self.preferred_device not in VALID_COMPUTE_DEVICES:
             raise ConfigurationError(
-                f"Dispositivo de cómputo inválido en configuración: '{self.preferred_device}'."
+                tr("Dispositivo de cómputo inválido en configuración: '{0}'.").format(self.preferred_device)
             )
         self.max_worker_threads = int(
             validate_numeric_range(
@@ -108,14 +113,14 @@ class ConfigManager:
             raw_text = self.config_path.read_text(encoding="utf-8")
             data = json.loads(raw_text)
             if not isinstance(data, dict):
-                raise ConfigurationError("El archivo settings.json no contiene un objeto JSON válido.")
+                raise ConfigurationError(tr("El archivo settings.json no contiene un objeto JSON válido."))
             self._settings = self._from_dict(data)
             self._settings.validate()
             logger.info("Configuración cargada desde %s", self.config_path)
             return self._settings
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
             raise ConfigurationError(
-                f"No se pudo cargar la configuración en {self.config_path}.",
+                tr("No se pudo cargar la configuración en {0}.").format(self.config_path),
                 details=str(exc),
             ) from exc
 
@@ -135,7 +140,7 @@ class ConfigManager:
         except OSError as exc:
             tmp_path.unlink(missing_ok=True)
             raise ConfigurationError(
-                f"No se pudo guardar la configuración en {self.config_path}.",
+                tr("No se pudo guardar la configuración en {0}.").format(self.config_path),
                 details=str(exc),
             ) from exc
 

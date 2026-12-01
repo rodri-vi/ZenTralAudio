@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from core.i18n import tr
 from engine.zenscript import disfluency
 from engine.zenscript.model import EditState, JoinSetting, PauseMode, ZWord
 
@@ -15,7 +16,7 @@ from engine.zenscript.model import EditState, JoinSetting, PauseMode, ZWord
 def _check(state: EditState, i0: int, i1: int) -> tuple[int, int]:
     i0, i1 = max(0, int(i0)), min(len(state.order), int(i1))
     if i1 <= i0:
-        raise ValueError("Selección vacía.")
+        raise ValueError(tr("Selección vacía."))
     return i0, i1
 
 
@@ -239,7 +240,7 @@ class History:
         self.snapshots[name] = self.current.copy()
 
     def restore_snapshot(self, name: str) -> EditState:
-        return self.apply(f"Versión «{name}»", self.snapshots[name].copy())
+        return self.apply(tr("Versión «{0}»").format(name), self.snapshots[name].copy())
 
     def labels(self) -> list[str]:
         return [label for label, _ in self._undo]

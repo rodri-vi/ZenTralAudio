@@ -11,50 +11,51 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLay
 from app.theme import Palette
 from app.widgets.knob import KnobControl
 from app.widgets.safe_paint import safe_paint
+from core.i18n import tr
 
 DEEP_COPPER = Palette.DEEP_COPPER
 
 ENVIRONMENT_DESCRIPTIONS: dict[str, str] = {
-    "estudio": "sala tratada, casi sin reflexiones; voz cercana y seca",
-    "habitacion": "dormitorio o salón amueblado; reflexiones cortas y cálidas",
-    "oficina": "despacho abierto con superficies duras; cola breve y algo brillante",
-    "pasillo": "pasillo estrecho y reflectante; ecos tempranos densos",
-    "wc_bano": "azulejos y superficies lisas; reverberación brillante y metálica",
-    "restaurante": "sala amplia con público; reverberación media amortiguada",
-    "cafeteria": "local pequeño y animado; reflexiones medias",
-    "iglesia": "nave de piedra; cola larga, ataque lento y tono oscuro",
-    "estacion": "vestíbulo enorme y duro; cola larga y difusa",
-    "calle": "exterior entre edificios; reflexiones esporádicas de fachadas",
-    "exterior_urbano": "espacio abierto con ciudad lejana; casi sin cola",
-    "bosque": "exterior con árboles; difusión suave y apagada",
-    "playa": "exterior abierto; sin paredes, muy poca reflexión",
-    "montana": "exterior amplio; eco lejano y aire",
+    "estudio": tr("sala tratada, casi sin reflexiones; voz cercana y seca"),
+    "habitacion": tr("dormitorio o salón amueblado; reflexiones cortas y cálidas"),
+    "oficina": tr("despacho abierto con superficies duras; cola breve y algo brillante"),
+    "pasillo": tr("pasillo estrecho y reflectante; ecos tempranos densos"),
+    "wc_bano": tr("azulejos y superficies lisas; reverberación brillante y metálica"),
+    "restaurante": tr("sala amplia con público; reverberación media amortiguada"),
+    "cafeteria": tr("local pequeño y animado; reflexiones medias"),
+    "iglesia": tr("nave de piedra; cola larga, ataque lento y tono oscuro"),
+    "estacion": tr("vestíbulo enorme y duro; cola larga y difusa"),
+    "calle": tr("exterior entre edificios; reflexiones esporádicas de fachadas"),
+    "exterior_urbano": tr("espacio abierto con ciudad lejana; casi sin cola"),
+    "bosque": tr("exterior con árboles; difusión suave y apagada"),
+    "playa": tr("exterior abierto; sin paredes, muy poca reflexión"),
+    "montana": tr("exterior amplio; eco lejano y aire"),
 }
 
 # (clave, título, mín, máx, defecto, unidad, escala, tooltip)
 Spec = tuple[str, str, int, int, int, str, float, str]
 
 MAIN_SPECS: list[Spec] = [
-    ("reverb_mix", "MIX", 0, 100, 28, "%", 1.0, "Mezcla seco/húmedo: cantidad de reverberación aplicada a la voz."),
-    ("predelay_ms", "PRE-DELAY", 0, 120, 14, "ms", 1.0, "Retardo antes de las primeras reflexiones."),
+    ("reverb_mix", "MIX", 0, 100, 28, "%", 1.0, tr("Mezcla seco/húmedo: cantidad de reverberación aplicada a la voz.")),
+    ("predelay_ms", tr("PRE-DELAY"), 0, 120, 14, "ms", 1.0, tr("Retardo antes de las primeras reflexiones.")),
 ]
-DECAY_SPEC: Spec = ("decay_s", "DECAY", 10, 800, 120, "s", 0.01, "Tiempo de caída (RT60) de la cola reverberante.")
+DECAY_SPEC: Spec = ("decay_s", "DECAY", 10, 800, 120, "s", 0.01, tr("Tiempo de caída (RT60) de la cola reverberante."))
 SECTIONS: list[tuple[str, str, list[Spec]]] = [
     ("ROOM", Palette.ACCENT_PRIMARY, [
-        ("room_size", "Size", 5, 100, 45, "%", 1.0, "Escala las reflexiones tempranas y la amplitud espacial."),
-        ("damping", "HF Damping", 0, 100, 45, "%", 1.0, "Absorción de agudos en la cola reverberante."),
+        ("room_size", tr("Size"), 5, 100, 45, "%", 1.0, tr("Escala las reflexiones tempranas y la amplitud espacial.")),
+        ("damping", tr("HF Damping"), 0, 100, 45, "%", 1.0, tr("Absorción de agudos en la cola reverberante.")),
     ]),
-    ("DRY / WET", Palette.WARNING, [
-        ("direct_level", "Dry", 0, 150, 100, "%", 1.0, "Nivel de la voz seca frente a la sala."),
-        ("reflected_level", "Wet", 0, 150, 40, "%", 1.0, "Nivel de las reflexiones y la cola difusa."),
+    (tr("DRY / WET"), Palette.WARNING, [
+        ("direct_level", tr("Dry"), 0, 150, 100, "%", 1.0, tr("Nivel de la voz seca frente a la sala.")),
+        ("reflected_level", tr("Wet"), 0, 150, 40, "%", 1.0, tr("Nivel de las reflexiones y la cola difusa.")),
     ]),
     ("STEREO", Palette.ACCENT_SECONDARY, [
-        ("stereo_width", "Width", 0, 150, 100, "%", 1.0, "Amplitud de la imagen estéreo resultante."),
-        ("pan", "Pan", -100, 100, 0, "%", 1.0, "Izquierda (-100) / centro (0) / derecha (+100)."),
+        ("stereo_width", tr("Width"), 0, 150, 100, "%", 1.0, tr("Amplitud de la imagen estéreo resultante.")),
+        ("pan", tr("Pan"), -100, 100, 0, "%", 1.0, tr("Izquierda (-100) / centro (0) / derecha (+100).")),
     ]),
     ("DISTANCE", DEEP_COPPER, [
-        ("apparent_distance", "Distance", 0, 100, 20, "%", 1.0,
-         "Simula alejamiento con el balance directo/reflejado y la absorción del aire."),
+        ("apparent_distance", tr("Distance"), 0, 100, 20, "%", 1.0,
+         tr("Simula alejamiento con el balance directo/reflejado y la absorción del aire.")),
     ]),
 ]
 
@@ -112,8 +113,8 @@ class ReverbPanel(QFrame):
         # Cabecera: nombre del módulo + estado de la IR + botones (los inserta la pestaña)
         self.header = QHBoxLayout()
         brand = QLabel(
-            f'<span style="color:{Palette.TEXT_PRIMARY}; font-size:24px; font-weight:800;">ZenTral</span>'
-            f'<span style="color:{Palette.ACCENT_PRIMARY}; font-size:24px; font-weight:800;">Room</span>'
+            tr("<span style=\"color:{0}; font-size:24px; font-weight:800;\">ZenTral</span><span "
+               "style=\"color:{1}; font-size:24px; font-weight:800;\">Room</span>").format(Palette.TEXT_PRIMARY, Palette.ACCENT_PRIMARY)
         )
         brand.setTextFormat(Qt.TextFormat.RichText)
         self.header.addWidget(brand)

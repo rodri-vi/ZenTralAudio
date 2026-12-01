@@ -21,6 +21,7 @@ import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from core.exceptions import JobCancelledError
+from core.i18n import tr
 from core.job_manager import JobManager
 from engine.zenscript.model import EditState, JoinSetting, PauseMode
 
@@ -123,7 +124,7 @@ class VoiceController(QObject):
         if ok:
             return ok, detail
         old_ok, _ = voice_generator.availability(self.ctrl.paths, language)
-        return (True, "Voz con IA local (motor anterior).") if old_ok else (False, detail)
+        return (True, tr("Voz con IA local (motor anterior).")) if old_ok else (False, detail)
 
     def uses_new_engine(self) -> bool:
         from models import voice_ai
@@ -192,7 +193,7 @@ class VoiceController(QObject):
         if self._handle is not None:
             self._handle.cancel()
         else:
-            self._finish("Cancelado.")
+            self._finish(tr("Cancelado."))
 
     def _finish(self, message: str = "") -> None:
         self._handle = None
@@ -219,7 +220,7 @@ class VoiceController(QObject):
 
         self._handle = self._jobs.submit(
             name, job, group_key=name, replace_group=False, on_completed=finished,
-            on_failed=finished, on_cancelled=lambda: finished(JobCancelledError("Cancelado.")),
+            on_failed=finished, on_cancelled=lambda: finished(JobCancelledError(tr("Cancelado."))),
         )
 
     def _on_finished(self, number: int, out: Any) -> None:
@@ -250,7 +251,7 @@ class VoiceController(QObject):
         if not source:
             return
         if self._creating:
-            self.tab.set_voice_message("Ya se está creando un perfil de voz.")
+            self.tab.set_voice_message(tr("Ya se está creando un perfil de voz."))
             return
         language = self.session.language if self.session is not None else self.tab.language()
         ok, detail = voice_ai.availability(self.ctrl.paths, language)
@@ -259,7 +260,7 @@ class VoiceController(QObject):
             self.tab.set_voice_message(detail)
             return
         settings = self.ctrl.config_manager.settings
-        form = ConsentForm(Path(str(source.get("filename", "Mi voz"))).stem, self.tab.window(),
+        form = ConsentForm(Path(str(source.get("filename", tr("Mi voz")))).stem, self.tab.window(),
                            confirmed_by=settings.voice_confirmed_by)
         self._asking = True
         accepted = form.exec() == QDialog.DialogCode.Accepted
@@ -278,7 +279,7 @@ class VoiceController(QObject):
         self._selection_hint = hint or self._selected_times()
         if self.session is None:
             self._pending_consent = values
-            self.tab.set_voice_progress("Transcribiendo la grabación para aprender la voz…")
+            self.tab.set_voice_progress(tr("Transcribiendo la grabación para aprender la voz…"))
             self.zen.transcribe(self.tab.language())
             return
         self._analyse(values)
@@ -341,7 +342,7 @@ class VoiceController(QObject):
 
         s, paths = self.session, self.ctrl.paths
         name = str((self.zen._source or {}).get("filename", "audio"))  # noqa: SLF001
-        self.tab.set_voice_progress("Escuchando la voz…")
+        self.tab.set_voice_progress(tr("Escuchando la voz…"))
 
         def _job(ctx: Any) -> dict[str, Any]:
             found = analyse(s.samples, s.sample_rate, s.words, paths, features=s.context.features, cancel=ctx.token,
@@ -362,7 +363,7 @@ class VoiceController(QObject):
         self._creating = True
         self._selection_hint = None
         s, paths = self.session, self.ctrl.paths
-        self.tab.set_voice_progress("Escuchando la voz…")
+        self.tab.set_voice_progress(tr("Escuchando la voz…"))
 
         def _job(ctx: Any) -> dict[str, Any]:
             from engine.voice.creator import analyse
@@ -400,7 +401,7 @@ class VoiceController(QObject):
             else:
                 picked = self._ask_voice(analysis, out["samples"], out["sr"])
                 if picked is None:
-                    self._finish("Cancelado.")
+                    self._finish(tr("Cancelado."))
                     return
                 index = picked
         self._build(out, index)
@@ -453,8 +454,7 @@ class VoiceController(QObject):
             self.zen._autosave()  # noqa: SLF001
         self._finish()
         self.refresh_profile()
-        self.tab.set_voice_message(f"Perfil «{outcome.name}» listo: {outcome.summary}. "
-                                   "Haz doble clic en lo que quieras cambiar.")
+        self.tab.set_voice_message(tr("Perfil «{0}» listo: {1}. Haz doble clic en lo que quieras cambiar.").format(outcome.name, outcome.summary))
         self.play_sample()
         self._next()
 
@@ -519,7 +519,7 @@ class VoiceController(QObject):
         self.zen._autosave()  # noqa: SLF001
         p = self.profile()
         if p is not None:
-            self.tab.set_voice_message(f"Se ha reconocido la voz: se usará el perfil «{p.name}».")
+            self.tab.set_voice_message(tr("Se ha reconocido la voz: se usará el perfil «{0}».").format(p.name))
 
     def warm(self) -> None:
         """Carga el motor mientras se escribe el texto nuevo: el primer cambio sale mucho antes."""
@@ -583,10 +583,10 @@ class VoiceController(QObject):
         for a, b in reversed(removed):
             state = delete(state, a, b)
         if not state.order:
-            self.tab.set_status("No se puede borrar todo el audio.")
+            self.tab.set_status(tr("No se puede borrar todo el audio."))
             return
         if removed or plan.text_fixes:
-            label = "Eliminar" if removed else "Corregir texto"
+            label = tr("Eliminar") if removed else tr("Corregir texto")
             self.zen._edit(label, lambda _st: state, audio_changes=bool(removed))  # noqa: SLF001
         for r in requests:
             self._enqueue(r)
@@ -607,8 +607,8 @@ class VoiceController(QObject):
             self.create_profile()
             if not self._queue:  # no se ha dado la autorización: las propuestas siguen ahí
                 self._batch = None
-                self.tab.set_voice_message("Sin perfil de voz no se puede volver a decir nada: las correcciones quedan "
-                                           "propuestas.")
+                self.tab.set_voice_message(tr("Sin perfil de voz no se puede volver a decir nada: las correcciones quedan "
+                                           "propuestas."))
             return
         self._next()
 
@@ -619,17 +619,17 @@ class VoiceController(QObject):
         self._batch = None
         left = len(self.zen.corrections.placed())
         if cancelled:
-            self.tab.set_voice_message(f"Cancelado: {b['done']} de {b['total']} arreglos hechos; el resto sigue propuesto.")
+            self.tab.set_voice_message(tr("Cancelado: {0} de {1} arreglos hechos; el resto sigue propuesto.").format(b['done'], b['total']))
             return
-        bits = [f"Audio arreglado: {b['done']} cambios de voz"]
+        bits = [tr("Audio arreglado: {0} cambios de voz").format(b['done'])]
         if b["removed"]:
-            bits.append(f"{b['removed']} cosas quitadas")
+            bits.append(tr("{0} cosas quitadas").format(b['removed']))
         if b["rough"]:
-            bits.append(f"{b['rough']} para revisar")
+            bits.append(tr("{0} para revisar").format(b['rough']))
         if b["failed"] or left:
-            bits.append(f"{max(b['failed'], left)} sin arreglar (siguen propuestas)")
-        self.tab.set_voice_message(" · ".join(bits) + ". Haz clic en lo marcado con ✦ para oírlo, probar otra versión o "
-                                   "deshacerlo.")
+            bits.append(tr("{0} sin arreglar (siguen propuestas)").format(max(b['failed'], left)))
+        self.tab.set_voice_message(" · ".join(bits) + tr(". Haz clic en lo marcado con ✦ para oírlo, probar otra versión o "
+                                   "deshacerlo."))
 
     def show_change(self, wid: int) -> None:
         """Al hacer clic en algo generado: su barra (escuchar, original, otra versión, deshacer)."""
@@ -686,12 +686,12 @@ class VoiceController(QObject):
         request = self._queue.popleft()
         self._active = request
         waiting = len(self._queue)
-        more = f" (y {waiting} más en espera)" if waiting else ""
+        more = tr(" (y {0} más en espera)").format(waiting) if waiting else ""
         step = ""
         if self._batch is not None and request.corrections:
             number = self._batch["done"] + self._batch["failed"] + 1
-            step, more = f"Arreglando {number} de {self._batch['total']}: ", ""
-        self.tab.set_voice_progress(f"{step}Generando «{_short(request.text)}»…{more}")
+            step, more = tr("Arreglando {0} de {1}: ").format(number, self._batch['total']), ""
+        self.tab.set_voice_progress(tr("{0}Generando «{1}»…{2}").format(step, _short(request.text), more))
         self.zen._refresh_view(None)  # noqa: SLF001
         try:
             self._start_change(request)
@@ -703,7 +703,7 @@ class VoiceController(QObject):
             self._queue.clear()
             self._batch = None
             self.ctrl.release_preview()
-            self.tab.set_voice_message("Sin perfil de voz no se puede volver a decir nada: crea uno o carga uno guardado.")
+            self.tab.set_voice_message(tr("Sin perfil de voz no se puede volver a decir nada: crea uno o carga uno guardado."))
             self.zen._refresh_view(None)  # noqa: SLF001
 
     def _base_state(self, request: VoiceRequest) -> tuple[EditState, int, int]:
@@ -711,7 +711,7 @@ class VoiceController(QObject):
         s = self.session
         pos = self._locate(request, s.state.order)
         if pos is None:
-            raise ValueError("Esas palabras ya no están juntas en el texto; vuelve a seleccionarlas.")
+            raise ValueError(tr("Esas palabras ya no están juntas en el texto; vuelve a seleccionarlas."))
         a, b = pos
         base = s.state.copy()
         base.order[a:b] = list(request.base_ids)
@@ -726,7 +726,7 @@ class VoiceController(QObject):
         s, paths = self.session, self.ctrl.paths
         profile = self.profile()
         b_ = self._batch
-        step = f"Arreglando {b_['done'] + b_['failed'] + 1} de {b_['total']}: " if b_ and request.corrections else ""
+        step = tr("Arreglando {0} de {1}: ").format(b_['done'] + b_['failed'] + 1, b_['total']) if b_ and request.corrections else ""
         base, a, b = self._base_state(request)
         spot = build_spot(s, a, b, base)
         now = list(s.state.order)
@@ -757,9 +757,9 @@ class VoiceController(QObject):
             if enc is not None and emb is not None and spot.prompt.shape[0] > 2.0 * spot.sample_rate:
                 like = speaker.similarity(enc.embed(spot.prompt[None, :], spot.sample_rate), emb)
                 if like < 0.40:
-                    warning = "parece que aquí habla otra persona distinta de la del perfil"
+                    warning = tr("parece que aquí habla otra persona distinta de la del perfil")
             release_memory(paths)
-            msg = f"{step}Generando «{_short(request.text)}»…"
+            msg = tr("{0}Generando «{1}»…").format(step, _short(request.text))
             t0 = time.monotonic()
             req, here = request, spot
             if request.tries == 0 and not any(s.context.is_patch(w) for w in request.units):
@@ -772,16 +772,16 @@ class VoiceController(QObject):
             takes = generate_takes(paths, here, req.text, voice, seeds=request.seeds, cancel_token=ctx.token,
                                    progress_cb=lambda f: self._sig_progress.emit(msg, 0.05 + 0.65 * f))
             t1 = time.monotonic()
-            self._sig_progress.emit("Comprobando y eligiendo la mejor versión…", 0.74)
+            self._sig_progress.emit(tr("Comprobando y eligiendo la mejor versión…"), 0.74)
             reports = rank_takes(paths, here, req.text, takes, voice, cancel_token=ctx.token)
             if reports[0].rough:  # ninguna convence: se prueban otras tres antes de decidir
-                self._sig_progress.emit("Buscando una versión más natural…", 0.5)
+                self._sig_progress.emit(tr("Buscando una versión más natural…"), 0.5)
                 extra = generate_takes(paths, here, req.text, voice, seeds=tuple(x + 100 for x in request.seeds),
                                        cancel_token=ctx.token)
                 reports = sorted([*reports, *rank_takes(paths, here, req.text, extra, voice,
                                                         cancel_token=ctx.token)], key=lambda r: -r.score)
             t2 = time.monotonic()
-            self._sig_progress.emit("Empalmando con la grabación…", 0.9)
+            self._sig_progress.emit(tr("Empalmando con la grabación…"), 0.9)
             patch = build_patch(paths, s, here, reports[0], cancel_token=ctx.token)
             logger.info("Cambio de voz: generar %.1f s, comprobar %.1f s, empalmar %.1f s", t1 - t0, t2 - t1,
                         time.monotonic() - t2)
@@ -818,7 +818,7 @@ class VoiceController(QObject):
             if self._batch is not None and self._active is not None and self._active.corrections and not cancelled:
                 self._batch["failed"] += 1
             if cancelled:
-                self._finish("Cancelado.")
+                self._finish(tr("Cancelado."))
             else:
                 logger.warning("No se pudo cambiar lo dicho: %s", out)
                 self._finish(_message(out))
@@ -833,7 +833,7 @@ class VoiceController(QObject):
             note = self._apply_old(out) if "old" in out else self._apply_new(out)
         except Exception:  # un fallo al colocarlo no puede dejar la voz esperando para siempre
             logger.exception("No se pudo colocar el cambio")
-            note = "No se pudo colocar el cambio: vuelve a intentarlo."
+            note = tr("No se pudo colocar el cambio: vuelve a intentarlo.")
         done = not note
         if fixing and self._batch is not None:
             self._batch["done" if done else "failed"] += 1
@@ -845,9 +845,9 @@ class VoiceController(QObject):
         """Coloca lo generado. Devuelve qué ha impedido hacerlo («» si todo va bien)."""
         s, request, patch = self.session, out["request"], out["patch"]
         if self._locate(request, s.state.order) is None:
-            return "El cambio ya no tiene sitio: esas palabras se han editado mientras tanto."
+            return tr("El cambio ya no tiene sitio: esas palabras se han editado mientras tanto.")
         wid = self._register(patch, request)
-        self._place(request, wid, f"Cambiar por «{_short(request.text)}»")
+        self._place(request, wid, tr("Cambiar por «{0}»").format(_short(request.text)))
         self.last = ChangeResult(request, wid, out["spot"], out["reports"], 0, out["base"], {0: wid})
         self._remember(self.last)
         if self._batch is not None and request.corrections and (
@@ -894,9 +894,9 @@ class VoiceController(QObject):
         gen, request = out["old"], out["request"]
         pos = self._locate(request, self.session.state.order)
         if pos is None:
-            return "El cambio ya no tiene sitio: esas palabras se han editado mientras tanto."
+            return tr("El cambio ya no tiene sitio: esas palabras se han editado mientras tanto.")
         if pos[0] == pos[1]:
-            return "Con el motor anterior no se pueden insertar palabras: selecciona también la palabra de al lado."
+            return tr("Con el motor anterior no se pueden insertar palabras: selecciona también la palabra de al lado.")
         self.zen.apply_patch({"kind": "generated", "audio": gen.audio, "sr": gen.sample_rate, "synthetic": True,
                               "text": request.text}, *pos)
         return ""
@@ -908,15 +908,15 @@ class VoiceController(QObject):
         if r is None:
             return
         rep = r.reports[r.used] if 0 <= r.used < len(r.reports) else None
-        bits = [f"versión {r.used + 1} de {len(r.reports)}"] if rep is not None else []
+        bits = [tr("versión {0} de {1}").format(r.used + 1, len(r.reports))] if rep is not None else []
         profile = self.profile()
         if profile is not None:
-            bits.append(f"voz «{profile.name}»")
+            bits.append(tr("voz «{0}»").format(profile.name))
         problems = (list(rep.problems) if rep is not None else []) + ([warning] if warning else [])
         if problems:
-            bits = ["revísalo: " + "; ".join(problems), *bits]
+            bits = [tr("revísalo: ") + "; ".join(problems), *bits]
         elif rep is not None and rep.cer <= 0.02:
-            bits.append("pronunciación comprobada")
+            bits.append(tr("pronunciación comprobada"))
         self.tab.result_bar.show_result(r.request.text, " · ".join(bits), warn=bool(problems))
 
     def listen(self) -> None:
@@ -926,7 +926,7 @@ class VoiceController(QObject):
         if r is None or self.session is None:
             return
         if r.patch_id not in self.session.state.order:
-            self.tab.set_voice_message("Ese cambio se ha deshecho.")
+            self.tab.set_voice_message(tr("Ese cambio se ha deshecho."))
             return
         at = next(((a, b) for w, a, b in result.word_times if w == r.patch_id), None) if result is not None else None
         if at is None:  # todavía se está reconstruyendo
@@ -960,7 +960,7 @@ class VoiceController(QObject):
         if r is None or s is None or self.busy:
             return
         if r.patch_id not in s.state.order:
-            self.tab.set_voice_message("Ese cambio se ha deshecho: vuelve a hacer doble clic en el texto.")
+            self.tab.set_voice_message(tr("Ese cambio se ha deshecho: vuelve a hacer doble clic en el texto."))
             return
         nxt = r.used + 1
         if nxt >= len(r.reports):
@@ -971,7 +971,7 @@ class VoiceController(QObject):
             self._next()
             return
         paths = self.ctrl.paths
-        self.tab.set_voice_progress("Preparando otra versión…")
+        self.tab.set_voice_progress(tr("Preparando otra versión…"))
 
         def _job(ctx: Any) -> dict[str, Any]:
             from engine.voice.patcher import build_patch
@@ -983,7 +983,7 @@ class VoiceController(QObject):
 
     def _on_version_done(self, out: Any) -> None:
         if isinstance(out, Exception):
-            self._finish("Cancelado." if isinstance(out, JobCancelledError) else _message(out))
+            self._finish(tr("Cancelado.") if isinstance(out, JobCancelledError) else _message(out))
             self._next()
             return
         r, s = out["result"], self.session
@@ -993,7 +993,7 @@ class VoiceController(QObject):
             return
         wid = self._register(out["patch"], r.request)
         here = VoiceRequest(r.request.text, (r.patch_id,), r.request.base_ids, r.request.after)
-        self._place(here, wid, f"Otra versión de «{_short(r.request.text)}»")
+        self._place(here, wid, tr("Otra versión de «{0}»").format(_short(r.request.text)))
         self.results.pop(r.patch_id, None)
         r.used, r.patch_id = out["index"], wid
         r.patches[r.used] = wid
@@ -1023,7 +1023,7 @@ class VoiceController(QObject):
             if s.context.is_patch(wid):
                 state = restore_original(state, wid, s.patch_meta[wid]["details"].get("replaces") or [])
         self.tab.result_bar.hide()
-        self.zen._edit("Volver a lo que se dijo", lambda _st: state)  # noqa: SLF001
+        self.zen._edit(tr("Volver a lo que se dijo"), lambda _st: state)  # noqa: SLF001
 
 
 def _widen(request: VoiceRequest, plan: Any, a: int, b: int, base: list[int], now: list[int],
@@ -1066,4 +1066,4 @@ def _short(text: str, limit: int = 40) -> str:
 
 
 def _message(exc: Exception) -> str:
-    return str(getattr(exc, "message", "") or exc) or "No se pudo completar."
+    return str(getattr(exc, "message", "") or exc) or tr("No se pudo completar.")
