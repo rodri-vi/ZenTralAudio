@@ -37,6 +37,8 @@ class WaveformWidget(QWidget):
         self._selection: tuple[float, float] | None = None
         self._dragging_selection = False
         self._drag_anchor_s: float = 0.0
+        self._labels: tuple[str, ...] = ()
+        self._lanes = 1  # carriles que caben: marca la escala vertical
         self._title: str = "Arrastra un archivo de audio aquí o pulsa 'Abrir Audio'"
         # La forma de onda se dibuja una vez en un pixmap y se reutiliza en cada
         # repintado del cursor (30 veces/s durante la reproducción).
@@ -51,8 +53,14 @@ class WaveformWidget(QWidget):
         self.invalidate_cache()
         super().resizeEvent(event)
 
-    def set_audio(self, samples: np.ndarray | None, sample_rate: int, title: str = "") -> None:
-        """Calcula envolvente de picos min/max sin bloquear la pintura."""
+    def set_audio(self, samples: np.ndarray | None, sample_rate: int, title: str = "",
+                  labels: tuple[str, ...] = (), lanes: int = 0) -> None:
+        """Calcula envolvente de picos min/max sin bloquear la pintura.
+
+        ``labels``: qué es cada canal. ``lanes``: carriles con los que se calcula la escala vertical; el mono de
+        una grabación estéreo se dibuja como un solo canal suyo, no estirado a todo el alto.
+        """
+        self._labels = tuple(labels)
         if samples is None or samples.size == 0 or sample_rate <= 0:
             self._peaks_min = None
             self._peaks_max = None
@@ -74,6 +82,8 @@ class WaveformWidget(QWidget):
         self._position = 0.0
         self._selection = None
         self._title = title
+
+        self._lanes = max(arr.shape[0], min(2, lanes))
 
         target_bins = min(max(400, self.width() * 2), 4000, total_samples)
         chunk = max(1, total_samples // target_bins)
@@ -192,7 +202,7 @@ class WaveformWidget(QWidget):
 
         for ch in range(channels):
             cy = (ch + 0.5) * lane_h
-            amp = lane_h * 0.44
+            amp = rect.height() / float(max(channels, self._lanes)) * 0.44
             painter.setPen(Palette.qcolor(Palette.BORDER, 140))
             painter.drawLine(0, int(cy), rect.width(), int(cy))
             pen = QPen(Palette.qcolor(colors[ch % len(colors)], 220))
@@ -203,6 +213,10 @@ class WaveformWidget(QWidget):
             painter.drawLines(
                 [QLineF(float(x), float(t), float(x), float(b)) for x, t, b in zip(px, y_top, y_bot, strict=True)]
             )
+        painter.setPen(Palette.qcolor(Palette.TEXT_SECONDARY))
+        for ch, label in enumerate(self._labels[:channels]):
+            lane = QRectF(8.0, ch * lane_h + 4.0, rect.width() - 16.0, lane_h - 8.0)
+            painter.drawText(lane, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, label)
         painter.end()
         return pixmap
 

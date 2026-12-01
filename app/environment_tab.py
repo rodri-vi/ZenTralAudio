@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -133,7 +134,15 @@ class EnvironmentTab(QWidget):
             self._acoustic_sliders[key] = (control.knob, control.value_label, unit, scale)
         self._ir_name: str | None = None
         self._ir_builtin = False
-        splitter.addWidget(self.reverb_panel)
+        # Con la ventana baja, las perillas se desplazan en lugar de aplastarse.
+        self.reverb_panel.setMinimumHeight(max(300, self.reverb_panel.sizeHint().height()))
+        reverb_scroll = QScrollArea()
+        reverb_scroll.setWidgetResizable(True)
+        reverb_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        reverb_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        reverb_scroll.setWidget(self.reverb_panel)
+        reverb_scroll.setMinimumHeight(190)
+        splitter.addWidget(reverb_scroll)
 
         mixer_group = QGroupBox("Mezclador de Capas Ambientales")
         mix_layout = QVBoxLayout(mixer_group)

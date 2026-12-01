@@ -115,7 +115,7 @@ class MainMenus:
         self._add_commands(self.edit_menu, ("fillers", "slips", "silences", None, "transcribe"))
         self.profile_menu = self.edit_menu.addMenu("Perfil de voz")
         self._add_commands(self.profile_menu, ("create_profile", "sample", "profiles"))
-        self._add_commands(self.edit_menu, (None, "snapshot", "settings"))
+        self._add_commands(self.edit_menu, (None, "snapshot", "versions", "settings"))
 
         # --- Reproducción
         play_menu = bar.addMenu("Reproducción")

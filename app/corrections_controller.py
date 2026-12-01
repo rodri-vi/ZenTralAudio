@@ -170,7 +170,7 @@ class CorrectionsController(QObject):
         ok, detail = voice.availability()
         requests = [voice.correction_request(order, c.start, c.end, c.text, c.corrections) for c in changes] if ok else []
         if removals:
-            gone = [p for p in removals]
+            gone = list(removals)
             self.zen._edit(f"Corregir: quitar {len(gone)}", lambda st: fixes.remove(st, gone))  # noqa: SLF001
         if changes and not ok:
             self.tab.set_voice_message(f"Se ha quitado lo que sobraba. {detail} Lo demás queda propuesto: puedes "
