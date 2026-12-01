@@ -58,6 +58,7 @@ class VoiceFixerAdapter(BaseModelAdapter):
             attribution_required=True,
             source_url="https://github.com/haoheliu/voicefixer",
             estimated_ram_mb=1800,
+            phase_coherent=False,
             limitations_note=(
                 tr("Usa resíntesis neuronal por vocoder a 44.1 kHz: puede rescatar voces muy dañadas o "
                 "antiguas, pero puede alterar sutilmente el timbre en grabaciones ya limpias. "
@@ -200,4 +201,8 @@ class VoiceFixerAdapter(BaseModelAdapter):
                 ),
             )
 
+        # El vocoder entrega la voz unos 6 ms antes de tiempo (medido, constante): se devuelve a su sitio.
+        early = int(round(0.0063 * 44100))
+        if out_channels.shape[1] > early:
+            out_channels = np.pad(out_channels, ((0, 0), (early, 0)))[:, : out_channels.shape[1]]
         return AudioBuffer(samples=out_channels, sample_rate=44100)

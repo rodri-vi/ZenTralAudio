@@ -23,6 +23,7 @@ import numpy as np
 from scipy.signal import butter
 
 from engine.dsp.channel_strip import _lowshelf_sos, is_active, normalized
+from engine.dsp.dynamics import HOLD_MS
 from engine.dsp.equalizer import _highshelf_sos, _peaking_sos
 
 logger = logging.getLogger("zentralaudio.dsp.realtime")
@@ -32,6 +33,7 @@ GATE_DELAY, EXP_DELAY, COMP_DELAY, LIM_DELAY = 3, 1, 1, 4  # en saltos de 1 ms
 DELAY_HOPS = GATE_DELAY + EXP_DELAY + COMP_DELAY + 2 * LIM_DELAY
 PRE_ROLL_HOPS = 600  # al saltar de posición, los detectores se preparan con lo anterior
 RING = 1024
+COMP_HOLD = HOLD_MS  # saltos de 1 ms
 SHORT = 8
 SAFETY_CEILING_DB = -1.05
 SMOOTH_S = 0.015
@@ -142,7 +144,7 @@ def _limit(buf, hop, peak, ceiling, rel, gains, held, avg, delay, st, k, c):  # 
     return a1
 
 
-def _process(x, out, hop, hops, c0, sos0, sos1, par0, par, z, env, d_gate, d_exp, d_comp, d_lim, d_safe,  # noqa: ANN001, ANN202
+def _process(x, out, hop, hops, c0, sos0, sos1, par0, par, z, env, e_comp, d_gate, d_exp, d_comp, d_lim, d_safe,  # noqa: ANN001, ANN202
              s_gate, s_exp, s_comp, g_lim, h_lim, a_lim, g_safe, h_safe, a_safe, st, meters):
     ch_n = x.shape[0]
     buf = np.zeros((ch_n, hop))
@@ -211,8 +213,14 @@ def _process(x, out, hop, hops, c0, sos0, sos1, par0, par, z, env, d_gate, d_exp
 
         # --- compresor
         target = 0.0
+        e_comp[c % e_comp.shape[0]] = 20.0 * math.log10(max(_peak(buf, hop), 1e-6))
         if par[C_ON] > 0.5:
-            over = 20.0 * math.log10(max(_peak(buf, hop), 1e-6)) - par[C_THR]
+            over = -240.0  # con la misma retención que ``apply_compressor``
+            for j in range(COMP_HOLD + 1):
+                v = e_comp[(c - j) % e_comp.shape[0]]
+                if v > over:
+                    over = v
+            over -= par[C_THR]
             knee = par[C_KNEE]
             if knee > 0.01 and -knee < over < knee:
                 target = -par[C_SLOPE] * (over + knee) ** 2 / (4.0 * knee)
@@ -325,6 +333,7 @@ class RealtimeStrip:
         self._hops = 0
         self._z = np.zeros((ch, SECTIONS, 2))
         self._env = np.full(RING, -120.0)
+        self._env_comp = np.full(16, -120.0)
         self._delays = [np.zeros((SHORT, ch, hop)) for _ in range(5)]
         self._ramps = [np.zeros(3) for _ in range(3)]
         self._lims = [np.ones(SHORT) for _ in range(6)]
@@ -338,7 +347,7 @@ class RealtimeStrip:
         out = np.empty((self.channels, hops * self.hop), dtype=np.float32)
         kernel = self._kernel or _KERNEL or _process
         (sos0, par0), target = self._current, target or self._target
-        kernel(x, out, self.hop, hops, self._hops, sos0, target[0], par0, target[1], self._z, self._env, *self._delays,
+        kernel(x, out, self.hop, hops, self._hops, sos0, target[0], par0, target[1], self._z, self._env, self._env_comp, *self._delays,
                *self._ramps, *self._lims, self._st, self.meters)
         self._current = target
         self._hops += hops

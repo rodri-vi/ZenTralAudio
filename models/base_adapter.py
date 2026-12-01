@@ -57,6 +57,8 @@ class ModelCapabilities:
     source_url: str = ""
     estimated_ram_mb: int = 512
     limitations_note: str = ""
+    # ¿La onda que devuelve coincide en fase con la de entrada? Los que vuelven a generar la voz, no.
+    phase_coherent: bool = True
 
 
 @dataclass(frozen=True)

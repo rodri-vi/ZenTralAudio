@@ -11,42 +11,97 @@ from scipy.signal import butter, sosfilt, sosfiltfilt
 from engine.audio_types import AudioBuffer
 
 
-def _peaking_sos(freq: float, gain_db: float, q: float, sample_rate: int) -> np.ndarray:
-    """Calcula coeficientes biquad (RBJ) de filtro paramétrico peaking en formato SOS."""
-    nyquist = sample_rate * 0.5
-    f0 = max(20.0, min(nyquist * 0.92, float(freq)))
-    a = 10.0 ** (float(gain_db) / 40.0)
-    w0 = 2.0 * math.pi * f0 / float(sample_rate)
-    alpha = math.sin(w0) / (2.0 * max(0.2, float(q)))
-    cos_w0 = math.cos(w0)
+def _matched_sos(sample_rate: int, pole_freq: float, pole_q: float, match_freq: float,
+                 mag_match: float, mag_nyquist: float) -> np.ndarray | None:
+    """Biquad con los polos del filtro analógico y su misma ganancia en 0 Hz, ``match_freq`` y la mitad de la frecuencia.
 
-    b0 = 1.0 + alpha * a
-    b1 = -2.0 * cos_w0
-    b2 = 1.0 - alpha * a
+    La transformación bilineal habitual aplasta los agudos: a 48 kHz una campana de 16 kHz se desvía más de 3 dB.
+    Método de M. Vicanek, «Matched Second Order Digital Filters» (2016). ``None`` si no tiene solución.
+    """
+    wp = 2.0 * math.pi * pole_freq / sample_rate
+    if not 0.0 < wp < math.pi * 0.98:
+        return None
+    damp = 1.0 / (2.0 * pole_q)
+    root = math.sqrt(abs(1.0 - damp * damp)) * wp
+    a1 = -2.0 * math.exp(-damp * wp) * (math.cos(root) if damp <= 1.0 else math.cosh(root))
+    a2 = math.exp(-2.0 * damp * wp)
+    p1 = math.sin(math.pi * match_freq / sample_rate) ** 2
+    p0 = 1.0 - p1
+    p2 = 4.0 * p0 * p1
+    big_a0, big_a1, big_a2 = (1.0 + a1 + a2) ** 2, (1.0 - a1 + a2) ** 2, -4.0 * a2
+    big_b0, big_b1 = big_a0, big_a1 * mag_nyquist**2
+    big_b2 = (mag_match**2 * (big_a0 * p0 + big_a1 * p1 + big_a2 * p2) - big_b0 * p0 - big_b1 * p1) / p2
+    w = 0.5 * (math.sqrt(big_b0) + math.sqrt(big_b1))
+    disc = w * w + big_b2
+    if disc < 0.0:
+        return None
+    b0 = 0.5 * (w + math.sqrt(disc))
+    b1 = 0.5 * (math.sqrt(big_b0) - math.sqrt(big_b1))
+    b2 = -big_b2 / (4.0 * b0) if b0 > 1e-12 else 0.0
+    if b0 <= 1e-12 or abs(b2) >= b0 or abs(b1) >= b0 + b2:  # ceros fuera: no se podría invertir para los recortes
+        return None
+    return np.array([[b0, b1, b2, 1.0, a1, a2]], dtype=np.float64)
+
+
+def _inverse(sos: np.ndarray) -> np.ndarray:
+    b0, b1, b2, _one, a1, a2 = sos[0]
+    return np.array([[1.0 / b0, a1 / b0, a2 / b0, 1.0, b1 / b0, b2 / b0]], dtype=np.float64)
+
+
+@functools.lru_cache(maxsize=256)
+def _peaking(freq: float, gain_db: float, q: float, sample_rate: int) -> np.ndarray:
+    nyquist = sample_rate * 0.5
+    f0 = max(20.0, min(nyquist * 0.92, freq))
+    q = max(0.2, q)
+    a = 10.0 ** (abs(gain_db) / 40.0)
+    s = 1j * nyquist / f0
+    at_nyquist = abs((s * s + s * a / q + 1.0) / (s * s + s / (a * q) + 1.0))
+    sos = _matched_sos(sample_rate, f0, a * q, f0, a * a, at_nyquist)
+    if sos is not None:
+        return sos if gain_db >= 0 else _inverse(sos)
+    a = 10.0 ** (gain_db / 40.0)  # RBJ
+    w0 = 2.0 * math.pi * f0 / sample_rate
+    alpha = math.sin(w0) / (2.0 * q)
+    cos_w0 = math.cos(w0)
     a0 = 1.0 + alpha / a
-    a1 = -2.0 * cos_w0
-    a2 = 1.0 - alpha / a
-    return np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]], dtype=np.float64)
+    return np.array([[(1.0 + alpha * a) / a0, -2.0 * cos_w0 / a0, (1.0 - alpha * a) / a0, 1.0,
+                      -2.0 * cos_w0 / a0, (1.0 - alpha / a) / a0]], dtype=np.float64)
+
+
+def _peaking_sos(freq: float, gain_db: float, q: float, sample_rate: int) -> np.ndarray:
+    """Campana paramétrica en formato SOS, fiel a la analógica hasta el final de los agudos."""
+    return _peaking(float(freq), float(gain_db), float(q), int(sample_rate)).copy()
+
+
+@functools.lru_cache(maxsize=256)
+def _highshelf(freq: float, gain_db: float, q: float, sample_rate: int) -> np.ndarray:
+    nyquist = sample_rate * 0.5
+    f0 = max(200.0, min(nyquist * 0.92, freq))
+    q = max(0.3, q)
+    a = 10.0 ** (abs(gain_db) / 40.0)
+
+    def analog(f: float) -> float:
+        s = 1j * f / f0
+        k = math.sqrt(a) / q * s
+        return abs(a * (a * s * s + k + 1.0) / (s * s + k + a))
+
+    sos = _matched_sos(sample_rate, f0 * math.sqrt(a), q, f0, analog(f0), analog(nyquist))
+    if sos is not None:
+        return sos if gain_db >= 0 else _inverse(sos)
+    a = 10.0 ** (gain_db / 40.0)  # RBJ
+    w0 = 2.0 * math.pi * f0 / sample_rate
+    cos_w0 = math.cos(w0)
+    k = 2.0 * math.sqrt(a) * math.sin(w0) / (2.0 * q)
+    a0 = (a + 1.0) - (a - 1.0) * cos_w0 + k
+    return np.array([[a * ((a + 1.0) + (a - 1.0) * cos_w0 + k) / a0, -2.0 * a * ((a - 1.0) + (a + 1.0) * cos_w0) / a0,
+                      a * ((a + 1.0) + (a - 1.0) * cos_w0 - k) / a0, 1.0,
+                      2.0 * ((a - 1.0) - (a + 1.0) * cos_w0) / a0, ((a + 1.0) - (a - 1.0) * cos_w0 - k) / a0]],
+                    dtype=np.float64)
 
 
 def _highshelf_sos(freq: float, gain_db: float, q: float, sample_rate: int) -> np.ndarray:
-    """Calcula filtro shelf de agudos en formato SOS."""
-    nyquist = sample_rate * 0.5
-    f0 = max(200.0, min(nyquist * 0.92, float(freq)))
-    a = 10.0 ** (float(gain_db) / 40.0)
-    w0 = 2.0 * math.pi * f0 / float(sample_rate)
-    cos_w0 = math.cos(w0)
-    sin_w0 = math.sin(w0)
-    alpha = sin_w0 / (2.0 * max(0.3, float(q)))
-    sqrt_a_2alpha = 2.0 * math.sqrt(a) * alpha
-
-    b0 = a * ((a + 1.0) + (a - 1.0) * cos_w0 + sqrt_a_2alpha)
-    b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cos_w0)
-    b2 = a * ((a + 1.0) + (a - 1.0) * cos_w0 - sqrt_a_2alpha)
-    a0 = (a + 1.0) - (a - 1.0) * cos_w0 + sqrt_a_2alpha
-    a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cos_w0)
-    a2 = (a + 1.0) - (a - 1.0) * cos_w0 - sqrt_a_2alpha
-    return np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]], dtype=np.float64)
+    """Shelf de agudos en formato SOS, fiel al analógico hasta el final de los agudos."""
+    return _highshelf(float(freq), float(gain_db), float(q), int(sample_rate)).copy()
 
 
 # Con fase cero (sosfiltfilt) cada filtro se aplica dos veces (ida y vuelta): la magnitud

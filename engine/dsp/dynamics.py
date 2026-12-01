@@ -5,9 +5,12 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from scipy.ndimage import maximum_filter1d
 
 from engine.audio_types import AudioBuffer
 from engine.dsp.kernels import attack_release_smoothing
+
+HOLD_MS = 8  # el detector recuerda la última cresta este tiempo (vale hasta voces de 60 Hz)
 
 
 def apply_compressor(
@@ -38,6 +41,9 @@ def apply_compressor(
         mono_env = np.pad(mono_env, (0, padded_len - n), mode="edge")
     block_peak = mono_env.reshape(num_blocks, hop).max(axis=1)
     env_db = 20.0 * np.log10(np.maximum(block_peak, 1e-6))
+    # Retención: entre dos crestas de una voz grave el nivel no baja de verdad. Sin ella, con tiempos rápidos el
+    # compresor sigue la forma de la onda y la distorsiona.
+    env_db = maximum_filter1d(env_db, size=HOLD_MS + 1, origin=HOLD_MS // 2, mode="nearest")
 
     # Curva de ganancia estática con soft-knee
     half_knee = max(0.0, float(knee_db)) * 0.5
@@ -120,8 +126,6 @@ def downward_expander(x: np.ndarray, sr: int, *, threshold_db: float, ratio: flo
     hop = max(1, int(sr * 0.001))
     env = _envelope_db(x, sr, hop)
     if hold_ms > 0:
-        from scipy.ndimage import maximum_filter1d
-
         # Ventana [n − hold, n + 2 ms] (bloques de 1 ms): la puerta sigue abierta
         # ``hold_ms`` después de la última señal fuerte y empieza a abrir 2 ms antes
         # del ataque para no comerse la consonante inicial.

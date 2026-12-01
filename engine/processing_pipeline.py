@@ -19,7 +19,7 @@ from core.i18n import tr
 from core.job_manager import CancellationToken
 from core.paths import AppPaths
 from engine.audio_io import load_audio
-from engine.audio_mixer import dry_wet_mix, mix_ambience_layers
+from engine.audio_mixer import dry_wet_mix, mix_ambience_layers, spectral_mix
 from engine.audio_resampler import resample_audio
 from engine.audio_types import AudioBuffer
 from engine.dsp.channel_strip import apply_channel_strip
@@ -237,7 +237,8 @@ class ProcessingPipeline:
                 progress_cb(0.55, tr("Reutilizando voz procesada; ajustando mezcla Dry/Wet..."))
 
             ratio = config.intensity / 100.0
-            restored_voice = dry_wet_mix(source, dsp_voice, ratio)
+            coherent = self._phase_coherent(config, app_paths)
+            restored_voice = (dry_wet_mix if coherent else spectral_mix)(source, dsp_voice, ratio)
             voice_token = f"{voice_key}:{config.intensity}"
             # La voz restaurada es (1-k)·original + k·procesada: el ambiente reutiliza
             # la convolución de cada parte y la intensidad no obliga a recalcularla.
@@ -245,6 +246,8 @@ class ProcessingPipeline:
                 (source, f"source:{src_fp}", 1.0 - ratio),
                 (dsp_voice, f"voice:{voice_key}", ratio),
             ]
+            if not coherent:  # la mezcla por espectro no es una suma de las dos
+                voice_components = [(restored_voice, voice_token, 1.0)]
         else:
             restored_voice = source.copy()
             voice_token = f"source:{src_fp}"
@@ -355,7 +358,8 @@ class ProcessingPipeline:
         if cancel_token:
             cancel_token.raise_if_cancelled()
         dsp_segment = self._run_dsp_stage(voice_in, config)
-        restored = dry_wet_mix(segment, dsp_segment, config.intensity / 100.0)
+        mix = dry_wet_mix if self._phase_coherent(config, paths or AppPaths.detect()) else spectral_mix
+        restored = mix(segment, dsp_segment, config.intensity / 100.0)
         matched = self._apply_voice_match(restored, config, None, cacheable=False)
         if matched is not restored:
             restored = matched[0]
@@ -374,6 +378,20 @@ class ProcessingPipeline:
         restored = self._apply_output_loudness(restored, config)
         safe = apply_safety_limiter(restored, ceiling_db=config.true_peak_ceiling_db)
         return np.ascontiguousarray(safe.samples[:, start - a : end - a], dtype=np.float32)
+
+    @staticmethod
+    def _phase_coherent(config: PipelineConfig, paths: AppPaths) -> bool:
+        """¿Se puede sumar lo procesado con el original? (No, si un modelo ha vuelto a generar la voz.)"""
+        if not config.ai_enabled:
+            return True
+        try:
+            from models.model_registry import get_global_registry
+        except ImportError:
+            return True
+        adapter = get_global_registry(paths).get_adapter(config.model_id)
+        if adapter is None or not adapter.is_ready_for_inference():
+            return True
+        return adapter.get_capabilities().phase_coherent
 
     def _run_ai_stage(
         self,

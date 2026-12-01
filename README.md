@@ -281,6 +281,20 @@ volver al estéreo cuando se quiera, las ediciones se conservan, el archivo orig
 guardada en el proyecto. Cada audio se abre siempre como está en el archivo. Un ambiente con sala o
 capas estéreo puede volver a abrir la salida; los canales del archivo final se eligen al exportar.
 
+### Calidad del proceso
+
+Medido en `tests/test_dsp_quality.py`, con los valores de antes entre paréntesis:
+
+- **Saturación** con sobremuestreo 4×: armónicos falsos por debajo de −130 dB (−39 dB a 5 kHz) y sin subir el volumen (+9 dB).
+- **De-esser** relativo a la propia voz: baja lo mismo con una grabación floja que con una fuerte (antes, con la voz a
+  volumen normal, no actuaba) y no toca las vocales.
+- **Reducción de ruido** en los dos sentidos del tiempo: los ataques llegan enteros (−0,5 a −1,7 dB), 1–2 dB más de
+  SI-SDR con el mismo silencio en las pausas y una ganancia común para los canales, que no mueve la imagen estéreo.
+- **Compresor**: con tiempos rápidos ya no distorsiona las voces graves (−36 dB a 80 Hz).
+- **EQ**: sigue la curva analógica hasta el final de los agudos (se desviaba más de 3 dB a 16 kHz).
+- **Modelos 5 y 6**, que vuelven a generar la voz: la intensidad mezcla por espectro en vez de sumar dos ondas que no
+  casan en fase (cancelaciones de hasta −6 dB). El Modelo 5, además, sale alineado (iba 6 ms adelantado).
+
 ### Reproductor
 
 La barra de abajo enseña **la voz antes y después**: arriba la grabación y abajo el resultado; brilla la mitad que se
