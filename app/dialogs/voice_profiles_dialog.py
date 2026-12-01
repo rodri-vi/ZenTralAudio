@@ -117,6 +117,63 @@ class ConsentForm(QDialog):
         }
 
 
+class ProfilePrompt(QDialog):
+    """Nada más transcribir: generar el perfil de voz de esta grabación, cargar uno guardado o seguir sin perfil."""
+
+    def __init__(self, saved: int, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Perfil de voz")
+        self.setFixedWidth(460)
+        self.choice = "cancel"
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 24, 28, 20)
+        layout.setSpacing(10)
+        title = QLabel("Transcripción lista")
+        title.setStyleSheet("font-size: 18px; font-weight: 700;")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text = QLabel("Con un perfil de voz se puede cambiar lo dicho y arreglar el audio con la misma voz.")
+        text.setObjectName("SecondaryText")
+        text.setWordWrap(True)
+        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint = QLabel("")
+        self.hint.setStyleSheet(f"color: {Palette.ACCENT_PRIMARY}; font-weight: 600;")
+        self.hint.setWordWrap(True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.hide()
+        self.create_btn = QPushButton("Generar perfil de voz")
+        self.create_btn.setObjectName("PrimaryButton")
+        self.create_btn.setToolTip("Aprende la voz de esta grabación con IA, en tu Mac (un par de minutos).")
+        self.load_btn = QPushButton("Cargar perfil de voz…")
+        self.load_btn.setEnabled(saved > 0)
+        self.load_btn.setToolTip("Elige uno de los perfiles guardados." if saved else "Todavía no hay perfiles guardados.")
+        self.cancel_btn = QPushButton("Cancelar")
+        self.cancel_btn.setToolTip("Seguir sin perfil: se puede crear o cargar después en Editar > Perfil de voz.")
+        for w in (title, text, self.hint):
+            layout.addWidget(w)
+        layout.addSpacing(6)
+        for button, choice in ((self.create_btn, "create"), (self.load_btn, "load"), (self.cancel_btn, "cancel")):
+            button.setMinimumHeight(38)
+            button.clicked.connect(lambda _c=False, c=choice: self._pick(c))
+            layout.addWidget(button)
+        self.create_btn.setDefault(True)
+
+    def _pick(self, choice: str) -> None:
+        self.choice = choice
+        self.accept() if choice != "cancel" else self.reject()
+
+    def set_recognised(self, name: str) -> None:
+        """Mientras se decide, se ha reconocido la voz: se sugiere cargar su perfil."""
+        self.hint.setText(f"Se ha reconocido la voz: se parece a la del perfil «{name}».")
+        self.hint.show()
+        self.load_btn.setDefault(True)
+        self.load_btn.setObjectName("PrimaryButton")
+        self.create_btn.setObjectName("")
+        for b in (self.load_btn, self.create_btn):
+            b.style().unpolish(b)
+            b.style().polish(b)
+        self.adjustSize()
+
+
 class VoicePickDialog(QDialog):
     """Si en la grabación hablan varias personas: de cuál se quiere el perfil."""
 

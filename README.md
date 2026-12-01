@@ -189,6 +189,9 @@ lectores de dominio público (antes → ahora): repeticiones 101 → 130 de 138,
 44, arrastres 0 → 49 de 73, palabras mal entendidas 98 → 37; en 11 min de lectura fluida, ningún atasco inventado y
 alguna marca discutible (énfasis del lector). Tarda alrededor de 0,55 veces la duración en un M1 de 8 GB (antes, 0,3).
 
+Al terminar de transcribir, lo primero es elegir el perfil de voz: **generar** uno con esta grabación, **cargar** uno
+guardado (si se reconoce la voz, se sugiere) o **cancelar** y seguir sin él.
+
 **Corregir el texto y arreglar el audio.** En dos pasos, y sin conexión:
 
 1. **Corregir texto** (⇧⌘G) propone correcciones gramaticales —concordancia, tiempos, preposiciones, lo que falta— y

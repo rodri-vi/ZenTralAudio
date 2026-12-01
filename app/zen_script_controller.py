@@ -137,6 +137,7 @@ class ZenScriptController(QObject):
         self._sig_transcribe_failed.connect(self._on_transcribe_failed)
         self._sig_cancelled.connect(self._on_transcribe_cancelled)
         self._transcribe_dialog: Any = None
+        self._fresh = False  # lo que llega es una transcripción nueva, no un proyecto
         self._replace_dialog: Any = None
         self._profiles_dialog: Any = None
         self._after_render: list[Any] = []  # acciones que esperan al audio editado
@@ -175,7 +176,7 @@ class ZenScriptController(QObject):
         t.settings_changed.connect(self._settings_changed)
         t.snapshot_requested.connect(self._snapshot)
         t.export_text_requested.connect(self._export_text)
-        t.voice_profiles_requested.connect(self.open_voice_profiles)
+        t.voice_profiles_requested.connect(lambda: self.open_voice_profiles())
         t.create_profile_requested.connect(self.voice.create_profile)
         t.profile_sample_requested.connect(self.voice.play_sample)
         t.voice_cancel_requested.connect(self.voice.cancel)
@@ -351,6 +352,7 @@ class ZenScriptController(QObject):
             return
         from app.dialogs.transcribe_dialog import TranscribeDialog
 
+        self._fresh = True
         self.ctrl.pause()  # mientras dura no se puede tocar nada, tampoco el reproductor
         self.tab.set_busy("Transcribiendo en tu Mac...")
         progress = self._sig_transcribing
@@ -423,11 +425,14 @@ class ZenScriptController(QObject):
 
     def _close_transcribing(self) -> None:
         dlg, self._transcribe_dialog = self._transcribe_dialog, None
-        if dlg is not None:
+        if dlg is None:
+            self._fresh = False
+        else:
             dlg.finish()
 
     def _on_transcribe_cancelled(self) -> None:
         self._close_transcribing()
+        self._fresh = False
         if self._closing:
             return
         message = "Transcripción cancelada."
@@ -448,10 +453,12 @@ class ZenScriptController(QObject):
             self._schedule_render()  # proyecto recuperado con ediciones: se vuelve a generar el audio
         if self.ctrl.project is not None:
             self.ctrl.project.on_session()
-        self.voice.on_session_ready()
+        fresh, self._fresh = self._fresh, False
+        self.voice.on_session_ready(fresh)
 
     def _on_transcribe_failed(self, message: str) -> None:
         self._close_transcribing()
+        self._fresh = False
         self._on_failed(message)
 
     def _on_failed(self, message: str) -> None:
@@ -563,12 +570,12 @@ class ZenScriptController(QObject):
 
     # ------------------------------------------------------------------ perfiles de voz
 
-    def open_voice_profiles(self) -> None:
+    def open_voice_profiles(self, select: str | None = None) -> None:
         from app.dialogs.voice_profiles_dialog import VoiceProfilesDialog
 
         dlg = VoiceProfilesDialog(
             self.voice.store(),
-            current_id=self.session.voice_profile_id if self.session else None,
+            current_id=(self.session.voice_profile_id if self.session else None) or select,
             create_from_current=self.voice.start_profile if self._source else None,
             create_from_files=self._create_profile_from_files,
             parent=self.tab.window(),

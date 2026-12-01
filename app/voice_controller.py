@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from core.exceptions import JobCancelledError
 from core.job_manager import JobManager
@@ -77,6 +77,9 @@ class VoiceController(QObject):
         self._selection_hint: tuple[float, float] | None = None
         self.last: ChangeResult | None = None
         self.results: dict[int, ChangeResult] = {}  # por fragmento: para volver sobre cualquier cambio
+        self._prompt: Any = None  # ventana de perfil abierta tras transcribir
+        self._asked: Any = None  # sesión en la que ya se ha preguntado por el perfil
+        self._recognised_id: str | None = None
         self._batch: dict[str, int] | None = None  # arreglos en marcha de «Arreglar el audio»
         self._counter = 0
         self._sig_progress.connect(self._on_progress)
@@ -249,7 +252,7 @@ class VoiceController(QObject):
             return
         self._analyse(values)
 
-    def on_session_ready(self) -> None:
+    def on_session_ready(self, fresh: bool = False) -> None:
         """La transcripción ha terminado (o se ha recuperado un proyecto)."""
         self.refresh_profile()
         if self._pending_consent is not None:
@@ -261,8 +264,33 @@ class VoiceController(QObject):
                 self._analyse(values)
             else:
                 self._finish(detail)
-        else:
-            self._recognise()
+            return
+        if fresh and self.uses_new_engine():  # recién transcrito: lo primero, qué perfil de voz usar
+            self._asked, self._recognised_id = self.session, None
+            QTimer.singleShot(0, self.ask_profile)
+        self._recognise()
+
+    def ask_profile(self) -> None:
+        """Generar perfil de voz, cargar uno guardado o seguir sin perfil."""
+        from app.dialogs.voice_profiles_dialog import ProfilePrompt
+
+        s = self.session
+        while s is not None and s is self.session and s is self._asked and not self._creating:
+            dlg = ProfilePrompt(len(self.store().list()), self.tab.window())
+            known = self.store().get(self._recognised_id) if self._recognised_id else None
+            if known is not None:
+                dlg.set_recognised(known.name)
+            self._prompt = dlg
+            dlg.exec()
+            self._prompt = None
+            if dlg.choice == "create":
+                self.create_profile()  # si no se confirma la autorización, se vuelve a preguntar
+            elif dlg.choice == "load":
+                self.zen.open_voice_profiles(select=self._recognised_id)
+                if s.voice_profile_id:
+                    return
+            else:
+                return
 
     def on_session_failed(self, message: str) -> None:
         if self._pending_consent is not None:
@@ -448,6 +476,12 @@ class VoiceController(QObject):
     def _on_recognised(self, out: Any) -> None:
         s, pid = out
         if pid is None or s is not self.session or s.voice_profile_id:
+            return
+        if s is self._asked:  # se ha preguntado: se sugiere, pero decide el usuario
+            self._recognised_id = pid
+            known = self.store().get(pid)
+            if self._prompt is not None and known is not None:
+                self._prompt.set_recognised(known.name)
             return
         s.voice_profile_id = pid
         self.refresh_profile()
