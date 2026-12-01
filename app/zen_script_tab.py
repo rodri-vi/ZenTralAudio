@@ -396,6 +396,7 @@ class ZenScriptTab(QWidget):
     compare_toggled = Signal(bool)  # True = escuchar el original
     settings_changed = Signal(dict)
     snapshot_requested = Signal(str)
+    versions_requested = Signal()
     export_text_requested = Signal(str)  # "txt" | "srt"
     voice_profiles_requested = Signal()  # gestionar perfiles
     create_profile_requested = Signal()  # crear el perfil con el audio cargado
@@ -406,6 +407,7 @@ class ZenScriptTab(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tokens: list[Token] = []
+        self._clicked: int | None = None
         self._spans: list[tuple[int, int]] = []
         self._current = -1
         self._has_clip = False
@@ -703,6 +705,7 @@ class ZenScriptTab(QWidget):
         add("sample", "Escuchar una muestra", self.profile_sample_requested.emit)
         add("profiles", "Cambiar o gestionar perfiles…", self.voice_profiles_requested.emit)
         add("snapshot", "Guardar versión…", self._snapshot, "Ctrl+Alt+S")
+        add("versions", "Volver a una versión…", self.versions_requested.emit)
         add("settings", "Opciones del editor…", self._dialog_exec, "Ctrl+Alt+E")
         add("compare", "Escuchar el original sin editar", self._on_compare, "Ctrl+Alt+O", checkable=True)
         add("export_txt", "Exportar texto…", lambda: self.export_text_requested.emit("txt"))
@@ -724,7 +727,12 @@ class ZenScriptTab(QWidget):
 
     def set_tokens(self, tokens: list[Token], status: str) -> None:
         """Pinta la transcripción: presentes, borradas (tachadas), movidas, corregidas y avisos."""
+        before = self._clicked
+        chosen = self._tokens[before].word_id if before is not None and before < len(self._tokens) else None
         self._tokens = list(tokens)
+        # La última palabra pulsada se sigue por lo que es, no por el sitio: el texto puede haber cambiado.
+        self._clicked = None if chosen is None or chosen < 0 else next(
+            (i for i, t in enumerate(self._tokens) if t.word_id == chosen), None)
         self._current = -1
         parts = []
         for i, tok in enumerate(tokens):
@@ -807,7 +815,7 @@ class ZenScriptTab(QWidget):
         if cur.hasSelection():
             a, b = cur.selectionStart(), cur.selectionEnd()
             return [i for i, (s, e) in enumerate(self._spans) if s < b and e > a]
-        return [self._clicked] if getattr(self, "_clicked", None) is not None else []
+        return [self._clicked] if self._clicked is not None else []
 
     def language(self) -> str | None:
         """Idioma elegido para transcribir (``None``: automático)."""
@@ -982,7 +990,7 @@ class ZenScriptTab(QWidget):
         state = {
             "undo": self._active and self._can_undo, "redo": self._active and self._can_redo,
             "fix": here and bool(self.selected_tokens()), "delete": sel, "restore": deleted,
-            "paste": sel and self._has_clip, "fillers": here, "slips": here, "silences": here, "snapshot": here,
+            "paste": sel and self._has_clip, "fillers": here, "slips": here, "silences": here, "snapshot": here, "versions": here,
             "transcribe": self._active and self._transcribe_btn.isEnabled(),
             "create_profile": self._active and self._audio_ok and not self._voice_busy,
             "sample": self._has_profile and self._has_sample, "profiles": self._active,

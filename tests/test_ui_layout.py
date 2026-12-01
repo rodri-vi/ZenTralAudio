@@ -52,7 +52,7 @@ def test_environment_tab_has_resizable_header_acoustics_and_mixer(
     # Panel de sala (perillas) arriba y mezclador de capas debajo.
     assert tab._panels_splitter.orientation() == Qt.Orientation.Vertical
     assert tab._panels_splitter.count() == 2
-    assert tab._panels_splitter.widget(0) is tab.reverb_panel
+    assert tab._panels_splitter.widget(0).isAncestorOf(tab.reverb_panel)
 
     tab.close()
     app.processEvents()

@@ -930,6 +930,10 @@ class AppController(QObject):
 
         self.zen_script = ZenScriptController(self, tab)
 
+    def source_is_edited(self) -> bool:
+        """¿Lo que suena es el audio editado desde el texto?"""
+        return str(self._source_meta.get("filename", "")).find("(editado)") >= 0
+
     def _load_edited(self, samples: np.ndarray, meta: dict[str, Any]) -> None:
         self._applying_edit = True
         try:

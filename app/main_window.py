@@ -57,7 +57,7 @@ class MainWindow(QMainWindow):
         self._base_title = f"{APP_NAME} v{APP_VERSION} — Restauración IA y Ambientes Acústicos"
         self.setWindowTitle(self._base_title)
         self.resize(1240, 820)
-        self.setMinimumSize(980, 680)
+        self.setMinimumSize(1020, 680)
         # Inicia maximizada en Windows y macOS; el usuario puede restaurarla después.
         self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 

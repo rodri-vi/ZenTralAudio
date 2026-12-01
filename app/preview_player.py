@@ -112,11 +112,6 @@ class PreviewPlayer(QFrame):
         timeline_row.addWidget(self._current_lbl)
         timeline_row.addWidget(self._seek_slider, stretch=1)
         timeline_row.addWidget(self._total_lbl)
-        timeline_row.addSpacing(12)
-        timeline_row.addWidget(self._loudness_lbl)
-        timeline_row.addSpacing(12)
-        timeline_row.addWidget(self._selection_lbl)
-        timeline_row.addWidget(self._clear_sel_btn)
         main_layout.addLayout(timeline_row)
 
         controls_row = QHBoxLayout()
@@ -190,12 +185,10 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(self._btn_a)
         controls_row.addWidget(self._btn_b)
         controls_row.addWidget(self._save_a_btn)
-        controls_row.addWidget(self._loudness_chk)
         controls_row.addSpacing(12)
         controls_row.addStretch(1)
 
         vol_lbl = QLabel("Monitor:")
-        vol_lbl.setIndent(16)  # separación respecto a «Compensar sonoridad»
         vol_lbl.setObjectName("SecondaryText")
         self._vol_slider = QSlider(Qt.Orientation.Horizontal)
         self._vol_slider.setRange(0, 125)
@@ -222,11 +215,26 @@ class PreviewPlayer(QFrame):
         controls_row.addWidget(vol_lbl)
         controls_row.addWidget(self._vol_slider)
         controls_row.addWidget(self.level_meter)
-        controls_row.addSpacing(8)
-        controls_row.addWidget(self._status_lbl, stretch=2)
-        controls_row.addWidget(self._progress)
-        controls_row.addWidget(self._cancel_btn)
         main_layout.addLayout(controls_row)
+
+        # Fila propia para lo que informa: así un mensaje largo o la barra de progreso no aplastan los botones.
+        info_row = QHBoxLayout()
+        info_row.setSpacing(10)
+        info_row.addWidget(self._status_lbl, stretch=1)
+        info_row.addWidget(self._progress)
+        info_row.addWidget(self._cancel_btn)
+        info_row.addWidget(self._loudness_lbl)
+        info_row.addWidget(self._selection_lbl)
+        info_row.addWidget(self._clear_sel_btn)
+        info_row.addWidget(self._loudness_chk)
+        for small in (self._cancel_btn, self._clear_sel_btn):
+            small.setMaximumHeight(28)
+            small.setStyleSheet("padding: 2px 10px;")
+        info = QWidget()
+        info.setLayout(info_row)
+        info_row.setContentsMargins(0, 0, 0, 0)
+        info.setMinimumHeight(30)  # la altura no cambia al aparecer el progreso
+        main_layout.addWidget(info)
 
     def set_loudness_summary(self, text: str) -> None:
         """Muestra «Resultado: −16,0 LUFS · −1,0 dBTP» del audio procesado (vacío = sin medida)."""
@@ -290,6 +298,7 @@ class PreviewPlayer(QFrame):
         self._status_lbl.setStyleSheet(f"color: {color}; font-size: 12px; font-weight: 600;")
         self._progress.setVisible(busy)
         self._cancel_btn.setVisible(busy)
+        self._loudness_lbl.setVisible(not busy)  # mientras se calcula es la medida anterior, y deja sitio al mensaje
         if busy:
             if progress < 0:
                 self._progress.setRange(0, 0)
@@ -303,6 +312,7 @@ class PreviewPlayer(QFrame):
         self._status_lbl.setStyleSheet(f"color: {Palette.ERROR}; font-size: 12px; font-weight: 600;")
         self._progress.setVisible(False)
         self._cancel_btn.setVisible(False)
+        self._loudness_lbl.setVisible(True)
 
     def set_monitor_volume(self, volume: float) -> None:
         self._vol_slider.blockSignals(True)

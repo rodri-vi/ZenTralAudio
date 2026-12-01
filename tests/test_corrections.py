@@ -364,3 +364,124 @@ def test_proposing_by_hand(env) -> None:  # noqa: ANN001
     items = e.zs.corrections.placed()
     assert [(p.start, p.end, p.correction.text, p.correction.kind) for p in items] == [(2, 4, "otra cosa", "manual")]
     assert e.tab._tokens[2].fix == "change" and e.tab._tokens[4].fix == "new"  # noqa: SLF001
+
+
+# --------------------------------------------------------------------------- fallos encontrados probando al azar
+
+
+@pytest.mark.integration
+def test_the_last_clicked_word_is_followed_when_the_text_shrinks(env) -> None:  # noqa: ANN001
+    e = env
+    last = len(e.tab._tokens) - 1  # noqa: SLF001
+    e.tab._clicked = last  # noqa: SLF001
+    e.zs._edit("Eliminar", lambda st: __import__("engine.zenscript.operations", fromlist=["delete"]).delete(st, 0, 2))  # noqa: SLF001
+    assert e.tab.selected_tokens() and e.tab._tokens[e.tab._clicked].word_id == e.s.words[-1].id  # noqa: SLF001
+    e.tab.set_tokens([], "")
+    assert e.tab.selected_tokens() == []
+
+
+def _voice_ready(e, monkeypatch=None):  # noqa: ANN001, ANN202
+    voice = e.zs.voice
+    e.monkeypatch.setattr(voice, "availability", lambda: (True, ""))
+    e.monkeypatch.setattr(voice, "uses_new_engine", lambda: True)
+    e.monkeypatch.setattr(voice, "profile", lambda: SimpleNamespace(name="Voz", embedding=None, language="es", summary="",
+                                                                    sample=None))
+    return voice
+
+
+def _patch_for(e, request):  # noqa: ANN001, ANN202
+    audio = np.full((e.s.samples.shape[0], 9600), 0.1, np.float32)
+    report = SimpleNamespace(problems=[], cer=0.0)
+    return {"request": request, "spot": None, "reports": [report, report], "session": e.s, "base": e.s.state, "warning": "",
+            "patch": SimpleNamespace(audio=audio, details={"replaces": list(request.base_ids)}, edges=None, start=0.0, end=0.2)}
+
+
+@pytest.mark.integration
+def test_a_failure_placing_a_change_does_not_hang_the_voice(env) -> None:  # noqa: ANN001
+    e = env
+    voice = _voice_ready(e)
+    e.monkeypatch.setattr(voice, "_start_change", lambda _r: None)
+    e.monkeypatch.setattr(voice, "_apply_new", lambda _o: 1 / 0)
+    voice.request_change(3, 4, "algo nuevo")
+    assert voice.busy
+    voice._sig_change_done.emit(_patch_for(e, voice._active))  # noqa: SLF001
+    assert not voice.busy and "No se pudo colocar" in e.tab._voice_status.text()  # noqa: SLF001
+
+
+@pytest.mark.integration
+def test_listening_to_an_undone_change_is_harmless(env) -> None:  # noqa: ANN001
+    e = env
+    voice = _voice_ready(e)
+    e.monkeypatch.setattr(voice, "_start_change", lambda r: voice._sig_change_done.emit(_patch_for(e, r)))  # noqa: SLF001
+    voice.request_change(3, 4, "algo nuevo")
+    assert _wait(e.app, lambda: e.zs.up_to_date())
+    e.zs.undo()
+    assert _wait(e.app, lambda: e.zs.up_to_date())
+    voice.listen()  # antes: recursión sin fin
+    assert "deshecho" in e.tab._voice_status.text()  # noqa: SLF001
+
+
+@pytest.mark.integration
+def test_waiting_changes_do_not_block_when_there_is_no_profile(env) -> None:  # noqa: ANN001
+    e = env
+    voice = _voice_ready(e)
+    e.monkeypatch.setattr(voice, "profile", lambda: None)
+    voice.request_change(3, 4, "algo nuevo")
+    assert _wait(e.app, lambda: not voice.busy)
+    assert "Sin perfil de voz" in e.tab._voice_status.text() and not any(t.pending for t in e.tab._tokens)  # noqa: SLF001
+
+
+@pytest.mark.integration
+def test_late_results_of_a_forgotten_job_change_nothing(env) -> None:  # noqa: ANN001
+    import threading
+
+    e = env
+    voice = _voice_ready(e)
+    go = threading.Event()
+    got: list = []
+    e.monkeypatch.setattr(voice, "_on_change_done", got.append)
+    voice._submit("voice_change", lambda _ctx: go.wait(5), voice._sig_change_done)  # noqa: SLF001
+    voice.reset()  # otro audio
+    go.set()
+    time.sleep(0.2)
+    e.app.processEvents()
+    assert got == [] and not voice.busy
+
+
+@pytest.mark.integration
+def test_a_new_transcription_forgets_the_previous_one(env) -> None:  # noqa: ANN001
+    from engine.zenscript.operations import delete
+    from engine.zenscript.session import ZenScriptSession
+    from tests.test_zenscript_engine import SPEECH, SR, make_speech, whisper_like
+
+    e = env
+    voice = _voice_ready(e)
+    e.monkeypatch.setattr(voice, "_start_change", lambda _r: None)
+    e.zs._edit("Eliminar", lambda st: delete(st, 1, 2))  # noqa: SLF001
+    assert _wait(e.app, lambda: e.zs.up_to_date() and e.win.controller.source_is_edited())
+    voice.request_change(3, 4, "algo nuevo")
+    again = ZenScriptSession.from_transcription(e.zs._source_samples, SR, whisper_like(make_speech(SPEECH)[1]), language="es")  # noqa: SLF001
+    e.zs._sig_session.emit(again, "otra vez")  # noqa: SLF001
+    assert e.zs.session is again and e.zs._result is None and not voice.busy  # noqa: SLF001
+    assert not e.win.controller.source_is_edited()  # vuelve a sonar la grabación, no lo editado antes
+    e.monkeypatch.setattr("app.zen_script_controller.QFileDialog.getSaveFileName", lambda *a, **k: ("", ""))
+    e.zs._export_text("txt")  # antes: KeyError  # noqa: SLF001
+
+
+@pytest.mark.integration
+def test_transcribing_again_asks_and_versions_come_back(env) -> None:  # noqa: ANN001
+    from engine.zenscript.operations import delete
+
+    e = env
+    order = list(e.s.state.order)
+    e.tab.snapshot_requested.emit("primera")
+    e.zs._edit("Eliminar", lambda st: delete(st, 1, 3))  # noqa: SLF001
+    asked: list[int] = []
+    e.monkeypatch.setattr(e.zs, "_confirm_again", lambda _s: asked.append(1) or False)
+    e.zs.transcribe("es")
+    assert asked == [1] and not e.zs.transcribing and e.zs.session is e.s
+    e.monkeypatch.setattr("app.zen_script_controller.QInputDialog.getItem", lambda *a, **k: ("primera", True))
+    e.tab.command("versions").trigger()
+    assert e.s.state.order == order
+    e.zs.undo()
+    assert len(e.s.state.order) == len(order) - 2

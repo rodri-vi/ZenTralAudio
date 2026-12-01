@@ -5,8 +5,8 @@
   resultado se carga como audio de trabajo de la app (la restauración IA y
   los ambientes se aplican después, como a cualquier audio).
 - Lo relacionado con la voz (perfil, cambiar lo dicho) está en ``app.voice_controller``.
-- El proyecto se guarda solo (``projects/<nombre>-<huella>.zenscript.json``)
-  y se recupera al volver a abrir el mismo archivo.
+- Los proyectos se guardan a mano (``app.project_controller``); el original se abre siempre limpio.
+- Las correcciones propuestas están en ``app.corrections_controller``.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
 from core.exceptions import JobCancelledError
 from engine.zenscript import corrections as fixes
@@ -175,6 +175,7 @@ class ZenScriptController(QObject):
         t.compare_toggled.connect(self._compare)
         t.settings_changed.connect(self._settings_changed)
         t.snapshot_requested.connect(self._snapshot)
+        t.versions_requested.connect(self._go_to_version)
         t.export_text_requested.connect(self._export_text)
         t.voice_profiles_requested.connect(lambda: self.open_voice_profiles())
         t.create_profile_requested.connect(self.voice.create_profile)
@@ -350,6 +351,9 @@ class ZenScriptController(QObject):
         sr = int(source.get("sample_rate", 48000))
         if self.transcribing:
             return
+        s = self.session
+        if s is not None and s.history.can_undo() and not self._confirm_again(s):
+            return
         from app.dialogs.transcribe_dialog import TranscribeDialog
 
         self._fresh = True
@@ -408,6 +412,20 @@ class ZenScriptController(QObject):
         dlg.cancel_requested.connect(handle.cancel)
         dlg.show()
 
+    def _confirm_again(self, s: ZenScriptSession) -> bool:
+        box = QMessageBox(self.tab.window())
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Volver a transcribir")
+        box.setText("Este audio ya está transcrito y editado.")
+        box.setInformativeText("Al volver a transcribir se pierden las ediciones del texto y del audio. Si quieres "
+                               "conservarlas, guarda antes el proyecto.")
+        again = box.addButton("Volver a transcribir", QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        return box.clickedButton() is again
+
     def _literal(self, language: str | None) -> bool:
         from models.transcriber import literal_languages
 
@@ -444,6 +462,18 @@ class ZenScriptController(QObject):
         self._close_transcribing()
         if self._source_samples is None or session.samples is not self._source_samples:
             return  # llegó tarde: ya hay otro audio cargado
+        if self.session is not None and self.session is not session:
+            # Otra transcripción del mismo audio: nada de la anterior (resultado, cola de voz, bloque cortado) vale.
+            self._result = None
+            self._after_render.clear()
+            self._clipboard = None
+            self.tab.set_clipboard(False)
+            if not self.voice.waiting_transcription:
+                self.voice.reset()
+            edited, self._listening_original = not self._listening_original, False
+            self.tab.set_compare(False)
+            if edited and self.ctrl.source_is_edited():
+                self._load_into_app(session.samples, edited=False)  # vuelve a sonar la grabación
         self.session = session
         self.tab.set_language_fillers(session.language)
         self.tab.apply_settings(session.settings.to_dict())
@@ -568,6 +598,19 @@ class ZenScriptController(QObject):
             self._autosave()
             self.tab.set_status(f"Versión «{name}» guardada.")
 
+    def _go_to_version(self) -> None:
+        """Vuelve a una versión guardada (es una edición más: se puede deshacer)."""
+        s = self.session
+        if s is None:
+            return
+        names = list(s.history.snapshots)
+        if not names:
+            self.tab.set_status("No hay versiones guardadas: Editar > Guardar versión…")
+            return
+        name, ok = QInputDialog.getItem(self.tab, "Volver a una versión", "Versión:", names, len(names) - 1, False)
+        if ok and name in s.history.snapshots:
+            self._edit(f"Versión «{name}»", lambda _st: s.history.snapshots[name].copy())
+
     # ------------------------------------------------------------------ perfiles de voz
 
     def open_voice_profiles(self, select: str | None = None) -> None:
@@ -607,11 +650,14 @@ class ZenScriptController(QObject):
         except Exception as exc:
             self.tab.set_status(f"No se pudo reproducir la vista previa: {exc}")
 
+    def up_to_date(self) -> bool:
+        """¿El audio editado ya lleva la última edición?"""
+        return (self._result is not None and not self._render_timer.isActive() and self.session is not None
+                and self.session._cache is not None and self.session._cache[0] == self.session.audio_key())  # noqa: SLF001
+
     def when_rendered(self, action: Any) -> None:
         """Ejecuta ``action`` cuando el audio editado esté al día (ya, si lo está)."""
-        if self._result is not None and not self._render_timer.isActive() \
-                and self.session is not None and self.session._cache is not None \
-                and self.session._cache[0] == self.session.audio_key():  # noqa: SLF001
+        if self.up_to_date():
             action()
         else:
             self._after_render.append(action)
