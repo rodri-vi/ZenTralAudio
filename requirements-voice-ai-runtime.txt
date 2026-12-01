@@ -3,6 +3,8 @@
 mlx==0.32.4
 mlx-metal==0.32.4
 mlx-audio==0.6.5
+mlx-lm==0.32.2
+protobuf==7.36.2
 transformers==5.23.0
 tokenizers==0.23.3
 numpy==2.4.6

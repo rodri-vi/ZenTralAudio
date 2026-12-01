@@ -15,6 +15,7 @@ del código y de los pesos no siempre coinciden.
 | PerTh (marca de agua) | MIT (Resemble AI) | MIT | Codificador y detector reescritos en NumPy; mismos pesos. |
 | wav2vec2 XLS-R es / en / ca (alineación y comprobación) | Apache-2.0 | Apache-2.0 | jonatasgrosman y softcatala. |
 | Whisper large-v3 (transcripción literal) | MIT | MIT | Conversión MLX de 8 bits (`mlx-community/whisper-large-v3-asr-8bit`). |
+| Qwen3.5-4B (corrección gramatical) | Apache-2.0 | Apache-2.0 | Conversión MLX de 4 bits (`mlx-community/Qwen3.5-4B-MLX-4bit`). |
 | Whisper small (transcripción de reserva) | MIT | MIT | Conversión faster-whisper. |
 | Chatterbox Multilingual (generador anterior) | MIT | MIT | Resemble AI. |
 

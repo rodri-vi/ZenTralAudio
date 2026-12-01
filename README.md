@@ -189,6 +189,24 @@ lectores de dominio público (antes → ahora): repeticiones 101 → 130 de 138,
 44, arrastres 0 → 49 de 73, palabras mal entendidas 98 → 37; en 11 min de lectura fluida, ningún atasco inventado y
 alguna marca discutible (énfasis del lector). Tarda alrededor de 0,55 veces la duración en un M1 de 8 GB (antes, 0,3).
 
+Al terminar de transcribir, lo primero es elegir el perfil de voz: **generar** uno con esta grabación, **cargar** uno
+guardado (si se reconoce la voz, se sugiere) o **cancelar** y seguir sin él.
+
+**Corregir el texto y arreglar el audio.** En dos pasos, y sin conexión:
+
+1. **Corregir texto** (⇧⌘G) propone correcciones gramaticales —concordancia, tiempos, preposiciones, lo que falta— y
+   quitar lo que sobra (repeticiones, atascos, muletillas). Lo que se quita sale tachado y lo nuevo en verde; el audio
+   no cambia. Doble clic cambia una propuesta, clic derecho la descarta y **Proponer otro texto** (⌘K) apunta una tuya.
+   Con varias palabras seleccionadas, corrige solo esas.
+2. **Arreglar el audio** (⇧⌘A) elimina lo que sobra y vuelve a decir lo que cambia con el perfil de voz, uno a uno. Cada
+   arreglo queda como una edición normal: un clic en lo marcado con ✦ permite oírlo, oír el original, probar otra
+   versión o deshacerlo; ⌘Z los deshace de uno en uno. Si algo se cancela, esas correcciones siguen propuestas.
+
+Cómo decide: el modelo propone la frase y cada cambio se mide por separado (cuánto más natural es la frase con él que
+sin él); además se descarta lo que cambia una palabra por otra, quita contenido o añade ideas. Medido con frases
+escritas para la prueba: 54 de 64 corregidas y 0 de 55 correctas tocadas. Tarda 2–4 s por frase en un M1 de 8 GB; cada
+arreglo de voz, unos 10–15 s.
+
 Mientras se transcribe, una ventana en el centro enseña el porcentaje y lo que queda, y no se puede tocar nada más
 (solo cancelar). El motor informa cada 30 s de audio; entre medias el porcentaje es una estimación que nunca
 adelanta al siguiente dato real.
@@ -224,6 +242,7 @@ generado se ve marcado (✦), lleva marca de agua inaudible y queda registrado c
 | Componente | Modelo | Licencia | Instalación |
 | :--- | :--- | :--- | :--- |
 | Transcripción literal (Apple Silicon) | Whisper large-v3 8-bit (OpenAI, conversión MLX) | MIT | `setup_macos.sh --with-transcription` |
+| Corrección gramatical (Apple Silicon) | Qwen3.5-4B 4-bit (conversión MLX) | Apache-2.0 | incluida en `--with-transcription` |
 | Transcripción de reserva | Whisper small (faster-whisper) | MIT | incluida en `--with-transcription` |
 | Alineación fonética | wav2vec2 XLS-R es / en / ca | Apache-2.0 | incluida en `--with-transcription` |
 | Voz con IA (48 kHz, Apple Silicon) | VoxCPM2 8-bit (OpenBMB, conversión MLX) | Apache-2.0 | `setup_macos.sh --with-voice-ai` |

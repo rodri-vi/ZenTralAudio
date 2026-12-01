@@ -85,6 +85,9 @@ class Token:
     patch: str | None = None  # "recorded" | "reused" | "generated"
     pending: bool = False  # se está generando su sustituto
     mark: str | None = None  # titubeo: "filler" | "repeat" | "stutter" | "drawn"
+    fix: str | None = None  # corrección propuesta: "change" (cambia) | "drop" (sobra) | "new" (texto nuevo)
+    correction: int = -1  # cuál
+    reason: str = ""
 
 
 # Cómo se ve cada titubeo: color del fondo y explicación al pasar el ratón.
@@ -146,6 +149,48 @@ class VoiceResultBar(QFrame):
         self.label.setText(f"<b style='color:{color}'>{mark}«{html.escape(text)}»</b>{extra}")
         self.another_btn.setVisible(synthetic)
         self.show()
+
+
+NEW_TEXT = "#3DA35D"  # texto que se propone
+
+
+class CorrectionsBar(QFrame):
+    """Correcciones propuestas: arreglar el audio para que las diga, o descartarlas."""
+
+    fix_requested = Signal()
+    discard_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("PanelSecondary")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 5, 10, 5)
+        self.label = QLabel("")
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        self.label.setWordWrap(True)
+        row.addWidget(self.label, stretch=1)
+        self.fix_btn = QPushButton("Arreglar el audio")
+        self.fix_btn.setObjectName("PrimaryButton")
+        self.fix_btn.setToolTip("Elimina lo que sobra y vuelve a decir lo que cambia, con el perfil de voz.\n"
+                                "Después, cada arreglo se puede escuchar, repetir o deshacer.")
+        self.fix_btn.clicked.connect(self.fix_requested.emit)
+        self.discard_btn = QPushButton("Descartar todo")
+        self.discard_btn.clicked.connect(self.discard_requested.emit)
+        row.addWidget(self.fix_btn)
+        row.addWidget(self.discard_btn)
+        self.hide()
+
+    def set_counts(self, removed: int, said: int) -> None:
+        total = removed + said
+        self.setVisible(total > 0)
+        parts = []
+        if said:
+            parts.append(f"{said} se vuelve{'n' if said != 1 else ''} a decir")
+        if removed:
+            parts.append(f"{removed} se quita{'n' if removed != 1 else ''}")
+        word = "corrección propuesta" if total == 1 else "correcciones propuestas"
+        self.label.setText(f"<b style='color:{NEW_TEXT}'>✎ {total} {word}</b> "
+                           f"<span style='color:{Palette.TEXT_SECONDARY}'>· {' · '.join(parts)}</span>")
 
 
 class EditSettingsDialog(QDialog):
@@ -340,6 +385,11 @@ class ZenScriptTab(QWidget):
     join_requested = Signal(int)
     fillers_requested = Signal(list)
     slips_requested = Signal()  # quitar repeticiones y atascos
+    correct_requested = Signal()  # proponer correcciones del texto
+    fix_audio_requested = Signal()  # aplicarlas al audio
+    discard_corrections_requested = Signal()
+    correction_requested = Signal(str, int)  # "edit" | "drop" | "fix", cuál
+    propose_requested = Signal(int, int)  # apuntar otro texto para [i0, i1)
     shorten_requested = Signal(float, float)
     undo_requested = Signal()
     redo_requested = Signal()
@@ -385,6 +435,11 @@ class ZenScriptTab(QWidget):
         self._lang = QComboBox()
         for label, code in LANGUAGES:
             self._lang.addItem(label, code)
+        self._correct_btn = QPushButton("Corregir texto")
+        self._correct_btn.setToolTip("Propone correcciones gramaticales y quitar lo que sobra (o solo de lo seleccionado).\n"
+                                     "El audio no cambia hasta que pulses «Arreglar el audio».")
+        self._correct_btn.setEnabled(False)
+        self._correct_btn.clicked.connect(self.correct_requested.emit)
         self._status = QLabel("Carga un audio y pulsa «Transcribir» (se hace en tu Mac, sin conexión).")
         self._status.setObjectName("SecondaryText")
         self._status.setWordWrap(True)
@@ -399,6 +454,7 @@ class ZenScriptTab(QWidget):
         head.addSpacing(10)
         head.addWidget(self._transcribe_btn)
         head.addWidget(self._lang)
+        head.addWidget(self._correct_btn)
         head.addWidget(self._status, stretch=1)
         head.addWidget(self._original_badge)
         head.addWidget(self._profile_label)
@@ -434,6 +490,11 @@ class ZenScriptTab(QWidget):
         # --- resultado del último cambio
         self.result_bar = VoiceResultBar()
         root.addWidget(self.result_bar)
+        self.corrections_bar = CorrectionsBar()
+        self.corrections_bar.fix_requested.connect(self.fix_audio_requested.emit)
+        self.corrections_bar.discard_requested.connect(self.discard_corrections_requested.emit)
+        root.addWidget(self.corrections_bar)
+        self._corrections = 0
 
         # --- texto
         self._text = TranscriptView()
@@ -562,6 +623,20 @@ class ZenScriptTab(QWidget):
     def set_language_fillers(self, language: str | None) -> None:
         self._dialog.set_language(language)
 
+    def set_corrections(self, removed: int, said: int) -> None:
+        self._corrections = removed + said
+        self.corrections_bar.set_counts(removed, said)
+        self._refresh_buttons()
+
+    def selected_range_positions(self) -> tuple[int, int] | None:
+        """Solo lo seleccionado a propósito (no la última palabra pulsada)."""
+        return self._selected_positions() if self._text.textCursor().hasSelection() and self._tokens else None
+
+    def _propose(self) -> None:
+        sel = self._selected_positions()
+        if sel:
+            self.propose_requested.emit(*sel)
+
     def filler_list(self) -> list[str]:
         return self._dialog.filler_list()
 
@@ -604,6 +679,10 @@ class ZenScriptTab(QWidget):
         add("reuse", "Buscar palabra original…", lambda: self._replace("reuse"), "Ctrl+F")
         add("record", "Regrabar con micrófono…", lambda: self._replace("record"), "Ctrl+R")
         add("fix", "Corregir solo el texto…", self._fix_text, "Ctrl+T")
+        add("propose", "Proponer otro texto…", self._propose, "Ctrl+K")
+        add("correct", "Corregir el texto", self.correct_requested.emit, "Ctrl+Shift+G")
+        add("fix_audio", "Arreglar el audio con el texto corregido", self.fix_audio_requested.emit, "Ctrl+Shift+A")
+        add("discard", "Descartar las correcciones", self.discard_corrections_requested.emit)
         add("delete", "Eliminar", self._delete, "Backspace")
         add("restore", "Recuperar lo eliminado", self._restore, "Shift+Backspace")
         add("cut", "Cortar bloque", self._cut_block, "Ctrl+X")
@@ -651,7 +730,11 @@ class ZenScriptTab(QWidget):
         for i, tok in enumerate(tokens):
             text = html.escape(tok.text)
             style = f"color:{Palette.TEXT_PRIMARY};text-decoration:none;"
-            if tok.position is None:
+            if tok.fix == "new":
+                style = f"color:{NEW_TEXT};font-weight:600;text-decoration:none;"
+            elif tok.fix:
+                style = f"color:{MARKS['stutter'][0]};text-decoration:line-through;"
+            elif tok.position is None:
                 style = f"color:{Palette.TEXT_SECONDARY};text-decoration:line-through;"
             elif tok.patch == "generated":
                 style = f"color:{Palette.ACCENT_PRIMARY};font-style:italic;text-decoration:none;"
@@ -667,11 +750,18 @@ class ZenScriptTab(QWidget):
                 style += f"border-bottom:1px solid {Palette.ACCENT_PRIMARY};font-style:italic;"
             if tok.warn:
                 style += f"background-color:{Palette.qcolor(Palette.WARNING, 60).name(QColor.NameFormat.HexArgb)};"
-            elif tok.mark in MARKS and tok.position is not None:
+            elif tok.mark in MARKS and tok.position is not None and not tok.fix:
                 style += f"background-color:{Palette.qcolor(MARKS[tok.mark][0], 70).name(QColor.NameFormat.HexArgb)};"
-            tip = f' title="{MARKS[tok.mark][1]}"' if tok.mark in MARKS and tok.position is not None else ""
+            hint = MARKS[tok.mark][1] if tok.mark in MARKS and tok.position is not None else ""
+            if tok.fix:
+                what = {"new": "Debería decir esto", "change": "Se cambia", "drop": "Se quita"}[tok.fix]
+                hint = f"{tok.reason}: {what.lower()}" if tok.reason else what
+            tip = f' title="{hint}"' if hint else ""
             parts.append(f'<a href="t:{i}"{tip} style="{style}">{text}</a>')
-            if tok.text.endswith((".", "?", "!")) and not tok.text.endswith("...") and i + 1 < len(tokens) and tok.position is not None:
+            following = tokens[i + 1] if i + 1 < len(tokens) else None
+            shown = tok.position is not None or tok.fix == "new"
+            if shown and following is not None and following.fix != "new" and tok.text.endswith((".", "?", "!")) \
+                    and not tok.text.endswith("..."):
                 parts.append("<br>")
         self._text.setHtml(f'<div style="font-size:16px; line-height:150%">{" ".join(parts)}</div>')
         plain = self._text.toPlainText()
@@ -731,7 +821,11 @@ class ZenScriptTab(QWidget):
         return (min(pos), max(pos) + 1) if pos else None
 
     def _selected_deleted_ids(self) -> list[int]:
-        return [self._tokens[i].word_id for i in self.selected_tokens() if self._tokens[i].position is None]
+        return [self._tokens[i].word_id for i in self.selected_tokens()
+                if self._tokens[i].position is None and self._tokens[i].word_id >= 0]
+
+    def _selected_correction(self) -> int:
+        return next((self._tokens[i].correction for i in self.selected_tokens() if self._tokens[i].correction >= 0), -1)
 
     # ------------------------------------------------------------------ acciones
 
@@ -826,6 +920,9 @@ class ZenScriptTab(QWidget):
         if not idx:
             return
         self._clicked = idx[0]
+        if len({self._tokens[i].correction for i in idx}) == 1 and self._tokens[idx[0]].correction >= 0:
+            self.correction_requested.emit("edit", self._tokens[idx[0]].correction)
+            return
         pos = [self._tokens[i].position for i in idx if self._tokens[i].position is not None]
         if not pos:
             self.set_status("Esa palabra está eliminada: usa Editar > Recuperar lo eliminado (⇧⌫) para volver a tenerla.")
@@ -837,7 +934,13 @@ class ZenScriptTab(QWidget):
 
     def _show_menu(self, where: QPoint) -> None:
         menu = QMenu(self)
-        for key in ("change", "reuse", "record", "fix", None, "delete", "restore", None, "cut", "paste", "duplicate",
+        which = self._selected_correction()
+        if which >= 0:
+            menu.addAction("Arreglar esto en el audio", lambda: self.correction_requested.emit("fix", which))
+            menu.addAction("Cambiar la corrección…", lambda: self.correction_requested.emit("edit", which))
+            menu.addAction("Descartar esta corrección", lambda: self.correction_requested.emit("drop", which))
+            menu.addSeparator()
+        for key in ("change", "reuse", "record", "propose", "fix", None, "delete", "restore", None, "cut", "paste", "duplicate",
                     None, "split", "join"):
             if key is None:
                 menu.addSeparator()
@@ -883,7 +986,10 @@ class ZenScriptTab(QWidget):
             "transcribe": self._active and self._transcribe_btn.isEnabled(),
             "create_profile": self._active and self._audio_ok and not self._voice_busy,
             "sample": self._has_profile and self._has_sample, "profiles": self._active,
+            "correct": here and not self._voice_busy, "fix_audio": here and self._corrections > 0,
+            "discard": here and self._corrections > 0,
             "settings": self._active, "compare": words, "export_txt": words, "export_srt": words,
         }
         for key, action in self._commands.items():
             action.setEnabled(bool(state.get(key, sel)))
+        self._correct_btn.setEnabled(words and not self._voice_busy)

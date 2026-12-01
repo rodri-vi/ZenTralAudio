@@ -73,8 +73,9 @@ def test_every_editor_command_is_in_a_menu_and_the_tab_has_no_toolbar(window) ->
     assert {"Deshacer", "Eliminar", "Cortar bloque", "Dividir", "Pausa personalizada…", "Quitar muletillas",
             "Crear con este audio…", "Opciones del editor…"} <= edit
     buttons = [b.text() for b in tab.findChildren(QPushButton)
-               if b.window() is tab.window() and not tab.result_bar.isAncestorOf(b)]
-    assert buttons == ["Transcribir"]
+               if b.window() is tab.window() and not tab.result_bar.isAncestorOf(b)
+               and not tab.corrections_bar.isAncestorOf(b)]
+    assert buttons == ["Transcribir", "Corregir texto"]
 
 
 @pytest.mark.unit
@@ -323,3 +324,104 @@ def test_text_fields_keep_their_own_keys(window) -> None:  # noqa: ANN001
     tab._text.setFocus()  # noqa: SLF001
     assert _wait(window.app, lambda: cut.shortcut() == QKeySequence("Ctrl+X"))
     assert tab.command("delete").shortcut() == QKeySequence("Backspace")
+
+
+# --------------------------------------------------------------------------- perfil de voz tras transcribir
+
+
+class _Prompt:
+    """Sustituye a la ventana: responde lo que toque y apunta cuántas veces sale."""
+
+    answers: list[str] = []
+    shown: list[int] = []
+
+    def __init__(self, saved, _parent) -> None:  # noqa: ANN001
+        _Prompt.shown.append(saved)
+        self.choice = "cancel"
+        self.hinted = None
+
+    def set_recognised(self, name) -> None:  # noqa: ANN001
+        self.hinted = name
+
+    def exec(self) -> None:
+        self.choice = _Prompt.answers.pop(0)
+
+
+def _transcribe(win):  # noqa: ANN001, ANN202
+    zs = win.controller.zen_script
+    win.engine.go.set()
+    zs.transcribe("es")
+    assert _wait(win.app, lambda: zs.session is not None and not zs.transcribing)
+    for _ in range(5):
+        win.app.processEvents()
+    return zs
+
+
+@pytest.fixture()
+def prompted(loaded, monkeypatch):  # noqa: ANN001, ANN201
+    _Prompt.answers, _Prompt.shown = [], []
+    monkeypatch.setattr("app.dialogs.voice_profiles_dialog.ProfilePrompt", _Prompt)
+    monkeypatch.setattr(loaded.controller.zen_script.voice, "uses_new_engine", lambda: True)
+    return loaded
+
+
+@pytest.mark.integration
+def test_after_transcribing_the_voice_profile_is_asked_first(prompted, monkeypatch) -> None:  # noqa: ANN001
+    _Prompt.answers = ["create"]
+    made: list[int] = []
+    voice = prompted.controller.zen_script.voice
+
+    def create() -> None:
+        made.append(1)
+        voice._creating = True  # noqa: SLF001
+
+    monkeypatch.setattr(voice, "create_profile", create)
+    zs = _transcribe(prompted)
+    assert _Prompt.shown == [0] and made == [1]
+    voice._creating = False  # noqa: SLF001
+    _Prompt.shown.clear()  # un proyecto o una sesión ya hecha no pregunta
+    zs._sig_session.emit(zs.session, "proyecto")  # noqa: SLF001
+    prompted.app.processEvents()
+    prompted.app.processEvents()
+    assert _Prompt.shown == []
+
+
+@pytest.mark.integration
+def test_loading_a_profile_or_continuing_without_one(prompted, monkeypatch) -> None:  # noqa: ANN001
+    zs = prompted.controller.zen_script
+    opened: list = []
+
+    def choose(select=None) -> None:  # noqa: ANN001
+        opened.append(select)
+        if len(opened) == 2:
+            zs.session.voice_profile_id = "ana"
+
+    monkeypatch.setattr(zs, "open_voice_profiles", choose)
+    _Prompt.answers = ["load", "load"]  # la primera vez se cierra la lista sin elegir: se vuelve a preguntar
+    _transcribe(prompted)
+    assert len(_Prompt.shown) == 2 and zs.session.voice_profile_id == "ana"
+    _Prompt.answers, _Prompt.shown = ["cancel"], []
+    zs.session = None
+    _transcribe(prompted)
+    assert len(_Prompt.shown) == 1 and zs.session.voice_profile_id is None
+    # Cancelar es cancelar: aunque después se reconozca la voz, no se pone sola.
+    zs.voice._on_recognised((zs.session, "ana"))  # noqa: SLF001
+    assert zs.session.voice_profile_id is None
+
+
+@pytest.mark.unit
+def test_profile_prompt_buttons(window) -> None:  # noqa: ANN001
+    from app.dialogs.voice_profiles_dialog import ProfilePrompt
+
+    dlg = ProfilePrompt(0, window)
+    assert [b.text() for b in (dlg.create_btn, dlg.load_btn, dlg.cancel_btn)] == [
+        "Generar perfil de voz", "Cargar perfil de voz…", "Cancelar"]
+    assert not dlg.load_btn.isEnabled()  # no hay ninguno guardado
+    dlg = ProfilePrompt(2, window)
+    dlg.set_recognised("Ana")
+    assert "Ana" in dlg.hint.text() and dlg.load_btn.isDefault()
+    for button, choice in ((dlg.load_btn, "load"), (dlg.create_btn, "create"), (dlg.cancel_btn, "cancel")):
+        button.click()
+        assert dlg.choice == choice
+    dlg.reject()  # Escape: lo mismo que cancelar
+    assert dlg.choice == "cancel"
